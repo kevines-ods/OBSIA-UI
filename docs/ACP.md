@@ -141,7 +141,10 @@ orphelin.
   de l'interface. Éprouvée le même jour : `initialize` puis `session/new`, dont
   l'option `model` liste les nouveaux. Deux écarts relevés au passage : le mode
   de permission par défaut annoncé passe de `default` à `auto`, et l'option
-  `agent` disparaît au profit de `fast`. Le cache du bac
+  `agent` disparaît au profit de `fast`. En `auto`, claude tranche lui-même ses
+  permissions sans toujours les demander à l'interface : elle pose donc
+  `default` à l'ouverture (`profil_de_version.MODES_A_IMPOSER`), et rien ne part
+  si le pont ne l'annonce pas ou le refuse (`tests/test_mode_claude.py`). Le cache du bac
   (`obsia_ui/cache_npm.py`) ne tient plus une entrée d'une autre version pour
   chaude : la montée repréchauffe, le binaire d'avant ne sert plus.
 

@@ -66,6 +66,17 @@ DELEGATIONS_NATIVES: Mapping[str, FrozenSet[str]] = {
 }
 
 
+#: Le mode de permission à poser à l'ouverture, pour un pont dont le défaut
+#: contourne l'interface. `claude-agent-acp` 0.119.2 ouvre en `auto` : claude y
+#: tranche lui-même ses permissions (mesuré le 2026-12-23, `docs/ACP.md`).
+MODES_A_IMPOSER: Mapping[str, str] = {"acp:claude": "default"}
+
+
+def mode_a_imposer(outil: str) -> str:
+    """Le mode que l'interface pose pour `outil`, ou `""` : rien à poser."""
+    return MODES_A_IMPOSER.get((outil or "").strip().lower(), "")
+
+
 def delegations_natives(outil: str) -> FrozenSet[str]:
     """Les noms d'outils natifs de `outil` — vide si l'outil n'est pas profilé.
 

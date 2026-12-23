@@ -244,8 +244,8 @@ class AcpProvider(Fournisseur):
         outil: str = "",
         une_seule_fois: bool = False,
         delai_reponse: Optional[float] = None,
-        # Bac à sable (2026-11-15) : ces deux réglages ne vivent que dans la
-        # voie déléguée — les conversations normales ne changent pas.
+        # Bac à sable (2026-11-15) : ces deux réglages ne sont passés que par la
+        # voie déléguée. Sans `imposer_mode`, le profil de l'outil décide.
         imposer_mode: str = "",
         bac: Optional[dict] = None,
         # Cache permanent du pont claude (2026-11-16) : binaire extrait du
@@ -296,13 +296,15 @@ class AcpProvider(Fournisseur):
         #: qu'un `allow_always` devienne un laissez-passer de session.
         self.une_seule_fois = une_seule_fois
         # Bac à sable (décision 2026-11-15), voie déléguée seulement :
+        #: Le mode de l'appelant, sinon celui du profil (claude : `default`),
+        #: posé dans les conversations aussi.
         #: `imposer_mode` — vibe écrit sans demander en `accept-edits`, et ses
         #: demandes de permission n'existent qu'en mode « ask » ; le mode se
         #: pose à l'ouverture (`session/set_mode`) et se **vérifie** par les
         #: modes que le pont annonce, car vibe accepte un mode inconnu en
         #: silence (mesuré le 2026-11-14) — non annoncé, non vérifiable, pas de
         #: départ.
-        self.imposer_mode = (imposer_mode or "").strip()
+        self.imposer_mode = (imposer_mode or "").strip() or profil_de_version.mode_a_imposer(outil)
         #: `bac` — les murs de bubblewrap : `racine` du coffre (lecture
         #: seule), `ouvert` (le seul dossier inscriptible), et le reste le
         #: module `obsia_ui.bac` le sait. `None` : pas de bac (conversation).
@@ -795,8 +797,8 @@ class AcpProvider(Fournisseur):
                         raise FournisseurInjoignable(
                             f"Le mode « {self.imposer_mode} » n'a pas pu être vérifié sur "
                             f"l'agent « {self.nom} » : il n'annonce pas ce mode, et poser "
-                            f"un mode qu'il ne dit pas offrir ne prouve rien — le "
-                            f"sous-agent ne part pas."
+                            f"un mode qu'il ne dit pas offrir ne prouve rien — "
+                            f"l'agent ne part pas."
                         )
                     envoyer({
                         "jsonrpc": "2.0",
@@ -805,6 +807,8 @@ class AcpProvider(Fournisseur):
                         "params": {"sessionId": id_session_acp,
                                    "modeId": self.imposer_mode},
                     })
+                    # Attendue : un refus du mode lève ici, avant l'instruction.
+                    attendre_reponse(cnx["prochain"], self.delai_poignee)
                     cnx["prochain"] += 1
                 if self.modele:
                     yield from self._choisir_modele(option, id_session_acp, envoyer, attendre_reponse)
