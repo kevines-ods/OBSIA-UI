@@ -200,6 +200,28 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
         self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
         self.assertEqual(self.execs(), [])
 
+    def test_une_cle_imbriquee_dans_le_fichier_commun_est_nommee(self):
+        """Un bloc YAML sous une clé n'a pas de forme `nom=valeur` : sops le
+        refuse alors que la clé age est bonne. Le refus nomme la clé fautive et
+        dit comment aplatir — accuser la clé age enverrait chercher ailleurs."""
+        self.preparer(
+            commun={"OBSIA_TEST_COMMUN": COMMUN},
+            service={"OBSIA_FICHIER_DE_SERVICE": fake_sops.TEMOIN_NOM},
+        )
+        with open(self.commun, "a", encoding="utf-8") as f:
+            f.write("ntfy:\n    alertes-hote: " + COMMUN + "\n")
+
+        resultat = self.lancer("service")
+        sortie = resultat.stdout + resultat.stderr
+
+        self.assertNotEqual(resultat.returncode, 0, sortie)
+        self.assertIn("« ntfy »", resultat.stderr)
+        self.assertIn("sops edit " + self.commun, resultat.stderr)
+        self.assertNotIn("clé age", resultat.stderr)
+        self.assertNotIn(COMMUN, sortie)
+        self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
+        self.assertEqual(self.execs(), [])
+
     # ------------------------------------------------------- l'injection
 
     def test_les_deux_fichiers_sont_injectes_lun_dans_lautre(self):

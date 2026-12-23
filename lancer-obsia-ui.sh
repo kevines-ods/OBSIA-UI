@@ -322,6 +322,21 @@ noms_de_secrets() {
     "$SOPS_BIN" decrypt --output-type dotenv "$1" 2>/dev/null | cut -d= -f1 | LC_ALL=C sort -u
 }
 
+# Pourquoi sops refuse un fichier, dit sans jamais montrer une valeur : seule
+# l'erreur de sops est gardée, la sortie standard part dans /dev/null. Une clé
+# imbriquée (un bloc YAML) n'a pas de forme `nom=valeur` : sops la refuse alors
+# que la clé age est bonne, et accuser la clé enverrait chercher ailleurs.
+raison_du_refus() {
+    local erreur cle
+    erreur=$("$SOPS_BIN" decrypt --output-type dotenv "$1" 2>&1 >/dev/null || true)
+    cle=$(printf '%s\n' "$erreur" | sed -n 's/.*cannot use complex value in dotenv file; offending key \([^ ]*\).*/\1/p' | head -1)
+    if [ -n "$cle" ]; then
+        echo "la clé « $cle » est un bloc imbriqué — un secret s'écrit en clé de premier niveau (ex. ${cle^^}_…), à aplatir avec « sops edit $1 »."
+    else
+        echo "la clé age de ce compte est-elle la bonne ?"
+    fi
+}
+
 # La valeur du témoin d'installation — seul contenu du fichier de service qui ne
 # soit pas un secret : elle dit à quel service il appartient.
 temoin_du_fichier() {
@@ -528,12 +543,12 @@ verifier_les_secrets() {
     fi
     if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
         NOMS_COMMUNS=$(noms_de_secrets "$FICHIER_SECRETS_COMMUN") || {
-            echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
+            echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — $(raison_du_refus "$FICHIER_SECRETS_COMMUN") Rien n'a été lancé." >&2
             exit 1
         }
     fi
     NOMS_SERVICE=$(noms_de_secrets "$FICHIER_SECRETS_SERVICE") || {
-        echo "$FICHIER_SECRETS_SERVICE ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
+        echo "$FICHIER_SECRETS_SERVICE ne se déchiffre pas — $(raison_du_refus "$FICHIER_SECRETS_SERVICE") Rien n'a été lancé." >&2
         exit 1
     }
     # Le témoin est nominatif : le fichier d'un autre service ne sert pas.
