@@ -9,8 +9,10 @@ rempli **hors bac** par l'interface — le préchauffage du paquet épinglé —
 puis monté en lecture seule dans le bac (`bac.commande`, `cache_npm=`).
 
 Le paquet est épinglé comme le pont lui-même : `VERSION_PONT_CLAUDE` de
-`agents_cli` (`@agentclientprotocol/claude-agent-acp@0.91.0`). Un paquet
-libre laisserait le préchauffage et le départ diverger.
+`agents_cli`. Un paquet
+libre laisserait le préchauffage et le départ diverger ; et une entrée du
+cache à une autre version n'est pas chaude (2026-12-23) : monter la version
+repréchauffe, le binaire d'avant ne sert plus.
 
 Aucun jeton ne passe : le préchauffage donne à npx `PATH`, un **HOME
 jetable** et le cache, rien d'autre — pas de clé d'API, pas de
@@ -37,7 +39,8 @@ from . import agents_cli  # le paquet épinglé du pont, une seule source
 MODULE_INCONNU = "npx"
 
 #: Le paquet épinglé : le même que le repli de `agents_cli`, jamais un autre.
-PAQUET = f"@agentclientprotocol/claude-agent-acp@{agents_cli.VERSION_PONT_CLAUDE}"
+VERSION = agents_cli.VERSION_PONT_CLAUDE
+PAQUET = f"@agentclientprotocol/claude-agent-acp@{VERSION}"
 
 #: Le préchauffage a le temps de télécharger le paquet une fois (~127 Mo,
 #: mesuré 2026-11-15) : c'est un plafond, pas une attente ordinaire.
@@ -57,14 +60,32 @@ def chemin(dossier_donnees: str) -> str:
     return os.path.join(base, "npm-claude")
 
 
-#: Ce qui marque le cache « chaud » : le paquet du pont vit **déjà** dans le
-#: `_npx` de npx, détail que n'importe quel départ relira tel quel. Le layout
-#: de npm lui-même est à lui — on ne regarde que le paquet, à son nom.
-def chaud(dossier_donnees: str) -> bool:
-    paquets = os.path.join(chemin(dossier_donnees), "_npx", "*",
-                           "node_modules", PAQUET_INSTALLABLE)
+def _entrees(dossier_donnees: str) -> list[str]:
+    """Les `node_modules` du `_npx` qui portent le paquet **à la version
+    épinglée**, triés. Le nom seul ne suffit pas (2026-12-23) : monter
+    `VERSION_PONT_CLAUDE` laissait le paquet d'avant marquer le cache chaud,
+    et son binaire servir les sous-agents. Le layout de npm lui-même est à
+    lui — on ne lit que le `package.json` du paquet, à son nom."""
+    import json
     from glob import glob
-    return bool(glob(paquets))
+    motif = os.path.join(chemin(dossier_donnees), "_npx", "*", "node_modules")
+    retenues = []
+    for racine in sorted(glob(motif)):
+        try:
+            with open(os.path.join(racine, PAQUET_INSTALLABLE, "package.json"),
+                      encoding="utf-8") as f:
+                if json.load(f).get("version") == VERSION:
+                    retenues.append(racine)
+        except (OSError, ValueError, AttributeError):
+            continue
+    return retenues
+
+
+#: Ce qui marque le cache « chaud » : le paquet du pont, à la version
+#: épinglée, vit **déjà** dans le `_npx` de npx — détail que n'importe quel
+#: départ relira tel quel.
+def chaud(dossier_donnees: str) -> bool:
+    return bool(_entrees(dossier_donnees))
 
 
 def prechauffer(dossier_donnees: str, delai: float = DELAI_PRECHAUFFAGE) -> tuple[bool, str]:
@@ -120,14 +141,12 @@ def binaire(dossier_donnees: str) -> str:
     packument au registre, et `--offline` ne tient que sur un cache frais ;
     lancer le binaire extrait ne joint plus le registre du tout). Vide si
     le cache ne l'a pas : l'appelant refuse le départ, il ne devine pas."""
-    from glob import glob
-    base = chemin(dossier_donnees)
     # le binaire du pont, à son nom (le « bin » du paquet) — pas les binaires
     # des dépendances, que npm pose dans le même .bin (mesuré : la première
-    # entrée alphabétique y est un SDK, pas le pont)
-    candidats = glob(os.path.join(base, "_npx", "*", "node_modules", ".bin",
-                                  "claude-agent-acp"))
-    for candidat in sorted(candidats):
+    # entrée alphabétique y est un SDK, pas le pont) ; et seulement dans une
+    # entrée à la version épinglée (2026-12-23)
+    for racine in _entrees(dossier_donnees):
+        candidat = os.path.join(racine, ".bin", "claude-agent-acp")
         if os.access(candidat, os.X_OK):
             return candidat
     return ""
