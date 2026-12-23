@@ -10,8 +10,8 @@ Chromium, au bureau (1280 px) et au téléphone (390 px).
      téléphone) ; renommer et supprimer seulement s'il a sa conversation.
   4. Le symbole d'un carnet est celui de sa conversation.
   5. Plus de bouton « carnets » à déplier.
-  6. Une conversation sans carnet, ou dont le carnet est clos, reste dans
-     « Sessions ».
+  6. Une conversation sans carnet reste dans « Sessions » ; celle dont le
+     carnet est clos va dans « Conversations closes » (M6, US-107).
   7. Clic sur un carnet qui a sa conversation → elle s'ouvre ; rien n'est créé
      ni envoyé.
   8. Ouvrir le carnet sans connaître sa conversation (« Ouvrir » du module
@@ -213,8 +213,9 @@ def controler(largeur, m, ids, neuve=None):
     kb = (beta.get("carnets") or [{}])[0]
     verifier(f"4. {largeur} : le carnet porte le symbole de sa conversation", kb.get("etat") == "attend", f"{kb}")
     verifier(f"5. {largeur} : plus de bouton « carnets » à déplier", m.get("boutonCarnets") is False, str(m.get("boutonCarnets")))
-    verifier(f"6. {largeur} : sans carnet ou carnet clos → « Sessions »",
-             {"libre", "ancienne"} <= set(m.get("sessions") or []), f"{m.get('sessions')}")
+    verifier(f"6. {largeur} : sans carnet → « Sessions », carnet clos → « Conversations closes »",
+             "libre" in (m.get("sessions") or []) and "ancienne" not in (m.get("sessions") or [])
+             and "ancienne" in (m.get("closes") or []), f"{m.get('sessions')} {m.get('closes')}")
 
 
 def main():

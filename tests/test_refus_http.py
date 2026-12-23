@@ -133,6 +133,9 @@ GESTES_ATTENDUS = [
     "bouton-configuration:keydown",
     # Phase 19 : ouvrir la section Contexte (rien n'y part au serveur).
     "bouton-contexte:click",
+    # M6 (US-107) : le titre « Conversations closes » replie ou déplie la
+    # section, local ; ses lignes passent par le panneau (panneau-gauche:click).
+    "bouton-conversations-closes:click",
     # Phase 18, tranche F : la coque grand écran. Ouvrir le tiroir des
     # conversations (☰), replier un panneau, le « + » : des gestes locaux ;
     # le panneau de gauche porte ouvrir, renommer, supprimer et le chantier.
