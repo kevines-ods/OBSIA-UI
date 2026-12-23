@@ -40,6 +40,7 @@ import base64, json, os, sys
 
 def lire(chemin):
     valeurs = {}
+    dernier = None
     with open(chemin, encoding="utf-8") as f:
         contenu = f.read()
     # Comme le vrai sops : sans le bloc de métadonnées, rien ne se déchiffre —
@@ -52,11 +53,16 @@ def lire(chemin):
         # Le bloc de métadonnées de sops est imbriqué : ce ne sont pas des
         # variables. `sops` lui-même n'est qu'une clé de ce bloc.
         if ligne[:1] in (" ", "\t"):
+            # Une ligne en retrait sous une clé sans valeur : un bloc imbriqué.
+            if dernier is not None and valeurs.get(dernier) == "":
+                valeurs[dernier] = {}
             continue
         nom, _, valeur = ligne.partition(":")
         nom, valeur = nom.strip(), valeur.strip()
         if not nom or nom == "sops":
+            dernier = None
             continue
+        dernier = nom
         if valeur.startswith("ENC[") and valeur.endswith("]"):
             valeurs[nom] = base64.b64decode(valeur[4:-1]).decode("utf-8")
         elif valeur.startswith('"'):
@@ -108,6 +114,11 @@ if sys.argv[1] in ("decrypt", "--decrypt"):
     if "--output-type" in sys.argv and sys.argv[sys.argv.index("--output-type") + 1] == "json":
         sys.stdout.write(json.dumps(valeurs))
         sys.exit(0)
+    # Comme le vrai : une valeur imbriquée n'a pas de forme dotenv.
+    for nom, valeur in valeurs.items():
+        if isinstance(valeur, dict):
+            sys.stderr.write("cannot use complex value in dotenv file; offending key " + nom + "\\n")
+            sys.exit(4)
     for nom, valeur in valeurs.items():
         sys.stdout.write(nom + "=" + valeur + "\\n")
     sys.exit(0)
