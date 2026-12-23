@@ -2043,6 +2043,22 @@ geste sur la carte entière.
 - 2026-12-22 · pas 1 · cas 19 rouge (3 gestes) puis vert ; 11 suites voisines
   vertes ; mutation prise · `3e6edbb` · auto-revue
 
+## Correctifs « le jeton et l'ordre des écritures » (2026-12-22)
+
+Origine : analyse de l'écosystème du 2026-12-22, deux défauts reproduits.
+
+- [x] Un processus du même utilisateur ne lit plus le jeton : ni dans
+  `/proc/<pid du service>/environ`, ni chez un `sops` ou un shell
+  intermédiaire, ni dans le terminal — `test_blindage`, rouge sur l'ancien code.
+- [x] Une écriture de session doublée par une plus récente ne l'écrase plus, et
+  deux lectures simultanées rendent le même objet — `test_ordre_des_ecritures`,
+  rouge sur l'ancien code.
+- [ ] Sur la VM : `./lancer-obsia-ui.sh lancer` dit « Le serveur répond » (le
+  lanceur reconnaît le service par le cgroup de sa socket, plus par son pid).
+
+*Hors périmètre* : la clé age lisible par un agent hors bac, et les autres clés
+transmises aux agents ACP (S7, ou un compte séparé).
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

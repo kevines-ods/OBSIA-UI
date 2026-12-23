@@ -280,6 +280,8 @@ Une équipe se désigne **par son `nom:`**, parce que c'est ce que la liste mont
 ```bash
 python3 -m py_compile obsia_ui/*.py obsia_ui/providers/*.py
 python3 tests/test_session_et_agent.py
+python3 tests/test_ordre_des_ecritures.py   # une écriture de session doublée par une plus récente ne l'écrase pas ; deux lectures simultanées rendent le même objet
+python3 tests/test_blindage.py   # le jeton ne se lit ni dans /proc/<pid du service>/environ, ni dans le terminal, ni chez un enfant ; le lanceur ne laisse aucun intermédiaire qui le porte
 python3 tests/test_ecriture_par_permission.py
 python3 tests/test_sessions_multiples.py
 python3 tests/test_fournisseur_openai.py

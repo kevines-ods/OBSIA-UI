@@ -550,19 +550,27 @@ class UniteSystemd(OutilsDuLanceur):
         # Ce que l'épreuve éprouvait vraiment : MainPID est l'intermédiaire,
         # pas l'écouteur — sinon rien ne distingue ce test des autres.
         pid_unite = self.pid_du_service()
-        ecouteur = subprocess.run(
-            ["ss", "-tlnpH", f"sport = :{self.port}"],
-            capture_output=True, text=True, timeout=15,
-        )
-        pid_ecouteur = re.search(r"pid=(\d+)", ecouteur.stdout)
-        self.assertIsNotNone(pid_ecouteur, "aucun pid ne référence l'écouteur du test")
-        self.assertNotEqual(int(pid_ecouteur.group(1)), pid_unite,
+        # `ss -p` ne nomme plus l'écouteur : le service ferme son `/proc`
+        # (`obsia_ui/blindage.py`). Son argv et son cgroup, eux, se lisent.
+        ecouteurs = []
+        for argv in Path("/proc").glob("[0-9]*/cmdline"):
+            try:
+                if argv.read_bytes().split(b"\0")[1:3] == [b"-m", b"obsia_ui"] and \
+                        f"{self.nom_unite}.service" in (argv.parent / "cgroup").read_text(encoding="utf-8"):
+                    ecouteurs.append(int(argv.parent.name))
+            except OSError:
+                continue  # fini entre-temps
+        self.assertEqual(len(ecouteurs), 1, "le serveur du test n'est pas dans le cgroup de l'unité")
+        self.assertNotEqual(ecouteurs[0], pid_unite,
                             "l'intermédiaire du test ne joue pas son rôle : MainPID "
                             "est l'écouteur, rien n'éprouve la descendance")
-        # Le cgroup de l'écouteur est celui de l'unité : c'est lui, et lui
+        # Le cgroup de la socket est celui de l'unité : c'est lui, et lui
         # seul, qui autorise « c'est notre serveur qui répond ».
-        cgroup = Path(f"/proc/{pid_ecouteur.group(1)}/cgroup").read_text(encoding="utf-8")
-        self.assertIn(f"{self.nom_unite}.service", cgroup)
+        prise = subprocess.run(
+            ["ss", "-tlnH", "--cgroup", f"sport = :{self.port}"],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertIn(f"/{self.nom_unite}.service", prise.stdout)
         self.assertEqual(code_http(f"http://127.0.0.1:{self.port}/sessions?token={FAIBLE}"), 200)
 
     def test_le_serveur_horodate_ses_bannieres(self):

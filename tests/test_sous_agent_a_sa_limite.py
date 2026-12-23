@@ -204,7 +204,9 @@ def main():
         serveur.deps.pupitre.decider = decider
         verifier("R1 la relance répond 200", serveur.reponses[-1:] and serveur.reponses[-1][0] == 200,
                  f"{serveur.reponses}")
-        nouveau = session.tours[-1] if len(session.tours) > avant_tours else None
+        # Le **premier** tour ajouté : le réveil du délégant en ajoute un autre
+        # juste après, et le dernier était parfois celui-là (CI du 2026-12-22).
+        nouveau = session.tours[avant_tours] if len(session.tours) > avant_tours else None
         verifier("R2 un tour d'affichage au nom de la personne porte la relance",
                  nouveau is not None and (nouveau.affichage or {}).get("qui") == "vous"
                  and "relire le plan" in (nouveau.affichage or {}).get("texte", "")
