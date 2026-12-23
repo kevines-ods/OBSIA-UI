@@ -368,6 +368,7 @@ function choisirSession(id) {
   // « Chantiers en cours » doit suivre la session choisie — la ligne de la
   // session ouverte est marquée, celle de l'ancienne ne l'est plus.
   rendreChantiersEnCours();
+  rendreConversationsCloses();
   // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
   // endroit où une session devient la session courante.
   memoriserSession(id);
@@ -489,6 +490,8 @@ async function relireListes({ deFond = false } = {}) {
   // US-106 (M5) : « Projets en attente » vient de la même lecture.
   derniersProjetsEnAttente = Array.isArray(enAttente) ? enAttente : [];
   rendreProjetsEnAttente();
+  // US-107 (M6) : « Conversations closes » aussi.
+  rendreConversationsCloses();
   // Le nom de la conversation ouverte a pu changer (renommée ailleurs).
   if (dernierEtat && dernierEtat.id === idSessionCourante) afficherProjet(dernierEtat);
   return sessions;
@@ -541,6 +544,7 @@ async function relireEtatsEnFond() {
   derniereListeSessions = sessions;
   rendreConversations();
   rendreChantiersEnCours();
+  rendreConversationsCloses();
 }
 setInterval(relireEtatsEnFond, INTERVALLE_ETATS_MS);
 

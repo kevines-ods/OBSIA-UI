@@ -950,7 +950,7 @@
   #panneau-gauche ul.carnets-du-projet[hidden] { display: none; }
   /* US-106 (M5) : « Projets en attente ». Le titre de section est un bouton qui
      garde la typographie du titre ; le compte, celle des données. */
-  #panneau-gauche .sous-titre[hidden], #panneau-gauche ul#liste-projets-attente[hidden], #panneau-gauche ul.sous-menu-projet[hidden] { display: none; }
+  #panneau-gauche .sous-titre[hidden], #panneau-gauche ul#liste-projets-attente[hidden], #panneau-gauche ul#liste-conversations-closes[hidden], #panneau-gauche ul.sous-menu-projet[hidden] { display: none; }
   #panneau-gauche .titre-section { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   #panneau-gauche .titre-section > .chevron { flex: none; width: 12px; font-size: .8rem; color: var(--text-muted); }
   #panneau-gauche .titre-section > .compte { margin-left: auto; font: 400 .72rem/1.45 "JetBrains Mono", monospace; color: var(--text-muted); }

@@ -442,26 +442,59 @@ function rendreConversations() {
   afficherChoixVersionCourante();
   const liste = document.getElementById("liste-sessions");
   // M3 (US-104) : une conversation vit sous son carnet s'il est ouvert ; sans
-  // carnet, ou carnet clos, elle reste dans « Sessions ».
+  // carnet, ou carnet introuvable, elle reste dans « Sessions » — carnet clos,
+  // elle va dans « Conversations closes » (M6, US-107).
   const carnetsOuverts = carnetsEnCours();
-  const sansChantier = derniereListeSessions.filter((s) => !s.chantier || !carnetsOuverts.has(s.chantier));
+  const sansChantier = derniereListeSessions.filter((s) => (!s.chantier || !carnetsOuverts.has(s.chantier)) && !s.carnet_clos);
   const avecChantier = derniereListeSessions.some((s) => s.chantier);
   liste.innerHTML = sansChantier.length
-    ? sansChantier.map((s) => `
+    ? sansChantier.map(ligneDeSession).join("")
+    // US-68 (relecture PR #89, FAIBLE 1) : quand toutes les sessions sont sous
+    // chantier, « Sessions » est vide mais « Chantiers en cours » ne l'est pas —
+    // le message ne doit pas dire « aucune session » (ce serait contradictoire).
+    : `<li><span class="aide">${avecChantier ? "Aucune session simple — les sessions de chantier sont en dessous." : "Aucune session — « + » pour en ouvrir une."}</span></li>`;
+}
+
+// Une conversation hors chantier : son symbole, son nom, sa date, renommer et
+// supprimer — dans « Sessions » comme dans « Conversations closes ».
+function ligneDeSession(s) {
+  return `
       <li>
         ${symboleEtat(s.etat)}
         <div class="bloc-nom">
           <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
           <span class="sous">${formaterDate(s.cree || 0)}</span>
         </div>
-        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-      </li>`).join("")
-    // US-68 (relecture PR #89, FAIBLE 1) : quand toutes les sessions sont sous
-    // chantier, « Sessions » est vide mais « Chantiers en cours » ne l'est pas —
-    // le message ne doit pas dire « aucune session » (ce serait contradictoire).
-    : `<li><span class="aide">${avecChantier ? "Aucune session simple — les sessions de chantier sont en dessous." : "Aucune session — « + » pour en ouvrir une."}</span></li>`;
+        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer">${ICONE_RENOMMER}</button>
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer">${ICONE_SUPPRIMER}</button>
+      </li>`;
 }
+
+// US-107 (M6) : « Conversations closes » — les conversations dont le carnet
+// est clos, à sa place ou gelé sous `MEMOIRES/` (le serveur le dit), la plus
+// récente d'abord ; la section est repliée par défaut et absente quand il n'y
+// en a aucune. On y relit, renomme, supprime, et l'on peut y écrire : la
+// conversation garde son carnet (M4) et reste ici. Un carnet rouvert la rend
+// à « Chantiers en cours ».
+let conversationsClosesOuvertes = false;
+function rendreConversationsCloses() {
+  const titre = document.getElementById("titre-conversations-closes");
+  const bouton = document.getElementById("bouton-conversations-closes");
+  const liste = document.getElementById("liste-conversations-closes");
+  if (!titre || !bouton || !liste) return;
+  const ouverts = carnetsEnCours();
+  const closes = derniereListeSessions.filter((s) => s.carnet_clos && !ouverts.has(s.chantier))
+    .sort((a, b) => (b.cree || 0) - (a.cree || 0));
+  titre.hidden = !closes.length;
+  bouton.setAttribute("aria-expanded", conversationsClosesOuvertes ? "true" : "false");
+  bouton.innerHTML = `<span class="chevron" aria-hidden="true">${conversationsClosesOuvertes ? "▾" : "▸"}</span>Conversations closes <span class="compte">${closes.length}</span>`;
+  liste.hidden = !closes.length || !conversationsClosesOuvertes;
+  liste.innerHTML = closes.map(ligneDeSession).join("");
+}
+document.getElementById("bouton-conversations-closes").onclick = () => {
+  conversationsClosesOuvertes = !conversationsClosesOuvertes;
+  rendreConversationsCloses();
+};
 
 // Les carnets ouverts de tous les projets de « Chantiers en cours ».
 function carnetsEnCours() {
