@@ -664,6 +664,10 @@
      Elle se lit comme un fait rapporté, jamais comme une action de l'interface. */
   .delegation-non-conduite { margin: var(--space-3); padding: var(--space-2) var(--space-3); font-size: .82rem; border-left: 3px solid var(--warn); color: var(--text-muted); }
   .delegation-non-conduite code { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text); }
+  /* M4 : la conversation rattachée à son carnet — un fait, sur la même forme ; le refus reprend l'alerte. */
+  .rattachement { margin: var(--space-3); padding: var(--space-2) var(--space-3); font-size: .82rem; border-left: 3px solid var(--line-strong); color: var(--text-muted); }
+  .rattachement-refuse { border-left-color: var(--warn); }
+  .rattachement code { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text); }
   .etat-vide { text-align: center; padding: var(--space-4) var(--space-3); color: var(--text-muted); font-size: .9rem; }
 
   .agents-cli { padding: 0 var(--space-3) var(--space-3); display: flex; gap: var(--space-3); flex-wrap: wrap; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }

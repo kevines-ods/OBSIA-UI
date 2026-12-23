@@ -18,6 +18,7 @@ import traceback
 import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
+from .. import rattachement as module_rattachement
 from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, etats, client_mcp, courrier, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -1782,10 +1783,25 @@ class SessionsMixin:
                     ),
                 )
 
+        # M4 (US-105) : une conversation sans carnet relève les carnets en
+        # cours au départ du tour ; la fin du tour dira si elle en a créé un.
+        fenetre = None
+        if not session.chantier:
+            try:
+                fenetre = module_rattachement.FENETRES.ouvrir(
+                    self.deps.config.chemin_coffre, session.id, session.agent)
+            except Exception:  # noqa: BLE001 — le rattachement ne tue jamais un tour
+                traceback.print_exc()
+
         def travailler_puis_boucle():
             try:
                 travailler()
             finally:
+                if fenetre is not None:
+                    try:
+                        self._rattacher_apres_tour(session, tour, fenetre)
+                    except Exception:  # noqa: BLE001 — le rattachement ne tue jamais un tour
+                        traceback.print_exc()
                 try:
                     self._boucle_apres_tour(session, tour)
                 except Exception as exc:  # noqa: BLE001 — la boucle ne tue pas le fil
@@ -1804,6 +1820,19 @@ class SessionsMixin:
                 self._courrier_apres_tour(session)
 
         threading.Thread(target=travailler_puis_boucle, daemon=True).start()
+
+    def _rattacher_apres_tour(self, session, tour, fenetre) -> None:
+        """M4 : la fenêtre du tour se ferme ; un carnet en cours apparu pendant
+        le tour, attribué à l'agent de la conversation et sans conversation,
+        devient le sien — sauf si l'on ne sait pas lequel (`rattachement`)."""
+        voisine = module_rattachement.FENETRES.fermer(fenetre)
+        if session.chantier:
+            return
+        pris = {s.chantier for s in self.deps.magasin.lister() if s.chantier}
+        decision = module_rattachement.decider(
+            self.deps.config.chemin_coffre, fenetre, voisine, pris)
+        if decision is not None:
+            self.deps.magasin.rattacher(session, tour, decision)
 
     def _propositions_de_sous_agent(self) -> list[dict]:
         """Les versions qu'un sous-agent peut **réellement** lancer, et leur rôle.

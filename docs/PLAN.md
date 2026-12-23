@@ -1929,6 +1929,16 @@ rapproche.
   prises ; retrait des carnets recalé derrière le chevron (vu par
   `test_pas_de_menu_des_conversations`) · `771a04e`, `d94d96b`, `b4bd6ac` ·
   ligne de `verifier.yml` à poser par Kev
+- 2026-12-22 · M4 · `test_rattachement_automatique` (9 cas serveur sur un faux
+  fournisseur dont les « modèles » écrivent un carnet pendant leur tour, et le
+  scénario de page « rattachement ») rouge puis vert ; `obsia_ui/rattachement.py`
+  (carnets en cours relevés au départ du tour, comparés à la fin ; fenêtres des
+  tours pour les conversations simultanées), `MagasinDeSessions.rattacher` sous
+  le verrou de l'unicité, champ `rattachement` du tour, ligne au fil ; 6
+  mutations prises (agent, instantané, voisine, plusieurs carnets, les trois
+  gardes d'une rattachée ensemble, échappement) · `349e28b`, `689351a` ·
+  décision « ne se devine pas » prise seule, à valider par Kev ; ligne de
+  `verifier.yml` à poser par Kev
 
 ### Hors périmètre
 

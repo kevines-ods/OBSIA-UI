@@ -695,6 +695,94 @@ print(json.dumps(r))
              relais_4.jeton_sur(relais_4.chemin))
     relais_4.arreter()
 
+    # Le relais saturé qui raccroche **avant** d'avoir lu la demande : la course
+    # vue en CI (2026-12-22), rendue certaine. Vivant, donc jamais remplacé.
+    raccrocheur = os.path.join(FAUX_XDG, "raccrocheur.sock")
+    ecoute = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    ecoute.bind(raccrocheur)
+    ecoute.listen(4)
+    inode = os.stat(raccrocheur).st_ino
+
+    def raccrocher():
+        while True:
+            try:
+                client, _ = ecoute.accept()
+            except OSError:
+                return
+            client.sendall(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
+            client.close()
+
+    class PriseLente(socket.socket):
+        def connect(self, adresse):
+            super().connect(adresse)
+            time.sleep(0.3)  # l'autre a le temps de raccrocher
+
+    threading.Thread(target=raccrocher, daemon=True).start()
+    voleur = relais.Relais(os.path.join(FAUX_XDG, "donnees-voleur"), chemin=raccrocheur)
+    vraie_prise, refus = socket.socket, ""
+    socket.socket = PriseLente
+    try:
+        voleur.demarrer()
+    except RuntimeError as exc:
+        refus = str(exc)
+    finally:
+        socket.socket = vraie_prise
+    verifier("un relais qui raccroche avant de lire se dit saturé", "satur" in refus, refus)
+    verifier("… et sa socket n'est ni supprimée ni reprise",
+             os.stat(raccrocheur).st_ino == inode)
+    voleur.arreter()
+    ecoute.close()
+
+    # Relecture de #359 : sans 503 reçu, le refus n'affirme pas une saturation —
+    # il dit aussi les autres causes, et ne reprend toujours pas la socket.
+    def refus_face_a(nom, geste):
+        chemin = os.path.join(FAUX_XDG, nom + ".sock")
+        prise = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        prise.bind(chemin)
+        prise.listen(4)
+        avant, gardes = os.stat(chemin).st_ino, []
+
+        def tenir():
+            client, _ = prise.accept()
+            geste(client, gardes)
+
+        threading.Thread(target=tenir, daemon=True).start()
+        arrivant = relais.Relais(os.path.join(FAUX_XDG, "donnees-" + nom), chemin=chemin)
+        message = ""
+        try:
+            arrivant.demarrer()
+        except RuntimeError as exc:
+            message = str(exc)
+        intacte = os.stat(chemin).st_ino == avant
+        arrivant.arreter()
+        for garde in gardes:
+            garde.close()
+        prise.close()
+        return message, intacte
+
+    def fermer_sans_repondre(client, _gardes):
+        client.recv(64)
+        client.close()
+
+    for nom, geste in (("ferme-aussitot", fermer_sans_repondre),
+                       ("trop-lent", lambda client, gardes: gardes.append(client))):
+        message, intacte = refus_face_a(nom, geste)
+        verifier(f"{nom} : le refus dit les causes possibles, sans citer de 503",
+                 "trop lent" in message and "autre programme" in message
+                 and "503" not in message, message)
+        verifier(f"{nom} : la socket reste à celui qui l'écoute", intacte)
+
+    # Une connexion muette au-delà du délai se referme sans faire tomber son fil.
+    class PriseEnPanne:
+        def settimeout(self, _delai):
+            pass
+
+        def recv(self, _taille):
+            raise TimeoutError
+
+    verifier("une tête illisible rend trois valeurs, comme les autres",
+             relais.Relais._la_tete(PriseEnPanne()) == (b"", b"", False))
+
     # --------- 11. sockets mortes : le relais reprend SA place (2026-11-16)
     # Une suite tuée par `timeout` meurt sous SIGTERM : son atexit ne court
     # jamais et sa socket reste — morte (refus de connexion). Le relais qui
