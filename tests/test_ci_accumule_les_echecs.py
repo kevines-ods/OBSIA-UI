@@ -99,6 +99,9 @@ def lancer_mecanisme(
             f.write(f"lancer {commande}\n")
         f.write("bilan\n")
     environnement = dict(os.environ)
+    # La CI pose PARALLELE sur l'étape des suites : hérité, il ferait tourner en
+    # parallèle les épreuves du mode séquentiel. Chaque épreuve dit le sien.
+    environnement.pop("PARALLELE", None)
     if resume is None:
         environnement.pop("GITHUB_STEP_SUMMARY", None)
     else:
