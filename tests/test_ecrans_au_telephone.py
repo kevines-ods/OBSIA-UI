@@ -6,7 +6,7 @@ Née d'un défaut livré en M5 : agents et versions s'affichaient côte à côte
 et le coffre d'essai n'avait qu'un agent et une version : rien ne l'a vu.
 
 Pour chaque écran (fil, conversations repliées puis dépliées, page d'un projet
-en deux temps, Réglages et chacune de ses entrées) :
+en deux temps, son équipe, Réglages et chacune de ses entrées) :
 
   1. aucun élément `hidden` ne s'affiche (une règle CSS peut écraser l'attribut) ;
   2. aucun texte n'est écrasé : trois lignes ou plus sous 45 % de la largeur ;
@@ -106,7 +106,7 @@ def main():
         vus = [json.loads(ligne) for ligne in sortie.stdout.splitlines() if ligne.startswith("{")]
         noms = [v["scenario"] for v in vus]
         verifier("chaque écran a été ouvert", sortie.returncode == 0 and len(noms) >= 15
-                 and {"fil", "conversations-depliees", "projet-agent", "projet-version", "reglages", "agents"} <= set(noms),
+                 and {"fil", "conversations-depliees", "projet-agent", "projet-version", "projet-equipe", "projet-equipe-version", "reglages", "agents"} <= set(noms),
                  f"{noms} {sortie.stderr[-400:]}")
         for v in vus:
             ecran = v["scenario"]

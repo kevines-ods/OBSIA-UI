@@ -55,9 +55,24 @@ function ouvrirChantier(carnet) {
   });
 }
 
+// O1 (US-112) : un carnet dont l'agent n'est pas dans l'équipe du projet s'ouvre
+// sur la version par défaut, et le fil le dit. Retenu par conversation, le temps
+// de la page : c'est un avis à l'ouverture, pas un état de la conversation.
+const originesDeVersion = new Map();
+function retenirOrigine(session) {
+  const o = session.origine_version;
+  if (!o || o.source === "equipe") return;
+  originesDeVersion.set(session.id, `${o.raison} ${o.version ? `Conversation ouverte sur sa version par défaut, « ${o.version} ».` : "Aucune version par défaut : conversation ouverte sur le modèle du serveur."}`);
+}
+function mentionDeVersion(etat) {
+  const mention = etat && originesDeVersion.get(etat.id);
+  return mention ? `<div class="rattachement origine-version" role="note">${echapper(mention)}</div>` : "";
+}
+
 async function ouvrirChantierSansVerrou(carnet) {
   const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
   const session = await appel("POST", "/sessions", { chantier: carnet });
+  retenirOrigine(session);
   document.getElementById("nouvelle-session").style.display = "none";
   document.getElementById("chantiers").style.display = "none";
   await chargerSessions();
@@ -147,6 +162,7 @@ function lancerDepuisCarnet(carnet, agent) {
     try {
       const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
       const session = await appel("POST", "/sessions", agent ? { chantier: carnet, agent } : { chantier: carnet });
+      retenirOrigine(session);
       rangerModule(moduleDe("carnet"));
       await chargerSessions();
       choisirSession(session.id);

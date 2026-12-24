@@ -1,0 +1,295 @@
+"""La configuration d'un projet, côté serveur (O1 ; US-111, US-112).
+
+`GET /projets/configuration?projet=…` rend l'équipe du projet, agent par agent :
+la version réglée, celle sur laquelle un carnet s'ouvrira vraiment, et pourquoi.
+`POST /projets/configuration` {projet, agent, version} règle **un** agent (""
+le retire). Un carnet du projet s'ouvre sur la version de son agent ; hors
+équipe, ou si la version réglée n'est plus utilisable, il s'ouvre sur la version
+de départ de l'agent, et la réponse le dit (`origine_version`). Tout vit au
+dossier de données : rien n'est écrit dans le coffre.
+
+Usage : python3 tests/test_configuration_projet.py
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(ICI))
+sys.path.insert(0, ICI)
+
+echecs = 0
+
+
+def verifier(libelle, condition, detail=""):
+    global echecs
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {libelle}" + (f" — {detail}" if detail and not condition else ""))
+    echecs += 0 if condition else 1
+
+
+coffre = tempfile.mkdtemp(prefix="obsia-config-projet-coffre-")
+donnees = tempfile.mkdtemp(prefix="obsia-config-projet-donnees-")
+os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
+for nom in ("batisseur", "visionnaire"):
+    with open(os.path.join(coffre, "OBSIA", "IA", "agents", f"{nom}.md"), "w", encoding="utf-8") as f:
+        f.write(f"---\nname: {nom}\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+
+
+def poser_carnet(chemin, projet, agent="batisseur"):
+    complet = os.path.join(coffre, chemin)
+    os.makedirs(os.path.dirname(complet), exist_ok=True)
+    with open(complet, "w", encoding="utf-8") as f:
+        f.write(f"---\nprojet: {projet}\nagent: {agent}\nstatut: en cours\n---\n\n# Carnet\n")
+    return chemin
+
+
+# Le champ `projet:` diffère du dossier : la clé est le dossier, pas le champ.
+CARNET = poser_carnet("PROJETS/alpha/carnets/2026-12-24-alpha.md", "Projet Alpha")
+CARNET_SOUS = poser_carnet("PROJETS/alpha/lot un/carnets/2026-12-24-lot.md", "lot un")
+CARNET_BETA = poser_carnet("PROJETS/beta/carnets/2026-12-24-beta.md", "beta")
+os.makedirs(os.path.join(coffre, "PROJETS", "en attente"))
+os.makedirs(os.path.join(coffre, "PROJETS", "skills-personnels"))
+
+
+def photo_du_coffre():
+    vus = {}
+    for dossier, _, fichiers in os.walk(coffre):
+        vus[dossier] = None
+        for nom in fichiers:
+            with open(os.path.join(dossier, nom), "rb") as f:
+                vus[os.path.join(dossier, nom)] = f.read()
+    return vus
+
+
+def demarrer():
+    from obsia_ui import config, server
+    avant = dict(os.environ)
+    os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+                       "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+                       "OBSIA_UI_OPENAI_BASE_URL": "http://127.0.0.1:1", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            serveur = server.construire_serveur(config.charger())
+    finally:
+        os.environ.clear()
+        os.environ.update(avant)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    return serveur
+
+
+srv = demarrer()
+
+
+def arreter():
+    srv.shutdown()
+    srv.server_close()
+
+
+def appel(methode, chemin, corps=None):
+    requete = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}{chemin}", method=methode,
+                                     data=json.dumps(corps).encode() if corps is not None else None,
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer j"})
+    try:
+        with urllib.request.urlopen(requete, timeout=10) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.load(exc)
+
+
+def version(nom, agent, catalogue="agent"):
+    return appel("POST", "/versions", {"nom": nom, "agent": agent, "outil": "openai_compat", "modele": "m",
+                                       "niveau": "prudent", "catalogue": catalogue})[1]
+
+
+def lire(projet="alpha"):
+    return appel("GET", "/projets/configuration?projet=" + urllib.parse.quote(projet))
+
+
+def regler(agent, identifiant, projet="alpha"):
+    return appel("POST", "/projets/configuration", {"projet": projet, "agent": agent, "version": identifiant})
+
+
+def ligne(agent, projet="alpha"):
+    _, r = lire(projet)
+    return next((m for m in r.get("equipe", []) if m["agent"] == agent), {})
+
+
+def ouvrir(carnet, **plus):
+    """Ouvre une conversation sur le carnet, puis la supprime (une par carnet)."""
+    code, s = appel("POST", "/sessions", {"chantier": carnet, **plus})
+    if s.get("id"):
+        appel("POST", f"/sessions/{s['id']}/suppression", {})
+    return code, s
+
+
+fichier = os.path.join(donnees, "configuration-projets.json")
+try:
+    avant_coffre = photo_du_coffre()
+    vb = version("batisseur (b)", "batisseur")
+    vc = version("batisseur (c)", "batisseur")
+    vv = version("visionnaire (v)", "visionnaire")
+    vs = version("batisseur (sous)", "batisseur", catalogue="sous-agent")
+    appel("POST", "/versions/defaut-agent", {"agent": "batisseur", "version": vb["id"]})
+
+    # --- Sans réglage ---
+    code, r = lire()
+    verifier("un projet jamais réglé : tous les agents du coffre, aucun dans l'équipe",
+             code == 200 and [(m["agent"], m["version"], m["etat"]) for m in r["equipe"]]
+             == [("batisseur", "", "hors_equipe"), ("visionnaire", "", "hors_equipe")], f"{code} {r}")
+    verifier("… et la version sur laquelle chacun partira", ligne("batisseur").get("effective") == {"id": vb["id"], "nom": "batisseur (b)"},
+             str(ligne("batisseur")))
+    code, s = ouvrir(CARNET)
+    verifier("hors équipe : le carnet s'ouvre sur la version de départ, et la réponse le dit",
+             code == 201 and s["version_id"] == vb["id"] and s["origine_version"]["source"] == "defaut"
+             and "équipe" in s["origine_version"]["raison"], f"{code} {s.get('origine_version')}")
+
+    # --- Régler, ouvrir ---
+    code, r = regler("batisseur", vc["id"])
+    verifier("régler la version d'un agent rend la configuration à jour",
+             code == 200 and ligne("batisseur")["version"] == vc["id"] and ligne("batisseur")["etat"] == "reglee"
+             and r["equipe"] == lire()[1]["equipe"], f"{code} {r}")
+    code, s = ouvrir(CARNET)
+    verifier("un carnet du projet s'ouvre sur la version réglée",
+             code == 201 and s["version_id"] == vc["id"] and s["origine_version"] == {"source": "equipe", "raison": ""},
+             f"{code} {s.get('version_id')} {s.get('origine_version')}")
+    code, s = ouvrir(CARNET_SOUS)
+    verifier("un carnet de sous-projet suit l'équipe de son projet", code == 201 and s["version_id"] == vc["id"], str(s.get("version_id")))
+    code, s = ouvrir(CARNET_BETA)
+    verifier("un autre projet n'est pas touché", code == 201 and s["version_id"] == vb["id"], str(s.get("version_id")))
+    code, s = ouvrir(CARNET, version=vb["id"])
+    verifier("une version choisie à la main l'emporte sur l'équipe, sans mention d'origine",
+             code == 201 and s["version_id"] == vb["id"] and "origine_version" not in s, f"{code} {s.get('origine_version')}")
+    regler("visionnaire", vv["id"])
+    code, s = ouvrir(CARNET, agent="visionnaire")
+    verifier("un autre agent choisi pour le carnet prend sa version de l'équipe",
+             code == 201 and s["version_id"] == vv["id"], f"{code} {s.get('version_id')}")
+    code, _ = regler("batisseur", vc["id"], "en attente")
+    verifier("un projet sans carnet se règle", code == 200 and ligne("batisseur", "en attente")["version"] == vc["id"], str(code))
+
+    # --- Refus : rien ne change ---
+    tenu = open(fichier, encoding="utf-8").read()
+    for libelle, attendu, corps in (
+            ("une version d'un autre agent", 400, {"projet": "alpha", "agent": "batisseur", "version": vv["id"]}),
+            ("une version de sous-agent", 400, {"projet": "alpha", "agent": "batisseur", "version": vs["id"]}),
+            ("une version inconnue", 400, {"projet": "alpha", "agent": "batisseur", "version": "inconnue"}),
+            ("une version qui n'est pas un texte", 400, {"projet": "alpha", "agent": "batisseur", "version": None}),
+            ("un agent absent", 400, {"projet": "alpha", "version": vc["id"]}),
+            ("un agent que le coffre ne déclare pas", 400, {"projet": "alpha", "agent": "parti", "version": vc["id"]}),
+            ("un projet inconnu", 404, {"projet": "absent", "agent": "batisseur", "version": vc["id"]}),
+            ("un registre, qui n'est pas un projet", 404, {"projet": "skills-personnels", "agent": "batisseur", "version": vc["id"]}),
+            ("un chemin au lieu d'un nom", 404, {"projet": "../alpha", "agent": "batisseur", "version": vc["id"]}),
+            ("un projet qui n'est pas un texte", 404, {"projet": ["alpha"], "agent": "batisseur", "version": vc["id"]})):
+        code, r = appel("POST", "/projets/configuration", corps)
+        verifier(f"refus : {libelle} ({attendu}, rien ne change)",
+                 code == attendu and r.get("erreur") and open(fichier, encoding="utf-8").read() == tenu, f"{code} {r}")
+    verifier("lire un projet inconnu : 404 qui le dit", lire("absent")[0] == 404 and "absent" in lire("absent")[1]["erreur"])
+
+    # --- Deux appareils en même temps ---
+    # La lecture traîne : sans le verrou, chacun écrirait sur ce qu'il a lu
+    # avant l'autre, et l'un des deux réglages se perdrait à coup sûr.
+    from obsia_ui import configuration_projets
+    lire_vite = configuration_projets.Registre._lire
+
+    def lire_lentement(self):
+        lu = lire_vite(self)
+        time.sleep(0.2)
+        return lu
+
+    vues = []
+    configuration_projets.Registre._lire = lire_lentement
+    try:
+        fils = [threading.Thread(target=lambda a=a, v=v: vues.append(regler(a, v, "beta")[0]))
+                for a, v in (("batisseur", vc["id"]), ("visionnaire", vv["id"]))]
+        for f in fils:
+            f.start()
+        for f in fils:
+            f.join()
+    finally:
+        configuration_projets.Registre._lire = lire_vite
+    verifier("deux appareils règlent deux agents en même temps : les deux réglages restent",
+             vues == [200, 200] and ligne("batisseur", "beta")["version"] == vc["id"]
+             and ligne("visionnaire", "beta")["version"] == vv["id"], str(vues))
+
+    # --- Redémarrage ---
+    arreter()
+    srv = demarrer()
+    verifier("la configuration survit au redémarrage", ligne("batisseur")["version"] == vc["id"])
+
+    # --- La version réglée disparaît ---
+    appel("POST", f"/versions/{vc['id']}/suppression", {})
+    m = ligne("batisseur")
+    verifier("une version supprimée après réglage : dite indisponible, avec la version qui la remplace",
+             m["etat"] == "indisponible" and m["version"] == vc["id"] and "supprimée" in m["raison"]
+             and m["effective"]["id"] == vb["id"], str(m))
+    code, s = ouvrir(CARNET)
+    verifier("… le carnet s'ouvre quand même, sur la version de départ, et la réponse dit pourquoi",
+             code == 201 and s["version_id"] == vb["id"] and s["origine_version"]["source"] == "defaut"
+             and "supprimée" in s["origine_version"]["raison"], f"{code} {s.get('origine_version')}")
+    code, _ = regler("batisseur", "")
+    verifier("retirer un agent de l'équipe (version vide)", code == 200 and ligne("batisseur")["etat"] == "hors_equipe", str(code))
+
+    # --- Un agent parti du coffre reste visible, pour être retiré ---
+    os.rename(os.path.join(coffre, "OBSIA", "IA", "agents", "visionnaire.md"), os.path.join(donnees, "visionnaire.md"))
+    m = ligne("visionnaire")
+    verifier("un agent réglé puis parti du coffre : indisponible, sans version de remplacement",
+             m.get("etat") == "indisponible" and m.get("effective") is None and "déclaré" in m.get("raison", ""), str(m))
+    code, _ = regler("visionnaire", "")
+    verifier("… et se retire", code == 200 and ligne("visionnaire") == {}, str(code))
+    os.rename(os.path.join(donnees, "visionnaire.md"), os.path.join(coffre, "OBSIA", "IA", "agents", "visionnaire.md"))
+
+    # --- Projet renommé ---
+    regler("batisseur", vb["id"], "en attente")
+    os.rename(os.path.join(coffre, "PROJETS", "en attente"), os.path.join(coffre, "PROJETS", "renomme"))
+    verifier("un projet renommé : l'ancien nom est un 404, le nouveau part sans équipe",
+             lire("en attente")[0] == 404 and ligne("batisseur", "renomme")["etat"] == "hors_equipe")
+    os.rename(os.path.join(coffre, "PROJETS", "renomme"), os.path.join(coffre, "PROJETS", "en attente"))
+
+    # --- Fichier abîmé ---
+    regler("batisseur", vb["id"])
+    with open(fichier, encoding="utf-8") as f:
+        contenu = json.load(f)
+    contenu["projets"]["alpha"]["equipe"]["visionnaire"] = 3
+    contenu["projets"]["alpha"]["priorite"] = 2
+    contenu["projets"]["beta"] = "abîmé"
+    with open(fichier, "w", encoding="utf-8") as f:
+        json.dump(contenu, f)
+    verifier("une entrée incohérente écrite à la main est ignorée, les autres restent",
+             ligne("batisseur")["version"] == vb["id"] and ligne("visionnaire")["etat"] == "hors_equipe"
+             and ligne("batisseur", "beta")["etat"] == "hors_equipe")
+    regler("visionnaire", vv["id"])
+    with open(fichier, encoding="utf-8") as f:
+        verifier("un champ d'une tranche à venir survit à un réglage", json.load(f)["projets"]["alpha"].get("priorite") == 2)
+
+    for libelle, texte in (("qui n'est pas du JSON", "{"), ("sans la forme attendue", "[]")):
+        arreter()
+        with open(fichier, "w", encoding="utf-8") as f:
+            f.write(texte)
+        srv = demarrer()
+        code, r = lire()
+        verifier(f"fichier {libelle} : le service démarre, la configuration dit qu'elle est illisible",
+                 code == 500 and "configuration-projets.json" in r.get("erreur", ""), f"{code} {r}")
+        verifier("… un réglage est refusé et le fichier reste tel quel",
+                 regler("batisseur", vb["id"])[0] == 500 and open(fichier, encoding="utf-8").read() == texte)
+        code, s = ouvrir(CARNET)
+        verifier("… un carnet s'ouvre quand même sur la version de départ, et la réponse le dit",
+                 code == 201 and s["version_id"] == vb["id"] and "illisible" in s["origine_version"]["raison"],
+                 f"{code} {s.get('origine_version')}")
+
+    verifier("rien n'est écrit dans le coffre", photo_du_coffre() == avant_coffre)
+finally:
+    arreter()
+    shutil.rmtree(coffre, ignore_errors=True)
+    shutil.rmtree(donnees, ignore_errors=True)
+
+print()
+print("Toutes les vérifications passent." if not echecs else f"{echecs} échec(s).")
+sys.exit(1 if echecs else 0)

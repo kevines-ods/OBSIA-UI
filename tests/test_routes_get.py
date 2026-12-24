@@ -70,6 +70,8 @@ CONNUES = {
     ("tests", "passer"),
     # Les modèles favoris (versions d'agent M2a, 2026-12-09) : la liste courte du « + ».
     ("favoris",),
+    # O1 (US-111) : la configuration d'un projet ; sans projet, 404 qui le dit.
+    ("projets", "configuration"),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
@@ -77,6 +79,7 @@ CONNUES = {
 STATUTS = {r: 200 for r in CONNUES}
 STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("versions", "mcp"): 400, ("terminal",): 404,
                 ("terminal", "sortie"): 404, ("chantiers", "carnet"): 404,
+                ("projets", "configuration"): 404,
                 ("coffre", "recherche"): 400,
                 # Tranche U2 : un geste ne se fait jamais en GET.
                 ("mise-a-jour", "redemarrage"): 405,

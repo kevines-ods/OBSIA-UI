@@ -763,6 +763,10 @@
 
   .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
   /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
+  /* O1 (US-111) : le nom du projet ouvre sa page. */
+  .projet-courant[data-projet] { cursor: pointer; }
+  .projet-courant[data-projet]:hover { color: var(--accent); }
+  .projet-courant[data-projet]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (max-width: 600px) { .projet-courant { max-width: 11rem; } }
 
   #appairage { display: none; padding: var(--space-3); text-align: center; }
@@ -892,6 +896,10 @@
   #liste-chantiers-gauche > li.projet { display: block; }
   /* US-110 : la ligne du projet replie ses carnets — un bouton, sans fond. */
   #panneau-gauche .ligne-projet { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0 2px; width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  /* O1 (US-111) : le bouton de réglage au bout de la ligne, hors du bouton qui replie. */
+  #panneau-gauche .tete-projet { display: flex; align-items: flex-start; gap: 4px; }
+  #panneau-gauche .tete-projet > .ligne-projet { flex: 1; width: auto; min-width: 0; }
+  #panneau-gauche .tete-projet > .geste { flex: none; }
   #panneau-gauche .ligne-projet > .chevron { flex: none; width: 12px; margin-top: 1px; font-size: .8rem; color: var(--text-muted); }
   #panneau-gauche .ligne-projet > .etat { flex: none; width: 14px; height: 14px; margin-top: 2px; display: inline-grid; place-items: center; }
   #panneau-gauche .ligne-projet > .etat svg { width: 14px; height: 14px; }
@@ -926,6 +934,8 @@
   #page-projet .ligne-page .droite { flex: none; font-size: .875rem; color: var(--text-muted); }
   #page-projet .ligne-page .changer { color: var(--accent); font-weight: 600; }
   #page-projet .sans-version .nom { font-weight: 400; color: var(--text-muted); }
+  #page-projet .aide { margin: 0 0 var(--space-2); }
+  #page-projet .retour-projet { margin-top: var(--space-4); }
   #page-projet .erreur-page { margin: var(--space-3) 0 0; color: var(--error); }
   #carnet .carnet-entete { font-size: .8rem; color: var(--text-muted); margin: 0 0 8px; }
   #carnet .etape-en-cours { border-left: 3px solid var(--accent, #52b788); padding: 6px 10px; margin: 0 0 10px; background: rgba(82, 183, 136, .08); }
@@ -997,6 +1007,10 @@
     #bouton-conversations, #bouton-configuration { display: none !important; }
     /* Le titre de la conversation ouvre la liste d'un toucher. */
     .topbar h1, #projet-courant { cursor: pointer; }
+    /* O1 : le nom du projet se touche sur 44 px sans grossir la pastille ; la
+       marge de découpe laisse dépasser cette zone, pas le texte (ellipse). */
+    .projet-courant { position: relative; z-index: 1; overflow: clip; overflow-clip-margin: 16px; }
+    .projet-courant::after { content: ""; position: absolute; inset: -14px 0; }
     /* Les écrans pleins s'arrêtent au-dessus de la barre d'onglets. */
     #panneau-gauche.ouvert-mobile { bottom: var(--bas-ecran); box-shadow: none; padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
     #tiroirs.ouvert { bottom: var(--bas-ecran); padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }

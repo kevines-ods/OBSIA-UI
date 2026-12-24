@@ -1,0 +1,206 @@
+"""La configuration d'un projet, à l'écran (O1 ; US-111, US-112).
+
+Dans un vrai Chromium (`tests/configuration_projet_page.mjs`), au bureau puis au
+téléphone, sur un vrai serveur :
+
+  1. trois accès ouvrent la même page : « Projets en attente » (puis la ligne
+     « Équipe »), le bouton de réglage sur la ligne d'un projet de « Chantiers
+     en cours » — qui ne déplie pas ses carnets — et le nom du projet en haut
+     de la conversation ; ce nom vient du champ `projet:` du carnet, la page
+     s'ouvre pourtant sur le **dossier** du projet ;
+  2. l'équipe se règle agent par agent, « Version par défaut » retire l'agent ;
+     une version supprimée après réglage se dit, et se retire ;
+  3. un carnet ouvert ensuite porte la version réglée ; hors équipe, il s'ouvre
+     sur la version par défaut et le fil le dit ;
+  4. un projet renommé, un fichier de configuration illisible : la page le dit ;
+  5. au téléphone : cibles de 44 px, ‹ rend l'écran d'où l'on vient ; une
+     conversation sans projet garde son titre, qui ouvre les conversations.
+
+Usage : python3 tests/test_configuration_projet_page.py
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(ICI, ".."))
+sys.path.insert(0, ICI)
+
+from test_projets_en_attente import carnet, client, demarrer, ecrire  # noqa: E402
+
+ECHECS = []
+
+
+def verifier(nom, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {nom}" + (f" — {detail}" if not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+    return condition
+
+
+def juger(vu, ids):
+    def equipe(cle):
+        return {m["agent"]: m for m in ((vu.get(cle) or {}).get("page") or {}).get("equipe", [])}
+
+    def page(cle):
+        return (vu.get(cle) or {}).get("page") or {}
+
+    # -- 1. les accès ------------------------------------------------------------
+    m = vu.get("bureau-menu", {})
+    verifier("1. bureau : chaque projet en cours a son bouton de réglage, nommé",
+             m.get("reglages") == ["Régler le projet « alpha »"], m.get("reglages"))
+    d = vu.get("bureau-ligne", {})
+    verifier("1. bureau : ce bouton ouvre l'équipe du projet, par son dossier",
+             d.get("trouve") and page("bureau-ligne").get("nom") == "alpha"
+             and list(equipe("bureau-ligne")) == ["batisseur", "veilleur", "visionnaire"], d)
+    verifier("1. bureau : … sans déplier ses carnets ni ouvrir de conversation",
+             d.get("deplie") == "false" and d.get("sessions") == 0, d)
+    a = vu.get("bureau-attente", {})
+    verifier("1. bureau : un projet en attente propose toujours l'agent d'abord, puis « Équipe »",
+             page("bureau-attente").get("agents") and page("bureau-attente").get("ligneEquipe")
+             and not page("bureau-attente").get("equipe"), a)
+    verifier("1. bureau : … et « Équipe » règle ce projet sans carnet",
+             page("bureau-attente-equipe").get("nom") == "Idées"
+             and equipe("bureau-attente-equipe").get("visionnaire", {}).get("texte", "").find("vision-essai") >= 0,
+             vu.get("bureau-attente-equipe"))
+    verifier("1. bureau : « Retour au projet » rend le choix de l'agent",
+             page("bureau-retour-projet").get("agents"), vu.get("bureau-retour-projet"))
+
+    # -- 2. régler ---------------------------------------------------------------
+    e = equipe("bureau-ligne")
+    verifier("2. sans réglage, chaque agent dit la version par défaut",
+             "par défaut" in e.get("batisseur", {}).get("texte", "") and "bati-un" in e["batisseur"]["texte"], e)
+    verifier("2. un agent sans version se dit, sans bouton",
+             "aucune version" in e.get("veilleur", {}).get("texte", "") and not e.get("veilleur", {}).get("bouton"), e)
+    c = page("choix")
+    verifier("2. un agent ouvre ses versions, « Version par défaut » en tête et cochée",
+             [x["nom"] for x in c.get("choix", [])] == ["Version par défaut", "bati-un", "bati-deux"]
+             and [x["choisi"] for x in c["choix"]] == ["true", "false", "false"], c)
+    r = equipe("reglee")
+    verifier("2. la version touchée est réglée et la page le dit",
+             "bati-deux" in r.get("batisseur", {}).get("texte", "") and "réglée" in r["batisseur"]["texte"], r)
+    verifier("2. le serveur l'a gardée, pour ce projet seul",
+             vu.get("reglee", {}).get("serveur") == {"alpha": ids["bati-deux"], "Idées": ""}, vu.get("reglee", {}).get("serveur"))
+    verifier("2. le focus reste sur l'agent réglé", page("reglee").get("focus") == "batisseur", page("reglee").get("focus"))
+    verifier("2. « Version par défaut » retire l'agent de l'équipe",
+             "par défaut" in equipe("retiree").get("batisseur", {}).get("texte", ""), equipe("retiree"))
+    s = equipe("supprimee")
+    verifier("2. une version supprimée après réglage : « indisponible », et la version sur laquelle on retombe",
+             "indisponible" in s.get("visionnaire", {}).get("texte", "") and s["visionnaire"]["bouton"], s)
+    verifier("2. … la raison se lit au choix de l'agent",
+             "supprimée" in page("supprimee-choix").get("texte", ""), vu.get("supprimee-choix"))
+    verifier("2. … et le réglage mort se retire",
+             "indisponible" not in equipe("supprimee-retiree").get("visionnaire", {}).get("texte", "x indisponible"),
+             equipe("supprimee-retiree"))
+
+    # -- 3. le carnet ouvert -------------------------------------------------------
+    o = vu.get("carnet-equipe", {})
+    verifier("3. un carnet ouvert ensuite porte la version de l'équipe, sans rien annoncer",
+             o.get("session", {}).get("version_id") == ids["bati-deux"] and not o.get("origine"), o)
+    h = vu.get("carnet-hors-equipe", {})
+    verifier("3. un agent hors équipe : version par défaut, et le fil le dit avec son nom",
+             h.get("session", {}).get("version_id") == ids["bati-un"] and "n'est pas dans l'équipe" in (h.get("origine") or "")
+             and "bati-un" in h["origine"], h)
+    verifier("3. … la mention tient quand le fil se redessine, et ne suit pas une autre conversation",
+             h.get("apresRendu") == h.get("origine") and h.get("autre") == "", h)
+    n = vu.get("bureau-nom", {})
+    verifier("1. bureau : le nom du projet en haut est un bouton, nommé par le champ `projet:`",
+             n.get("role") == "button" and n.get("tabindex") == "0" and "Projet Alpha" in n.get("etiquette", ""), n)
+    verifier("1. bureau : le toucher, ou Entrée, ouvre l'équipe du dossier « alpha »",
+             page("bureau-nom").get("nom") == "alpha" and page("bureau-nom").get("equipe")
+             and page("bureau-nom-clavier").get("nom") == "alpha", n)
+    v = vu.get("bureau-sans-projet", {})
+    verifier("1. bureau : une conversation sans projet n'a pas de bouton en haut",
+             v.get("role") is None and v.get("page") is None, v)
+
+    # -- 4. ce qui casse -------------------------------------------------------------
+    verifier("4. un projet renommé depuis l'affichage : la page le dit",
+             "Projet inconnu" in page("renomme").get("erreur", ""), vu.get("renomme"))
+    i = page("illisible")
+    verifier("4. un fichier de configuration illisible : dit dans la page, aucune ligne à régler",
+             "illisible" in i.get("erreur", "") and not i.get("equipe"), i)
+
+    # -- 5. le téléphone ---------------------------------------------------------------
+    tm = vu.get("tel-menu", {})
+    verifier("5. téléphone : le bouton de réglage fait 44 × 44 px, le nom du projet garde sa place",
+             tm.get("boutons") and all(b["haut"] >= 44 and b["large"] >= 44 for b in tm["boutons"]) and tm.get("largeNom", 0) >= 150, tm)
+    cibles = [x for k in ("tel-ligne", "tel-choix") for x in page(k).get("cibles", [])]
+    verifier("5. téléphone : chaque ligne de l'équipe et des versions fait 44 px",
+             len(cibles) >= 5 and all(x >= 44 for x in cibles), cibles)
+    verifier("5. téléphone : ‹ rend la liste quand on en vient", vu.get("tel-ligne-retour", {}).get("tiroir")
+             and vu["tel-ligne-retour"].get("page") is None, vu.get("tel-ligne-retour"))
+    verifier("5. téléphone : le nom du projet ouvre sa page, ‹ rend le fil",
+             page("tel-nom").get("nom") == "alpha" and vu.get("tel-nom-retour", {}).get("tiroir") is False
+             and vu["tel-nom-retour"].get("page") is None, f"{vu.get('tel-nom')} {vu.get('tel-nom-retour')}")
+    verifier("5. téléphone : le nom du projet se touche sur 44 px de haut", vu.get("tel-nom", {}).get("portee") == [],
+             vu.get("tel-nom", {}).get("portee"))
+    verifier("5. téléphone : sans projet, le titre ouvre toujours les conversations",
+             vu.get("tel-sans-projet", {}).get("tiroir") and vu["tel-sans-projet"].get("page") is None, vu.get("tel-sans-projet"))
+
+
+def main():
+    import fake_openai
+
+    racine = tempfile.mkdtemp(prefix="obsia-config-page-")
+    coffre, donnees = os.path.join(racine, "coffre"), os.path.join(racine, "donnees")
+    os.makedirs(donnees)
+    for a in ("batisseur", "veilleur", "visionnaire"):
+        ecrire(os.path.join(coffre, "OBSIA", "IA", "agents", f"{a}.md"),
+               f"---\nname: {a}\ndescription: l'agent {a}\nread_only: true\n---\n\nBonjour.\n")
+    un = carnet(coffre, "alpha", "2026-12-24-alpha-un.md", "batisseur", titre="Le premier")
+    deux = carnet(coffre, "alpha", "2026-12-24-alpha-deux.md", "batisseur", titre="Le second")
+    # Le champ `projet:` n'est pas le nom du dossier : la page doit suivre le dossier.
+    for relatif in (un, deux):
+        chemin = os.path.join(coffre, relatif)
+        with open(chemin, encoding="utf-8") as f:
+            texte = f.read()
+        ecrire(chemin, texte.replace("projet: alpha", "projet: Projet Alpha"))
+    os.makedirs(os.path.join(coffre, "PROJETS", "Idées"))
+
+    modeles, port = fake_openai.demarrer()
+    avant = dict(os.environ)
+    os.environ.update({
+        "OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
+        "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{port}", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle",
+    })
+    from obsia_ui import config, server
+    srv = demarrer(config, server)
+    try:
+        appel = client(srv)
+        ids = {}
+        for nom, agent in (("bati-un", "batisseur"), ("bati-deux", "batisseur"), ("vision-essai", "visionnaire"), ("vision-morte", "visionnaire")):
+            st, r = appel("POST", "/versions", {"nom": nom, "agent": agent, "outil": "openai_compat", "modele": "test-model"})
+            verifier(f"préparation : version {nom}", st == 201, f"HTTP {st} {r}")
+            ids[nom] = r.get("id", "")
+        node = shutil.which("node", path="/usr/bin:/usr/local/bin:" + os.environ.get("PATH", ""))
+        if not verifier("node est disponible", bool(node)):
+            return
+        reglages = {"url": f"http://127.0.0.1:{srv.server_address[1]}/?token=j", "ids": ids, "un": un, "deux": deux,
+                    "fichier": os.path.join(donnees, "configuration-projets.json")}
+        sortie = subprocess.run([node, os.path.join(ICI, "configuration_projet_page.mjs"), json.dumps(reglages)],
+                                capture_output=True, text=True, timeout=240)
+        vu = {}
+        for ligne in sortie.stdout.splitlines():
+            if ligne.startswith("{"):
+                o = json.loads(ligne)
+                vu[o["scenario"]] = o
+        verifier("la page s'est déroulée jusqu'au bout", sortie.returncode == 0 and "tel-sans-projet" in vu,
+                 f"{list(vu)[-1:]} {sortie.stderr[-500:]}")
+        juger(vu, ids)
+    finally:
+        srv.shutdown()
+        modeles.shutdown()
+        os.environ.clear()
+        os.environ.update(avant)
+        shutil.rmtree(racine, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
+    print(f"\n{len(ECHECS)} échec(s) : {ECHECS}" if ECHECS else "\nToutes les vérifications passent.")
+    sys.exit(1 if ECHECS else 0)

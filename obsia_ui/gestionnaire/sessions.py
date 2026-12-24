@@ -277,8 +277,9 @@ class SessionsMixin:
         self.wfile.flush()
 
     def _post_sessions(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        origine: dict = {}
         try:
-            session = self._creer_session(corps)
+            session = self._creer_session(corps, origine)
         except RefusHttp as refus:
             self._json(refus.statut, refus.corps)
             return
@@ -288,10 +289,14 @@ class SessionsMixin:
             # ne pas y envoyer l'amorce d'un premier tour.
             self._json(200, {**self._session_json(pris.session), "existante": True})
             return
-        self._json(201, self._session_json(session))
+        self._json(201, {**self._session_json(session), **({"origine_version": origine} if origine else {})})
 
-    def _creer_session(self, corps: dict) -> Session:
+    def _creer_session(self, corps: dict, origine: dict | None = None) -> Session:
         """Crée la session que `corps` désigne, ou lève `RefusHttp`.
+
+        `origine`, s'il est donné, reçoit d'où vient la version d'un carnet
+        ouvert sans version désignée (O1, US-112) : l'équipe du projet, ou la
+        version de départ de l'agent et la raison.
 
         Le chemin unique de création : `POST /sessions` et `POST /demandes`
         (T4-2) le partagent — aucune des deux routes n'en a une copie.
@@ -415,7 +420,8 @@ class SessionsMixin:
         except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
             raise RefusHttp(500, {"erreur": str(exc)})
         # US-81 (phase 27) : une conversation de chantier, sans rien de
-        # désigné, part sur une version de l'agent du carnet — sa version
+        # désigné, part sur une version de l'agent du carnet — celle que
+        # l'équipe du projet lui donne (O1, US-112), sinon sa version
         # étoilée (défaut par agent, 2026-12-10), sinon la version
         # par défaut si elle est de cet agent, sinon la première de cet
         # agent dont l'outil est disponible. Sans version, elle part comme
@@ -425,7 +431,9 @@ class SessionsMixin:
         # la version de **cet** agent ; seul un fournisseur ou un modèle
         # imposés s'en passent.
         if chantier and not any(k in corps for k in ("fournisseur", "modele")):
-            version = self._version_pour_agent(agent)
+            version, d_ou = self._version_du_carnet(agent, chantier.carnet)
+            if origine is not None:
+                origine.update(d_ou)
         if version is not None:
             fournisseur, modele, modele_outil = module_versions.vers_session(version)
             session = self.deps.magasin.creer(
