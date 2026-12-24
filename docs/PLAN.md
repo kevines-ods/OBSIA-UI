@@ -2237,8 +2237,9 @@ la retirer plutôt que de l'intégrer.
   *Bloquée par* : rien.
 - O3 — la réinitialisation programmée. *Livre* : le seuil se règle au menu ;
   ce menu, la page du projet, range désormais ses réglages en **sous-menus
-  repliables** (demandé le 2026-12-24) : « Équipe », et un pour le seuil ;
-  « Sous-agents » s'y ajoute avec son réglage (O10) ;
+  repliables** (demandé le 2026-12-24) : « Équipe », « Sous-agents » (la
+  version par défaut de chaque agent proposé en sous-agent ; la carte reste à
+  valider), et un pour le seuil ;
   passé le seuil, au premier commit de carnet portant « Étape en cours : »,
   une fois le tour fini, l'agent repart dans une session neuve qui ne reçoit
   que le bloc carnet ; le fil reste ; une ligne « contexte réinitialisé après
@@ -2247,7 +2248,9 @@ la retirer plutôt que de l'intégrer.
   bloc carnet avec l'étape au mot près, ligne de coupure ; sous le seuil →
   rien ; au-dessus sans commit → rien, la jauge alerte ; jamais au milieu
   d'un tour ; un sous-menu se déplie et se replie au toucher comme au clavier,
-  et l'équipe déjà réglée s'y retrouve.
+  et l'équipe déjà réglée s'y retrouve ; une proposition de sous-agent sans
+  version arrive sur la version réglée, sinon ou si elle a été supprimée sur
+  la version par défaut, et la carte le dit.
   *Consomme* : O1 (seuil), le bloc carnet de R1, la jauge.
   *Produit* : le repérage d'un commit de carnet « Étape en cours : », réutilisé
   par O4. *Focus de revue* : commit pendant un tour (ordre) ; deux commits
@@ -2326,9 +2329,9 @@ la retirer plutôt que de l'intégrer.
   relance → commit → relance (même geste deux fois) ; CI rouge (mauvaise
   entrée) ; deux carnets du même projet qui finissent ensemble (ordre).
   *Bloquée par* : O6, O7, O8.
-- O10 — autonome, les sous-agents. *Livre* : le sous-menu repliable
-  « Sous-agents » de la page du projet règle les sous-agents par défaut — qui,
-  version, déclencheur (précisé le 2026-12-24) ; sur son déclencheur, un
+- O10 — autonome, les sous-agents. *Livre* : le sous-menu
+  « Sous-agents » (O3, versions) règle en plus lesquels partent sans carte et
+  sur quel déclencheur (précisé le 2026-12-24) ; sur son déclencheur, un
   sous-agent par défaut du projet part sans carte, ticket tiré de la
   configuration et du carnet ; le budget se règle par une jauge de 4 à
   « illimité » ; au-delà, ou pendant une limite de fournisseur, le sous-agent
