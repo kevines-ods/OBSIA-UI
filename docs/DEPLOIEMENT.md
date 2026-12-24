@@ -5,13 +5,40 @@ par la VM `ia` automatiquement**, sans que personne n'ait à le demander. Le
 déploiement manuel — celui des traces `_MAINTENANCE/apercu-deploiement-*.md` —
 est l'exception qui garde son nom ; la règle est le mécanisme ci-dessous.
 
-## Pourquoi pas la CI GitHub
+## Seulement si la CI est verte
 
-La CI (webhook Actions) est bloquée jusqu'au 30 novembre 2026. Le déclencheur
-est donc **local à la VM** : une unité *timer* systemd **utilisateur** interroge
-le sommet distant de `main` et ne déploie que s'il diffère du HEAD du clone de
-service. Aucun secret n'y circule : le clone lit son amont `https` comme le fait
+Le déclencheur est **local à la VM** : une unité *timer* systemd **utilisateur**
+interroge le sommet distant de `main` et ne déploie que s'il diffère du HEAD du
+clone de service. GitHub n'a donc aucun accès à la machine. Aucun secret n'y circule : le clone lit son amont `https` comme le fait
 n'importe quel `git fetch`.
+
+Depuis le 2026-12-24, le passage lit aussi les contrôles GitHub **du commit
+visé**, sans jeton (dépôt public). Quatre sont exigés : `verifier`, `couverture`,
+`systemd` et `windows-lanceur`. `plancher` ne tourne que sur les PR.
+
+| La CI du commit | Ce que fait le passage | Sortie |
+|---|---|---|
+| verte : les quatre ont réussi | il déploie | 0 |
+| en cours, ou pas encore créée | rien ; le passage suivant relit | 0 |
+| rouge : échec, annulation ou saut d'un contrôle exigé | rien ; relancer la CI ou fusionner un correctif | 1 |
+| illisible : GitHub injoignable, limite de requêtes, réponse inattendue | rien ; le passage suivant relit | 1 |
+
+La trace le dit **une fois** par sommet et par raison. Une demande déposée par
+l'interface attend tant que la CI est en cours ; elle est refusée, avec la
+raison, si la CI est rouge ou illisible. Une fusion est donc servie quelques
+minutes plus tard qu'avant : le temps de la CI.
+
+**En urgence**, `deployer.sh forcer` déploie sans lire la CI, même en mode
+manuel, et la trace dit « forcé ». Il lui faut les réglages de l'unité, et il
+doit tourner hors de l'interface, que le redémarrage arrête avec son terminal :
+
+    systemd-run --user \
+      -E PATH="$PATH" -E OBSIA_UI_ENV=<fichier de réglages> \
+      -E OBSIA_UI_DATA=<clone de service>/data -E OBSIA_UI_TRACE=<fichier de trace> \
+      <clone de service>/deploiement/deployer.sh forcer
+
+Un tour en cours le reporte, comme un passage ordinaire : ajouter
+`-E OBSIA_UI_ATTENTE_MAX=0` pour ne pas attendre.
 
 ## Les trois pièces
 
@@ -38,7 +65,8 @@ première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entie
 3. égal au HEAD local → **rien** : pas de redémarrage, pas de trace (le cas le
    plus fréquent sur cinq passages sur six) ;
 4. arbre sale ou hors de `main` → **refus net** : le clone de service n'est pas
-   un espace de travail ;
+   un espace de travail ; puis CI du commit visé non verte → **pas de
+   déploiement** (ci-dessus) ;
 5. avance **ff-only**, puis `requirements.txt` changé sur le saut → les
    dépendances du venv sont réinstallées : le pip du venv s'il est là, sinon —
    un venv `uv` n'a pas de pip — `uv pip install --python "$VENV/bin/python"`,
@@ -144,7 +172,10 @@ désigné par `OBSIA_UI_ENV` et le port du lanceur), `OBSIA_UI_TRACE` (**le fich
 trace, exigé** — elle n'a plus de valeur devinée depuis la correction du
 2026-11-18 : la racine du coffre ne se déduit pas du chemin du clone, le service
 de `ia` tourne depuis `~/.local/share`), `OBSIA_UI_UV` (le binaire uv des
-dépendances, sinon celui du PATH), `OBSIA_UI_VERROU` (le lockfile du verrou).
+dépendances, sinon celui du PATH), `OBSIA_UI_VERROU` (le lockfile du verrou),
+`OBSIA_UI_CI_API` (la racine de l'API du dépôt où lire les contrôles, sinon
+déduite de l'amont GitHub ; un amont hors de GitHub sans ce réglage ne se
+déploie que par `forcer`).
 
 `installer-timer` porte, dans l'unité qu'il écrit, la trace et l'adresse
 réglées dans le shell qui installe (`Environment=OBSIA_UI_TRACE=…`,
@@ -187,4 +218,5 @@ arrière vérifié, et la garde sops de `installer-timer`.
 un lanceur factice, un serveur de page : rien à déployer, déploiement à
 l'identique, dépendances réinstallées, retour arrière sur échec de
 vérification (vérifié), lanceur qui meurt (sortie visible, « INCOMPLET »),
-refus d'arbre sale, garde sops de l'installation.
+refus d'arbre sale, garde sops de l'installation, et la CI verte, rouge, en
+cours ou illisible (un faux GitHub local), avec le passage forcé.

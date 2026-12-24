@@ -2085,6 +2085,22 @@ Origine : analyse de l'écosystème du 2026-12-22, deux défauts reproduits.
 *Hors périmètre* : la clé age lisible par un agent hors bac, et les autres clés
 transmises aux agents ACP (S7, ou un compte séparé).
 
+## Tranche « déployer seulement si la CI est verte » (2026-12-24)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; le déployeur ne lisait pas la CI.
+
+- [x] CI verte : le sommet se déploie ; `plancher` sauté sur `main` n'est pas un
+  échec — `test_deploiement`.
+- [x] CI rouge, en cours ou illisible : rien ne bouge, la trace le dit une fois,
+  avec la raison — `test_deploiement`, rouge sur l'ancien script.
+- [x] Une demande de l'interface attend une CI en cours et se voit refusée par
+  une CI rouge — `test_deploiement_demande`.
+- [x] `deployer.sh forcer` déploie sans lire la CI, et la trace dit « forcé ».
+- [ ] Sur la VM : la première fusion qui suit celle-ci attend sa CI, puis se
+  déploie seule.
+
+*Hors périmètre* : prévenir par notification d'une CI rouge sur `main`.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

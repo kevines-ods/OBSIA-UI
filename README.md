@@ -462,7 +462,7 @@ python3 tests/test_theme_clair.py  # thème clair : suit l'appareil sauf choix d
 python3 tests/test_apparence_lisible.py  # menu Apparence : trois parties titrées avec aide, schémas des colonnes, ligne du téléphone, portée écrite
 python3 tests/test_plis_information.py # les blocs d'information du fil (commande, outils appelés, aperçu d'une demande, suivi d'un sous-agent, avis et erreurs longs, aperçu d'un message, « où vit ce sous-agent », commande d'une autorisation automatique) se replient d'un clic — repliés par défaut s'ils sont longs, leur état survit aux rendus
 python3 tests/test_arreter.py      # arrêter le tour en cours : ACP (session/cancel), direct (connexion coupée), permission refusée, pont sourd
-python3 tests/test_deploiement.py # le déploiement automatique de la VM : ff-only au sommet de main, dépendances réinstallées, vérification, retour arrière — éprouvé sans réseau
+python3 tests/test_deploiement.py # le déploiement automatique de la VM : ff-only au sommet de main si sa CI est verte (rouge, en cours, illisible : rien ne bouge ; `forcer` passe outre), dépendances réinstallées, vérification, retour arrière — éprouvé sans réseau
 python3 tests/test_arreter_page.py # le bouton carré « Arrêter » à côté d'« Envoyer », actif pendant un tour
 python3 tests/test_reprise_du_fil.py   # une session neuve subie reprend le fil (transcription brute) ; une remise à zéro voulue, non
 python3 tests/test_relais_au_carnet.py   # un tour en erreur se relaie d'un clic, autre version ou même version neuve : transcription, carnet lié et son étape relue au clic ; sans carnet, la reprise le dit (R1, US-95, US-96)
