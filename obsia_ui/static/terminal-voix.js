@@ -214,9 +214,9 @@ function recollerLeFil() {
     // « Configuration », par lequel on rouvre.
     const revenir = origine && origine.isConnected && origine.offsetParent !== null
       ? origine
-      : ["chantiers", "carnet", "nouvelle-session"].includes(accorder.dernier) && typeof window.matchMedia === "function"
+      : ["chantiers", "carnet", "page-projet", "nouvelle-session"].includes(accorder.dernier) && typeof window.matchMedia === "function"
           && window.matchMedia("(max-width: 899px)").matches
-        // Au téléphone, Chantiers, Carnet et Nouvelle session s'ouvrent de l'onglet Conversations.
+        // Au téléphone, Chantiers, Carnet, Projet et Nouvelle session s'ouvrent de l'onglet Conversations.
         ? boutonVisible("bouton-conversations", "onglet-conversations")
         : boutonVisible("bouton-configuration", "onglet-reglages");
     if (revenir) revenir.focus();

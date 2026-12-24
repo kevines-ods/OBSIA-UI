@@ -203,6 +203,13 @@ ses **mesures dans le navigateur** : aucune cible sous 44 px, aucun champ sous 1
 pas de défilement en largeur. Ce sont les épreuves de page existantes (`tests/*.mjs`) qui
 les portent, et non un contrôle à l'œil.
 
+**Depuis le 2026-12-24 (M7)**, `tests/test_ecrans_au_telephone.py` ouvre **chaque** écran
+sur un coffre chargé (sept agents, neuf versions, noms longs) et refuse un élément replié
+mais affiché, un texte écrasé en colonne étroite, un débordement, une cible sous 44 px.
+Une entrée ajoutée à Configuration y passe sans qu'on l'inscrive. La mesure ne juge pas
+l'esthétique : la même commande, suivie d'un dossier, photographie chaque écran, et ces
+captures se **montrent à l'utilisateur avant la PR** de toute tranche qui touche l'écran.
+
 **Le sens du fil a déjà ses assertions** : `tests/test_fil_en_bulles_et_langue.py` affirme
 à 390 px « vos bulles au bord gauche, l'agent à droite ». La tranche qui inverse le fil les
 **remplace par l'assertion inverse**, dans le même changement — `CONSTRAINTS.md` interdit de
@@ -1258,7 +1265,11 @@ Le sens se dit par `aria-label` et `title` du symbole — « t'attend », « a �
 
 **Une ligne par carnet** (M3, US-104) — sous « Chantiers en cours », chaque projet est un **titre** : symbole le plus urgent de ses carnets, nom (Inter 600), « N carnet(s) ouvert(s) » dessous. Depuis US-110, cette ligne est un bouton sans fond précédé d'un chevron `--text-muted` (▸ replié, ▾ déplié, comme les plis du fil) : elle replie ses carnets, repliés par défaut ; 44 px au téléphone. Sous lui, en retrait derrière un filet `--border` qui passe sous le symbole du projet, une ligne par carnet ouvert : le symbole de sa conversation, le titre du carnet (cliquable : sa conversation, ou une neuve), « agent · date » ou « agent · aucune session » dessous, puis l'icône de fichier « Lire le carnet » et, s'il a sa conversation, renommer et supprimer. Le carnet est l'unité ; le projet n'est que son contexte.
 
-**« Projets en attente »** (M5, US-106) — après « Chantiers en cours », absente sans projet en attente. Son titre de section est un bouton (chevron ▸/▾, compte en mono à droite), replié par défaut. Chaque projet, par son nom seul (Inter 600) ; un clic déplie sous lui, derrière le même filet que les carnets, le sous-menu agents → versions du « + ». Une version ouvre la conversation. 44 px au téléphone pour le titre, les projets et les versions.
+**« Projets en attente »** (M5, US-106) — après « Chantiers en cours », absente sans projet en attente. Son titre de section est un bouton (chevron ▸/▾, compte en mono à droite), replié par défaut. Chaque projet, par son nom seul (Inter 600) ; un clic ouvre sa page. 44 px au téléphone pour le titre et les projets.
+
+**La page d'un projet** (M7, US-125) — un écran plein au téléphone, le tiroir au bureau : le même parcours. Le nom du projet (Space Grotesk 700), puis **une question à la fois** : « Avec quel agent ? », une ligne par agent sur toute la largeur (52 px), son nombre de versions à droite, les agents sans version en dernier, grisés et sans bouton ; puis l'agent choisi avec « Changer », et « Avec quelle version ? », l'outil et le modèle en mono sous le nom. Toucher une version ouvre la conversation. Un refus se lit dans la page. Au téléphone, ‹ rend les conversations. Les réglages du projet se poseront sous les versions ; rien ne s'affiche avant qu'ils existent. Aperçu : `docs/design/apercu-page-projet.html`, vu et validé par Kev le 2026-12-24.
+
+*Pourquoi une page* : le sous-menu tenait projet, agent et versions dans la largeur du menu ; au téléphone, trois colonnes de texte écrasé.
 
 ## 15. Ce qui est conventionnel
 

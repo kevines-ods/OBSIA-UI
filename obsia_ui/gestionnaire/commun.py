@@ -93,6 +93,7 @@ SCRIPTS_DE_LA_PAGE = (
     "disposition-chantier.js",  # disposition par chantier
     "voix.js",                  # lire, dicter, choisir la voix
     "coffre.js",                # le coffre comme point de départ
+    "projet.js",                # la page d'un projet en attente
     "equipes.js",               # rendu du fil, cartes, mise à jour et tests
     "jauge.js",                 # jauge et seuil
     "coupure.js",               # rattraper une coupure du flux

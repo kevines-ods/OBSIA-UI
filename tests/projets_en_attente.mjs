@@ -1,5 +1,6 @@
-// M5 du chantier « le menu Conversations » (US-106) : la section « Projets en
-// attente », relevée dans un vrai Chromium au bureau puis au téléphone. Ce
+// M5 et M7 du chantier « le menu Conversations » (US-106) : la section « Projets
+// en attente » et la page d'un projet (un agent, puis sa version), relevées dans
+// un vrai Chromium au bureau puis au téléphone. Ce
 // script ne juge rien : une ligne JSON par étape, `test_projets_en_attente.py`
 // compare.
 //
@@ -30,10 +31,23 @@ const RELEVE = `(() => {
     projets: liste ? [...liste.querySelectorAll("button[data-projet-attente]")].filter(visible).map((b) => ({
       nom: b.textContent.replace(/[▸▾]/g, "").trim(), ouvert: b.getAttribute("aria-expanded"), haut: b.getBoundingClientRect().height,
     })) : [],
-    agents: liste ? [...liste.querySelectorAll("button[data-groupe-agent]")].filter(visible).map((b) => b.dataset.groupeAgent) : [],
-    versions: liste ? [...liste.querySelectorAll("button[data-projet-version]")].filter(visible).map((b) => ({
-      id: b.dataset.projetVersion, projet: b.dataset.projet, nom: b.textContent.trim(), haut: b.getBoundingClientRect().height,
-    })) : [],
+    dansLeMenu: liste ? liste.querySelectorAll("[data-groupe-agent], [data-projet-version], [data-agent-du-projet]").length : 0,
+    page: (() => {
+      const p = document.getElementById("page-projet");
+      if (!visible(p)) return null;
+      const boutons = (sel) => [...p.querySelectorAll(sel)].filter(visible).map((b) => ({
+        nom: (b.querySelector(".nom") || b).firstChild.textContent.trim(), texte: b.textContent.replace(/\\s+/g, " ").trim(),
+        haut: b.getBoundingClientRect().height, large: b.getBoundingClientRect().width,
+      }));
+      return {
+        nom: (p.querySelector("h2") || {}).textContent, questions: [...p.querySelectorAll("h3")].filter(visible).map((h) => h.textContent.trim()),
+        agents: boutons("button[data-agent-du-projet]"), versions: boutons("button[data-version-du-projet]"), changer: boutons("button[data-changer-agent]"),
+        sansVersion: [...p.querySelectorAll(".sans-version .nom")].filter(visible).map((e) => e.textContent.trim()),
+        erreur: ((p.querySelector("[role=alert]") || {}).textContent || "").trim(), large: p.getBoundingClientRect().width,
+        focusDedans: p.contains(document.activeElement),
+      };
+    })(),
+    onglet: ((document.querySelector("#barre-onglets [aria-current=page]") || {}).dataset || {}).onglet || "",
     refus: (() => { const r = document.getElementById("refus"); return r && r.style.display !== "none" ? r.textContent.trim() : ""; })(),
     tiroir: document.getElementById("panneau-gauche").classList.contains("ouvert-mobile"),
   };
@@ -51,11 +65,9 @@ const cliquer = (selecteur) => `(() => { const b = document.querySelector(${JSON
 const clicProjet = (nom) => `(() => {
   const b = [...document.querySelectorAll("#liste-projets-attente button[data-projet-attente]")].find((x) => x.dataset.projetAttente === ${JSON.stringify(nom)});
   if (!b) return false; b.click(); return true; })()`;
-const clicVersion = (projet) => `(() => {
-  const groupe = document.querySelector("#liste-projets-attente button[data-groupe-agent='assistant']");
-  if (groupe && groupe.getAttribute("aria-expanded") !== "true") groupe.click();
-  const b = [...document.querySelectorAll("#liste-projets-attente button[data-projet-version]")].find((x) => x.dataset.projet === ${JSON.stringify(projet)} && x.dataset.projetVersion === ${JSON.stringify(version)});
-  if (!b) return false; b.click(); return true; })()`;
+const clicAgent = cliquer("#page-projet button[data-agent-du-projet='assistant']");
+const clicVersion = cliquer(`#page-projet button[data-version-du-projet='${version}']`);
+const agentsAffiches = `!!document.querySelector("#page-projet button[data-agent-du-projet]")`;
 
 let navigateur;
 async function main() {
@@ -73,11 +85,19 @@ async function main() {
   emettre({ scenario: "bureau-deplie", ...(await evaluer(RELEVE)) });
 
   emettre({ scenario: "clic-projet", trouve: await evaluer(clicProjet("beta")) });
-  await attendreQue(evaluer, `!!document.querySelector("#liste-projets-attente button[data-groupe-agent]")`, 10000);
-  emettre({ scenario: "sous-menu", ...(await evaluer(RELEVE)) });
+  await attendreQue(evaluer, agentsAffiches, 10000);
+  emettre({ scenario: "page-agents", ...(await evaluer(RELEVE)) });
+  emettre({ scenario: "clic-agent", trouve: await evaluer(clicAgent) });
+  await attendre(200);
+  emettre({ scenario: "page-versions", ...(await evaluer(RELEVE)) });
+  emettre({ scenario: "clic-changer", trouve: await evaluer(cliquer("#page-projet button[data-changer-agent]")) });
+  await attendre(200);
+  emettre({ scenario: "page-changer", ...(await evaluer(RELEVE)) });
+  await evaluer(clicAgent);
 
+  // Deux touchers rapprochés sur la même version : une seule conversation.
   const avant = await evaluer(COMPTE);
-  emettre({ scenario: "clic-version", trouve: await evaluer(clicVersion("beta")) });
+  emettre({ scenario: "clic-version", trouve: await evaluer(`(() => { const b = document.querySelector("#page-projet button[data-version-du-projet]"); if (!b || b.dataset.versionDuProjet !== ${JSON.stringify(version)}) return false; b.click(); b.click(); return true; })()`) });
   await attendreQue(evaluer, `(async () => (await (await fetch("/sessions", { headers: { "Authorization": "Bearer " + localStorage.getItem("obsia_ui_token") } })).json()).sessions.length > ${avant.total})()`, 10000);
   await attendre(800);
   emettre({ scenario: "creee", avant, apres: await evaluer(COMPTE), ...(await evaluer(RELEVE)) });
@@ -86,11 +106,17 @@ async function main() {
   // serveur ne le connaît plus. Le refus se dit, la liste se relit.
   await evaluer(`(() => { derniersProjetsEnAttente = [...derniersProjetsEnAttente, "gamma"]; projetsAttenteOuverts = true; rendreProjetsEnAttente(); })()`);
   await evaluer(clicProjet("gamma"));
-  await attendreQue(evaluer, `!!document.querySelector("#liste-projets-attente button[data-projet='gamma']")`, 10000);
+  await attendreQue(evaluer, agentsAffiches, 10000);
+  await evaluer(clicAgent);
   const avantPerime = await evaluer(COMPTE);
-  emettre({ scenario: "clic-perime", trouve: await evaluer(clicVersion("gamma")) });
+  emettre({ scenario: "clic-perime", trouve: await evaluer(clicVersion) });
   await attendre(1500);
   emettre({ scenario: "perime", avant: avantPerime, apres: await evaluer(COMPTE), ...(await evaluer(RELEVE)) });
+
+  // Aucune version utilisable : la page le dit au lieu d'une liste muette.
+  await evaluer(`(() => { versionsConnues = []; choisirAgentDuProjet(""); })()`);
+  emettre({ scenario: "sans-version", ...(await evaluer(RELEVE)) });
+  await evaluer(`fermerTiroir()`);
 
   // Aucun projet en attente : la section disparaît.
   await evaluer(`(() => { derniersProjetsEnAttente = []; rendreProjetsEnAttente(); })()`);
@@ -103,13 +129,22 @@ async function main() {
   await attendre(600);
   await evaluer(cliquer("#bouton-projets-attente"));
   await attendre(300);
+  emettre({ scenario: "telephone-menu", ...(await evaluer(RELEVE)) });
   await evaluer(clicProjet("Idées"));
-  await attendreQue(evaluer, `!!document.querySelector("#liste-projets-attente button[data-groupe-agent]")`, 10000);
-  await evaluer(`(() => { const g = document.querySelector("#liste-projets-attente button[data-groupe-agent='assistant']"); if (g && g.getAttribute("aria-expanded") !== "true") g.click(); })()`);
+  await attendreQue(evaluer, agentsAffiches, 10000);
   await attendre(200);
-  emettre({ scenario: "telephone", ...(await evaluer(RELEVE)) });
+  emettre({ scenario: "telephone-agents", ...(await evaluer(RELEVE)) });
+  // ‹ rend la liste d'où l'on vient, pas le fil.
+  await evaluer(cliquer("#fermer-tiroir"));
+  await attendre(300);
+  emettre({ scenario: "telephone-retour", ...(await evaluer(RELEVE)) });
+  await evaluer(clicProjet("Idées"));
+  await attendreQue(evaluer, agentsAffiches, 10000);
+  await evaluer(clicAgent);
+  await attendre(200);
+  emettre({ scenario: "telephone-versions", ...(await evaluer(RELEVE)) });
   const avantTel = await evaluer(COMPTE);
-  emettre({ scenario: "clic-version-telephone", trouve: await evaluer(clicVersion("Idées")) });
+  emettre({ scenario: "clic-version-telephone", trouve: await evaluer(clicVersion) });
   await attendre(2000);
   emettre({ scenario: "creee-telephone", avant: avantTel, apres: await evaluer(COMPTE), ...(await evaluer(RELEVE)) });
 }

@@ -20,10 +20,13 @@ Sur un vrai serveur et un faux fournisseur compatible OpenAI :
   7. La page, dans un vrai Chromium (`tests/projets_en_attente.mjs`), au bureau
      puis au téléphone : la section « Projets en attente » après « Chantiers
      en cours », repliée par défaut, son compte ; un clic la déplie ; un clic
-     sur un projet ouvre agents → versions ; une version → la conversation
-     naît sur ce projet, avec cette version, et s'ouvre ; un projet renommé
-     entre deux affichages → refus dit, rien de créé, liste relue ; aucune
-     section sans projet en attente ; cibles de 44 px au téléphone.
+     sur un projet ouvre sa page (M7) : l'agent d'abord, puis sa version ;
+     « Changer » rend les agents ; une version → la conversation
+     naît sur ce projet, avec cette version, et s'ouvre, une seule même au
+     double toucher ; un projet renommé entre deux affichages → refus dit dans
+     la page, rien de créé, liste relue ; aucune version → dit ; aucune
+     section sans projet en attente ; au téléphone, page pleine largeur,
+     cibles de 44 px, et ‹ rend les conversations.
 
 Usage : python3 tests/test_projets_en_attente.py
 """
@@ -128,31 +131,61 @@ def verifier_la_page(srv, version):
     verifier("7. bureau : un clic la déplie — les projets par leur nom seul",
              vu.get("clic-section", {}).get("trouve") and d.get("deplie") == "true" and d.get("chevron") == "▾"
              and [p["nom"] for p in d.get("projets", [])] == ["beta", "Idées"], d)
-    m = vu.get("sous-menu", {})
-    verifier("7. bureau : un clic sur un projet ouvre le sous-menu agents → versions",
-             vu.get("clic-projet", {}).get("trouve") and m.get("agents") == ["assistant"]
-             and any(p["nom"] == "beta" and p["ouvert"] == "true" for p in m.get("projets", [])), m)
+    m = vu.get("page-agents", {})
+    pm = m.get("page") or {}
+    verifier("7. bureau : un clic sur un projet ouvre sa page — son nom, et l'agent seul demandé",
+             vu.get("clic-projet", {}).get("trouve") and pm.get("nom") == "beta" and pm.get("questions") == ["Avec quel agent ?"]
+             and [a["nom"] for a in pm.get("agents", [])] == ["assistant"] and not pm.get("versions"), pm)
+    verifier("7. bureau : … le nombre de versions se dit, un agent sans version aussi, sans bouton",
+             "1 version" in " ".join(a["texte"] for a in pm.get("agents", [])) and pm.get("sansVersion") == ["veilleur"], pm)
+    verifier("7. bureau : … et le menu ne porte plus ni agent ni version", m.get("dansLeMenu") == 0, m.get("dansLeMenu"))
+    pv = vu.get("page-versions", {}).get("page") or {}
+    verifier("7. bureau : l'agent choisi reste en haut avec « Changer », ses versions dessous",
+             vu.get("clic-agent", {}).get("trouve") and [v["nom"] for v in pv.get("versions", [])] == ["assistant (essai)"]
+             and len(pv.get("changer", [])) == 1 and "Changer" in pv["changer"][0]["texte"] and not pv.get("agents"), pv)
+    verifier("7. bureau : la version dit son outil et son modèle, et le focus reste dans la page",
+             "openai_compat · test-model" in " ".join(v["texte"] for v in pv.get("versions", [])) and pv.get("focusDedans"), pv)
+    pc = vu.get("page-changer", {}).get("page") or {}
+    verifier("7. bureau : « Changer » rend les agents",
+             vu.get("clic-changer", {}).get("trouve") and [a["nom"] for a in pc.get("agents", [])] == ["assistant"]
+             and not pc.get("versions"), pc)
     c = vu.get("creee", {})
     neuves = [i for i in (c.get("apres") or {}).get("details", {}) if i not in (c.get("avant") or {}).get("details", {})]
     detail = (c.get("apres") or {}).get("details", {}).get(neuves[0], {}) if len(neuves) == 1 else {}
-    verifier("7. bureau : une version → la conversation naît sur ce projet, avec cette version, sans carnet",
+    verifier("7. bureau : une version, touchée deux fois → une seule conversation, sur ce projet, avec cette version, sans carnet",
              vu.get("clic-version", {}).get("trouve") and len(neuves) == 1 and detail.get("projet") == "beta"
              and detail.get("version_id") == version and not detail.get("chantier"), f"{neuves} {detail}")
     verifier("7. bureau : … elle s'ouvre, et aucun tour ne part",
              len(neuves) == 1 and (c.get("apres") or {}).get("courante") == neuves[0] and detail.get("tours") == 0,
              f"{(c.get('apres') or {}).get('courante')} {detail}")
+    verifier("7. bureau : … et la page du projet se referme", "page" in c and c["page"] is None, c.get("page"))
     p = vu.get("perime", {})
     verifier("7. bureau : un projet renommé entre deux affichages → refus dit, rien de créé, liste relue",
              vu.get("clic-perime", {}).get("trouve") and "Projet inconnu" in (p.get("refus") or "")
              and (p.get("apres") or {}).get("total") == (p.get("avant") or {}).get("total")
              and "gamma" not in [x["nom"] for x in p.get("projets", [])], p)
+    verifier("7. bureau : … le refus se lit dans la page, là où l'on a touché",
+             "Projet inconnu" in ((p.get("page") or {}).get("erreur") or ""), p.get("page"))
+    sv = vu.get("sans-version", {}).get("page") or {}
+    verifier("7. bureau : aucune version utilisable → la page le dit",
+             "Aucune version" in (sv.get("erreur") or "") and not sv.get("agents"), sv)
     v = vu.get("vide", {})
     verifier("7. bureau : aucun projet en attente → aucune section",
              not v.get("titreVisible") and "Projets en attente" not in " ".join(v.get("sections", [])), v)
-    t = vu.get("telephone", {})
-    verifier("7. téléphone : titre, projets et versions sont des cibles de 44 px",
+    t = vu.get("telephone-menu", {})
+    ta, tv = (vu.get(k, {}).get("page") or {} for k in ("telephone-agents", "telephone-versions"))
+    touches = ta.get("agents", []) + tv.get("versions", []) + tv.get("changer", [])
+    verifier("7. téléphone : titre, projets, agents, versions et « Changer » sont des cibles de 44 px",
              t.get("hautTitre", 0) >= 44 and t.get("projets") and all(x["haut"] >= 44 for x in t["projets"])
-             and t.get("versions") and all(x["haut"] >= 44 for x in t["versions"]), t)
+             and ta.get("agents") and tv.get("versions") and tv.get("changer") and all(x["haut"] >= 44 for x in touches), touches)
+    verifier("7. téléphone : la page et ses lignes prennent la largeur de l'écran, le tiroir des conversations refermé",
+             ta.get("large", 0) >= 350 and touches and all(x["large"] >= 320 for x in touches)
+             and not vu.get("telephone-agents", {}).get("tiroir"), f"{ta.get('large')} {touches}")
+    verifier("7. téléphone : l'onglet actif reste Conversations", vu.get("telephone-agents", {}).get("onglet") == "conversations",
+             vu.get("telephone-agents", {}).get("onglet"))
+    tr = vu.get("telephone-retour", {})
+    verifier("7. téléphone : ‹ rend les conversations, pas le fil",
+             tr.get("tiroir") and "page" in tr and tr["page"] is None and tr.get("listeVisible"), tr)
     ct = vu.get("creee-telephone", {})
     neuves_t = [i for i in (ct.get("apres") or {}).get("details", {}) if i not in (ct.get("avant") or {}).get("details", {})]
     verifier("7. téléphone : une version → la conversation naît sur ce projet et s'ouvre, le tiroir refermé",
@@ -170,6 +203,8 @@ def main():
     os.makedirs(donnees)
     ecrire(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"),
            "---\nname: assistant\ndescription: l'agent assistant\nread_only: true\n---\n\nBonjour.\n")
+    ecrire(os.path.join(coffre, "OBSIA", "IA", "agents", "veilleur.md"),
+           "---\nname: veilleur\ndescription: un agent sans version\nread_only: true\n---\n\nBonjour.\n")
     # Le coffre d'essai : alpha a un carnet en cours ; beta n'a qu'un carnet
     # clos et son résumé ; « Idées » n'a ni carnet ni résumé ; le reste ne
     # sont pas des projets.

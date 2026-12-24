@@ -96,6 +96,8 @@ function lireCarnet(carnet) {
   // elle reste où la disposition l'a mise.
   const liste = moduleDe("chantiers");
   if (liste && !estPlace(liste) && document.getElementById("chantiers").style.display === "block") rangerModule(liste);
+  const projet = moduleDe("projet");
+  if (!estPlace(projet) && document.getElementById(projet.element).style.display === "block") rangerModule(projet);
   return ouvrirModule(module);
 }
 

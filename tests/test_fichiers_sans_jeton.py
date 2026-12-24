@@ -83,7 +83,7 @@ ATTENDU = {
 # figés un par un. Un fichier que la page charge sans que le serveur le déclare
 # rendrait 401, et la vérification d'égalité ci-dessous refuse de laisser la
 # liste du serveur grossir en silence.
-for _script in ("modules.js", "apparence.js", "disposition-chantier.js", "voix.js", "coffre.js",
+for _script in ("modules.js", "apparence.js", "disposition-chantier.js", "voix.js", "coffre.js", "projet.js",
                 "equipes.js", "jauge.js", "coupure.js", "terminal.js", "terminal-voix.js",
                 "courrier.js", "coque.js"):
     ATTENDU["/" + _script] = (_script, "text/javascript; charset=utf-8", dict(ENTETES_SCRIPT))

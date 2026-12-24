@@ -225,7 +225,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-103** — En tant qu'utilisateur, je veux que la ligne d'un chantier montre le symbole le plus urgent **de toutes ses conversations**, même repliée.
 - **US-104** — En tant qu'utilisateur, je veux **une conversation par carnet** : sous chaque projet de « Chantiers en cours », ses carnets ouverts, chacun avec sa conversation ; demander une nouvelle conversation sur un carnet qui en a déjà une **m'amène à l'existante**, sans refus.
 - **US-105** — En tant qu'utilisateur, je veux qu'une conversation **sans carnet** soit rattachée d'elle-même au **premier carnet qu'elle crée**, et qu'une ligne du fil le dise (« Conversation rattachée au chantier … — carnet … ») ; une conversation déjà rattachée **ne change jamais** de carnet.
-- **US-106** — En tant qu'utilisateur, je veux une section repliée **« Projets en attente »** — les projets sans carnet ouvert, par leur nom seul ; un clic ouvre le sous-menu agents → versions du « + », et la conversation naît rattachée au projet.
+- **US-106** — En tant qu'utilisateur, je veux une section repliée **« Projets en attente »** — les projets sans carnet ouvert, par leur nom seul ; un clic ouvre la page du projet (US-125 ; *le sous-menu agents → versions du « + » jusqu'au 2026-12-24*), et la conversation naît rattachée au projet.
 - **US-107** — En tant qu'utilisateur, je veux une section repliée **« Conversations closes »** — les conversations dont le carnet est clos, à relire, supprimer ou poursuivre — au lieu qu'elles retombent dans « Sessions ».
 - **US-108** — En tant qu'utilisateur, je veux l'ordre **« Sessions »**, **« Chantiers en cours »**, **« Projets en attente »**, **« Conversations closes »** : les conversations courtes d'abord, pour ne pas en rouvrir une sur un sujet déjà traité ni les laisser s'accumuler.
 - **US-109** — En tant qu'utilisateur, je veux que le menu ressemble à l'aperçu validé : le titre « Conversations » coiffe ses sections, chaque session porte son horodatage, un nom long passe à la ligne au lieu d'être coupé, et l'horodatage commence sous le début du nom.
@@ -244,6 +244,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-122** — En tant qu'utilisateur, je veux qu'au niveau autonome **les sous-agents par défaut du projet partent sans carte** sur leur déclencheur, dans un **budget** réglé par une jauge — de 4 lancements par jour au minimum à « illimité » —, et qu'une limite de fournisseur suspende ces départs.
 - **US-123** — En tant qu'utilisateur, je veux **couper l'orchestration de tous les projets d'un seul bouton** du menu Configuration, et revenir aussitôt au comportement sans orchestrateur — sans perdre les réglages des projets, qui reprennent quand je le rallume.
 - **US-124** — En tant qu'utilisateur, je veux un **module « Orchestrateur »** qui montre les projets suivis et leur niveau, la file d'attente, les messages à valider et le journal, sans conversation à ouvrir.
+- **US-125** — En tant qu'utilisateur, je veux qu'un projet en attente ouvre **une page à lui**, la même au téléphone et au bureau : l'agent d'abord, puis sa version, et la conversation s'ouvre. Les réglages du projet (US-111) s'y ajouteront.
 
 ## Critères de succès
 

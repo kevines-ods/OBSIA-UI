@@ -183,6 +183,8 @@ for (const m of [
   { id: "chantiers", titre: "Chantiers", element: "chantiers", charger: () => chargerChantiers() },
   // US-87 : pas d'entrée de menu — il s'ouvre depuis la liste des carnets d'un chantier.
   { id: "carnet", titre: "Carnet", element: "carnet", charger: () => chargerCarnet() },
+  // US-125 (M7) : pas d'entrée de menu — elle s'ouvre depuis « Projets en attente ».
+  { id: "projet", titre: "Projet", element: "page-projet", charger: () => chargerPageProjet() },
 ]) declarerModule(m);
 
 const GRAND_ECRAN = matchMedia("(min-width: 900px)");
