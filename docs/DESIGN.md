@@ -97,7 +97,8 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
    refusée —, et l'ordre de déclaration décide de la place dans le groupe. Chaque groupe
    est un `role="group"` nommé par son intertitre, que le lecteur d'écran annonce. Tout module qui a une entrée dans
    Configuration (`modules.js`) figure dans l'une des deux listes : aucun ne perd son
-   chemin. Le carnet n'a pas d'entrée : il s'ouvre depuis un chantier, comme au bureau. Le
+   chemin. Le carnet n'a pas d'entrée : il s'ouvre depuis un chantier, comme au bureau ; la page
+   d'un projet non plus : elle s'ouvre depuis « Projets en attente » (M7). Le
    même ordre vaut pour le menu Configuration du bureau.
 5. **La nouvelle session part d'un choix d'agent**, puis on écrit. Version, fournisseur et
    modèle ont une valeur par défaut, et se dévoilent sur demande, au lieu de quatre menus
