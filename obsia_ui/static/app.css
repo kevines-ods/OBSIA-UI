@@ -907,12 +907,26 @@
   #panneau-gauche ul.carnets-du-projet[hidden] { display: none; }
   /* US-106 (M5) : « Projets en attente ». Le titre de section est un bouton qui
      garde la typographie du titre ; le compte, celle des données. */
-  #panneau-gauche .sous-titre[hidden], #panneau-gauche ul#liste-projets-attente[hidden], #panneau-gauche ul#liste-conversations-closes[hidden], #panneau-gauche ul.sous-menu-projet[hidden] { display: none; }
+  #panneau-gauche .sous-titre[hidden], #panneau-gauche ul#liste-projets-attente[hidden], #panneau-gauche ul#liste-conversations-closes[hidden] { display: none; }
   #panneau-gauche .titre-section { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   #panneau-gauche .titre-section > .chevron { flex: none; width: 12px; font-size: .8rem; color: var(--text-muted); }
   #panneau-gauche .titre-section > .compte { margin-left: auto; font: 400 .72rem/1.45 "JetBrains Mono", monospace; color: var(--text-muted); }
   #panneau-gauche .nom-projet-attente { display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 0 2px 16px; border: 0; background: transparent; color: var(--text); font: 600 .875rem/1.35 Inter, sans-serif; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-  #panneau-gauche ul.sous-menu-projet { margin: 0 0 6px 23px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
+  /* US-125 (M7) : la page d'un projet. Une ligne par choix, sur toute la largeur. */
+  #page-projet { padding: 0 var(--space-1) var(--space-4); }
+  #page-projet h2 { margin: var(--space-2) 0 0; font: 700 1.15rem/1.25 "Space Grotesk", sans-serif; color: var(--text); text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+  #page-projet h3 { margin: var(--space-4) 0 var(--space-2); font: 600 1rem/1.3 "Space Grotesk", sans-serif; color: var(--text); }
+  #page-projet .liste-page { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  #page-projet .liste-page > li + li { border-top: 1px solid var(--border); }
+  #page-projet .ligne-page { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: 8px 14px; border: 0; border-radius: 0; background: transparent; color: var(--text); font: 400 1rem/1.4 Inter, sans-serif; text-align: left; }
+  #page-projet button.ligne-page:hover { background: var(--surface-2); }
+  #page-projet button.ligne-page:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #page-projet .ligne-page .nom { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  #page-projet .ligne-page .detail { display: block; font: 400 .75rem/1.4 "JetBrains Mono", monospace; color: var(--text-muted); }
+  #page-projet .ligne-page .droite { flex: none; font-size: .875rem; color: var(--text-muted); }
+  #page-projet .ligne-page .changer { color: var(--accent); font-weight: 600; }
+  #page-projet .sans-version .nom { font-weight: 400; color: var(--text-muted); }
+  #page-projet .erreur-page { margin: var(--space-3) 0 0; color: var(--error); }
   #carnet .carnet-entete { font-size: .8rem; color: var(--text-muted); margin: 0 0 8px; }
   #carnet .etape-en-cours { border-left: 3px solid var(--accent, #52b788); padding: 6px 10px; margin: 0 0 10px; background: rgba(82, 183, 136, .08); }
   #carnet .etape-en-cours .libelle { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
@@ -1014,7 +1028,12 @@
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
     #panneau-gauche li .nom-conv, #panneau-gauche .ligne-projet { min-height: 44px; }
-    #panneau-gauche .titre-section, #panneau-gauche .nom-projet-attente, #panneau-gauche ul.sous-menu-projet button { min-height: 44px; }
+    #panneau-gauche .titre-section, #panneau-gauche .nom-projet-attente { min-height: 44px; }
+    /* M7 : dans ses 44 px, le titre se pose en bas, contre son trait ; le vide
+       passe au-dessus et remplace la marge. `wrap` : `align-content` pose la
+       ligne en bas en gardant chevron, titre et compte sur la même base. */
+    #panneau-gauche .titre-section { flex-wrap: wrap; align-content: flex-end; }
+    #panneau-gauche .sous-titre:has(> .titre-section) { margin-top: 0; }
     /* US-109 : le nom garde ses 44 px (chaque bouton est une cible, test au
        doigt), mais son texte se pose en bas, contre son horodatage : le vide
        passe au-dessus du nom, entre deux lignes, plus entre le nom et sa date. */

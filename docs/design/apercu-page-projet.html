@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- Aperçu statique de la page d'un projet en attente (M7), au téléphone.
+     Aucun code du produit : maquette à regarder, pas à brancher.
+     ?etat=agent | version | avenir ; ?theme=sombre. À servir par HTTP (polices). -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aperçu — page d'un projet</title>
+<style>
+  @font-face { font-family: "Inter"; src: url("../../obsia_ui/static/fonts/inter-latin-variable.woff2") format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Space Grotesk"; src: url("../../obsia_ui/static/fonts/space-grotesk-latin-variable.woff2") format("woff2"); font-weight: 300 700; }
+  @font-face { font-family: "JetBrains Mono"; src: url("../../obsia_ui/static/fonts/jetbrains-mono-latin-variable.woff2") format("woff2"); font-weight: 100 800; }
+  :root { --bg: #F6F7F9; --surface: #FFFFFF; --surface-2: #ECEEF3; --border: #C9CFDB; --text: #151922; --text-muted: #525A6E; --accent: #2F54D0; --line-strong: #7B8398; }
+  :root.sombre { --bg: #0B0E14; --surface: #131720; --surface-2: #1A1F2B; --border: #232838; --text: #E6E8EC; --text-muted: #8B93A7; --accent: #6C8EFF; --line-strong: #5E6A8F; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.45 Inter, sans-serif; padding-bottom: 72px; }
+  button { font: inherit; color: inherit; background: transparent; border: 0; text-align: left; cursor: pointer; }
+  header { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .retour { width: 44px; height: 44px; font-size: 1.6rem; line-height: 1; text-align: center; color: var(--accent); flex: none; }
+  h1 { margin: 0; font: 700 1.15rem/1.25 "Space Grotesk", sans-serif; overflow-wrap: anywhere; }
+  main { padding: 0 16px; }
+  h2 { margin: 24px 0 8px; font: 600 1rem/1.3 "Space Grotesk", sans-serif; }
+  .liste { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .liste li + li { border-top: 1px solid var(--border); }
+  .ligne { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; }
+  .ligne .nom { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .ligne .detail { display: block; font: 400 .75rem/1.4 "JetBrains Mono", monospace; color: var(--text-muted); }
+  .ligne .droite { flex: none; font-size: .875rem; color: var(--text-muted); }
+  .ligne .changer { color: var(--accent); font-weight: 600; }
+  .sans .nom { font-weight: 400; color: var(--text-muted); }
+  nav { position: fixed; inset: auto 0 0; height: 64px; display: flex; background: var(--surface); border-top: 1px solid var(--border); }
+  nav span { flex: 1; display: grid; place-items: center; font-size: .8rem; font-weight: 600; color: var(--text-muted); }
+  nav .actif { color: var(--accent); }
+</style>
+</head>
+<body>
+<header><button class="retour" aria-label="Retour aux conversations">‹</button><h1>Optimisation écosystèmes OBSIA</h1></header>
+<main>
+  <section data-etats="agent">
+    <h2>Avec quel agent ?</h2>
+    <ul class="liste">
+      <li><button class="ligne"><span class="nom">administrateur</span><span class="droite">1 version ›</span></button></li>
+      <li><button class="ligne"><span class="nom">assistant</span><span class="droite">3 versions ›</span></button></li>
+      <li><button class="ligne"><span class="nom">batisseur</span><span class="droite">3 versions ›</span></button></li>
+      <li><button class="ligne"><span class="nom">codeur</span><span class="droite">1 version ›</span></button></li>
+      <li><button class="ligne"><span class="nom">visionnaire</span><span class="droite">1 version ›</span></button></li>
+      <li class="ligne sans"><span class="nom">contradicteur</span><span class="droite">aucune version</span></li>
+      <li class="ligne sans"><span class="nom">depanneur-accompagne</span><span class="droite">aucune version</span></li>
+    </ul>
+  </section>
+  <section data-etats="version avenir">
+    <h2>Agent</h2>
+    <ul class="liste"><li><button class="ligne"><span class="nom">batisseur</span><span class="droite changer">Changer</span></button></li></ul>
+    <h2>Avec quelle version ?</h2>
+    <ul class="liste">
+      <li><button class="ligne"><span class="nom">batisseur-opus<span class="detail">claude · opus</span></span><span class="droite">Ouvrir ›</span></button></li>
+      <li><button class="ligne"><span class="nom">batisseur-sonnet<span class="detail">claude · sonnet</span></span><span class="droite">Ouvrir ›</span></button></li>
+      <li><button class="ligne"><span class="nom">batisseur (mistral-medium)<span class="detail">vibe · mistral-medium</span></span><span class="droite">Ouvrir ›</span></button></li>
+    </ul>
+  </section>
+  <section data-etats="avenir">
+    <h2>Réglages du projet</h2>
+    <ul class="liste">
+      <li><button class="ligne"><span class="nom">Équipe<span class="detail">la version de chaque agent</span></span><span class="droite">›</span></button></li>
+      <li><button class="ligne"><span class="nom">Orchestrateur<span class="detail">niveau, priorité, budget</span></span><span class="droite">›</span></button></li>
+    </ul>
+  </section>
+</main>
+<nav><span>Fil</span><span class="actif">Conversations</span><span>Réglages</span></nav>
+<script>
+  const q = new URLSearchParams(location.search), etat = q.get("etat") || "agent";
+  document.documentElement.classList.toggle("sombre", q.get("theme") === "sombre");
+  for (const s of document.querySelectorAll("[data-etats]")) s.hidden = !s.dataset.etats.split(" ").includes(etat);
+</script>
+</body>
+</html>

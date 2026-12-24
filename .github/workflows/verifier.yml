@@ -400,6 +400,8 @@ jobs:
           lancer python3 tests/test_rattachement_automatique.py
           # M5 (US-106) : « Projets en attente », serveur et page.
           lancer python3 tests/test_projets_en_attente.py
+          # M7 (US-125) : chaque écran au téléphone, sur un coffre chargé.
+          lancer python3 tests/test_ecrans_au_telephone.py
           # M6 (US-107) : « Conversations closes », serveur et page.
           lancer python3 tests/test_conversations_closes.py
           lancer python3 tests/test_carnets_du_menu_page.py

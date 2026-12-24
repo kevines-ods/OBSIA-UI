@@ -170,7 +170,7 @@ GESTES_ATTENDUS = [
     "bouton-options:keydown",
     "bouton-plus-session:click",
     # M5 (US-106) : le titre « Projets en attente » replie ou déplie la section,
-    # local ; ses projets et versions passent par le panneau (panneau-gauche:click).
+    # local ; ses projets passent par le panneau (panneau-gauche:click).
     "bouton-projets-attente:click",
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
@@ -274,6 +274,9 @@ GESTES_ATTENDUS = [
     "nouveau-version:change",
     # Relecture 2026-12-09 : ouvrir « Options » relit le choix — local.
     "nouvelle-options:toggle",
+    # M7 (US-125) : agent, « Changer » et version d'un projet en attente ; le
+    # refus de la création se lit dans la page (test_projets_en_attente).
+    "page-projet:click",
     "panneau-gauche:click",
     # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation
     # ouvre la liste d'un toucher — un geste **local**.

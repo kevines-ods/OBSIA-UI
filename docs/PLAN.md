@@ -1887,6 +1887,15 @@ rapproche.
   *Consomme* : M3. *Focus de revue* : carnet rouvert (retour dans les
   chantiers) ; carnet déplacé vers les mémoires ; section vide. *Bloquée
   par* : M3.
+- M7 — la page d'un projet en attente. *Livre* : US-125, et la garde du
+  téléphone. *Critères* : toucher un projet → sa page, l'agent puis la
+  version, même parcours au bureau ; « Changer » rend les agents ; une
+  version → une seule conversation, sur ce projet ; ‹ rend les conversations
+  au téléphone ; chaque écran ouvert à 390 px sur un coffre chargé, sans
+  élément replié affiché, texte écrasé, débordement ni cible sous 44 px.
+  *Consomme* : M5. *Produit* : la page où O1 pose les réglages du projet.
+  *Focus de revue* : aucune version (vide) ; double toucher ; projet renommé
+  entre deux affichages. *Bloquée par* : M5.
 
 ### Journal
 
@@ -1951,6 +1960,11 @@ rapproche.
   bureau et téléphone) rouge puis vert ; `chantiers.carnets_clos`, section
   repliée en bas du menu ; 6 mutations prises · `83b7c8f`, `f4622b2` · ligne
   de `verifier.yml` à poser par Kev
+- 2026-12-24 · M7 · retour de Kev : « Projets en attente » illisible au
+  téléphone ; maquette validée, même page au bureau. `test_projets_en_attente`
+  (page) et `test_ecrans_au_telephone` (18 écrans) rouges — la garde retrouve
+  le défaut de M5 — puis verts ; `projet.js`, sous-menu retiré du menu ·
+  ligne de `verifier.yml` à poser par Kev
 
 ### Hors périmètre
 
