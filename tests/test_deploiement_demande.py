@@ -286,6 +286,12 @@ def main():
         verifier("demande et CI en cours : la demande reste, reprise au passage suivant",
                  r.returncode == 0 and tete() == avant and os.path.exists(demande)
                  and lignes and "CI en cours" in lignes[-1] and "reprise au passage suivant" in lignes[-1], str(lignes))
+        r = passer(OBSIA_UI_CI_ATTENTE_MAX=0)
+        lignes = [l for l in trace_lue().splitlines() if "dem-ci1" in l]
+        verifier("demande et CI sans verdict : refusée, consignée avec l'identifiant, rien ne reste",
+                 r.returncode == 1 and tete() == avant and lignes and "CI sans verdict" in lignes[-1]
+                 and not os.path.exists(demande) and not os.path.exists(demande + ".en-cours"), str(lignes))
+        deposer("dem-ci1")
         CI["etat"] = ("completed", "failure")
         r = passer()
         lignes = [l for l in trace_lue().splitlines() if "dem-ci1" in l]

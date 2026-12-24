@@ -115,8 +115,9 @@ VERDICT=""
 FICHIER_REGLAGES=""
 # Les contrôles exigés : les tâches de .github/workflows/verifier.yml, sauf
 # `plancher`, qui ne tourne que sur les PR et se dit « sauté » sur main.
+# Séparés par « | » : le nom d'un contrôle peut porter une espace.
 # tests/test_deploiement.py refuse que les deux listes divergent.
-CONTROLES_CI="verifier couverture systemd windows-lanceur"
+CONTROLES_CI="verifier|couverture|systemd|windows-lanceur"
 
 commande="${1:-passer}"
 
@@ -406,7 +407,7 @@ lire_ci() {
         return 0
     fi
     if ! verdict=$(printf '%s' "$reponse" | "$python" -c 'import json, sys
-exiges = sys.argv[1].split()
+exiges = sys.argv[1].split("|")
 controles = [c for c in json.load(sys.stdin)["check_runs"] if c["name"] in exiges]
 finis = [c for c in controles if c["status"] == "completed"]
 rouges = {c["name"] for c in finis if c["conclusion"] != "success"}

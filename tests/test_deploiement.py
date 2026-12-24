@@ -403,7 +403,8 @@ def main():
 
     # Un contrôle ajouté ou renommé dans la CI doit l'être aussi au déployeur.
     with open(os.path.join(RACINE, ".github", "workflows", "verifier.yml"), encoding="utf-8") as f:
-        taches = noms_des_controles(f.read())
+        workflow = f.read()
+    taches = noms_des_controles(workflow)
     verifier("le nom d'un contrôle est le `name:` de sa tâche, sinon son identifiant",
              noms_des_controles("on:\n  push:\njobs:\n  a_1:\n    name: Vérifier (suites)  # note\n    steps:\n"
                                 "      - name: pas\n  node20:  # note\n    steps:\n      - name: pas\n")
@@ -411,7 +412,14 @@ def main():
     with open(DEPLOYER, encoding="utf-8") as f:
         exiges = re.search(r'^CONTROLES_CI="([^"]*)"', f.read(), re.M)
     verifier("les contrôles exigés sont les tâches de verifier.yml, plancher excepté (PR seulement)",
-             exiges is not None and set(exiges.group(1).split()) == taches - {"plancher"}, f"{exiges} {taches}")
+             exiges is not None and set(exiges.group(1).split("|")) == taches - {"plancher"}, f"{exiges} {taches}")
+
+    plancher = workflow.split("\n  plancher:\n", 1)[1]
+    verifier("plancher n'est pas exigé parce qu'il ne tourne que sur les PR : sa condition le dit",
+             re.search(r"^    if: github\.event_name == 'pull_request'$", plancher, re.M) is not None)
+    # Une matrice nomme ses contrôles « tâche (valeur) » : l'exigé n'existerait plus.
+    verifier("aucune tâche de la CI n'est une matrice, dont les noms échapperaient à la liste",
+             "strategy:" not in workflow and "matrix" not in workflow)
 
     # -- rien ne se devine (aperçu d'installation du 2026-11-18) -----------
     r = passer(OBSIA_UI_URL_TEST=None, OBSIA_UI_ENV=env_inconnu)
