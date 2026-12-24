@@ -32,6 +32,12 @@ const RELEVE = `(() => {
     debordent: tous.filter((e) => { const r = e.getBoundingClientRect(); return (r.right > L + 1 || r.left < -1) && !defile(e); }).map(nom),
     petites: tous.filter((e) => e.matches("button, summary, select, textarea, input:not([type=checkbox]):not([type=radio])"))
       .filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map(nom),
+    // Un titre de section se lit contre son trait, pas flottant au-dessus.
+    decolles: [...document.querySelectorAll("#panneau-gauche .sous-titre")].filter(visible).filter((e) => {
+      const r = document.createRange(); r.selectNodeContents(e);
+      const bas = Math.max(...[...r.getClientRects()].filter((x) => x.width > 1 && x.height < 30).map((x) => x.bottom));
+      return e.getBoundingClientRect().bottom - bas > 10;
+    }).map(nom),
     elements: tous.length,
   };
 })()`;

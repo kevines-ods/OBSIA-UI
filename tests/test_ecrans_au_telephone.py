@@ -11,7 +11,8 @@ en deux temps, Réglages et chacune de ses entrées) :
   1. aucun élément `hidden` ne s'affiche (une règle CSS peut écraser l'attribut) ;
   2. aucun texte n'est écrasé : trois lignes ou plus sous 45 % de la largeur ;
   3. rien ne déborde de l'écran, hors de ce qui défile dans son cadre ;
-  4. aucune cible sous 44 × 44 px au doigt.
+  4. aucune cible sous 44 × 44 px au doigt ;
+  5. un titre de section du menu tient contre son trait (10 px au plus).
 
 Usage : python3 tests/test_ecrans_au_telephone.py [dossier de captures]
 Avec un dossier, chaque écran y est aussi photographié : ces images se montrent
@@ -43,6 +44,7 @@ CONTROLES = (
     ("ecrases", "aucun texte écrasé en colonne étroite"),
     ("debordent", "rien ne déborde de l'écran"),
     ("petites", "aucune cible sous 44 × 44 px"),
+    ("decolles", "chaque titre de section touche son trait"),
 )
 ECHECS = []
 

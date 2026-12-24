@@ -1029,6 +1029,11 @@
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
     #panneau-gauche li .nom-conv, #panneau-gauche .ligne-projet { min-height: 44px; }
     #panneau-gauche .titre-section, #panneau-gauche .nom-projet-attente { min-height: 44px; }
+    /* M7 : dans ses 44 px, le titre se pose en bas, contre son trait ; le vide
+       passe au-dessus et remplace la marge. `wrap` : `align-content` pose la
+       ligne en bas en gardant chevron, titre et compte sur la même base. */
+    #panneau-gauche .titre-section { flex-wrap: wrap; align-content: flex-end; }
+    #panneau-gauche .sous-titre:has(> .titre-section) { margin-top: 0; }
     /* US-109 : le nom garde ses 44 px (chaque bouton est une cible, test au
        doigt), mais son texte se pose en bas, contre son horodatage : le vide
        passe au-dessus du nom, entre deux lignes, plus entre le nom et sa date. */

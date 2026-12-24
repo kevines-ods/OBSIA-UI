@@ -82,7 +82,7 @@ FICHIERS_SANS_JETON = {
 }
 
 # Les autres scripts de la page (découpage de `app.js`, tranche T0) : la page en
-# charge douze, `app.js` en tête. Ils ont exactement le statut de `app.js` — même
+# charge quatorze, `app.js` en tête. Ils ont exactement le statut de `app.js` — même
 # type, mêmes en-têtes, servis sans jeton — et leurs en-têtes sont **copiés** de
 # lui plutôt que recopiés à la main, pour qu'une correction de l'un ne laisse pas
 # les autres derrière. Un oubli ici ne rend pas un 404 mais un **401** : la page
