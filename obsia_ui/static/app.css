@@ -1010,7 +1010,7 @@
     /* O1 : le nom du projet se touche sur 44 px sans grossir la pastille ; la
        marge de découpe laisse dépasser cette zone, pas le texte (ellipse). */
     .projet-courant { position: relative; z-index: 1; overflow: clip; overflow-clip-margin: 16px; }
-    .projet-courant::after { content: ""; position: absolute; inset: -14px -6px; }
+    .projet-courant::after { content: ""; position: absolute; inset: -14px 0; }
     /* Les écrans pleins s'arrêtent au-dessus de la barre d'onglets. */
     #panneau-gauche.ouvert-mobile { bottom: var(--bas-ecran); box-shadow: none; padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
     #tiroirs.ouvert { bottom: var(--bas-ecran); padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
