@@ -488,7 +488,7 @@ python3 tests/test_conversations_closes.py   # « Conversations closes » : `car
 python3 tests/test_carnets_du_menu_page.py   # « Chantiers en cours » par carnet : projet en titre qui replie ses carnets (chevron, `aria-expanded`, replié par défaut, retenu au serveur, 44 px au téléphone ; « N carnets ouverts », le plus urgent), une ligne par carnet (titre, agent · date ou aucune session, icône « lire le carnet », gestes si conversation), clic = l'existante sans amorce, carnet libre = neuve avec amorce, carnet clos → « Sessions », bureau et téléphone — Chromium (M3, US-104 ; US-110)
 python3 tests/test_projets_deplies.py   # projets dépliés du menu retenus au serveur : replié par défaut, `POST /chantiers/deplie` par carnet, tient au projet, refus sans écriture, survit au redémarrage, projets finis purgés, registre illisible mis de côté (US-110)
 python3 tests/test_carnet_injection_page.py  # « Lancer une discussion » depuis un carnet : nouvelle conversation sur son agent, amorce (en-tête + étape) relue au clic — Chromium (US-88 à US-90, critère 19)
-python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; toute donnée reste refusée sans lui
+python3 tests/test_page_sans_jeton.py   # la page se rafraîchit sans redemander le jeton ; un script injecté ne s'y exécute pas ; toute donnée reste refusée sans lui
 python3 tests/test_adresse_appairage.py # l'adresse du QR suit OBSIA_UI_PUBLIC_URL : une origine seule, ou l'ancienne composition
 python3 tests/test_appairage_public.py  # la route /appairage sert le nom public (et le jeton), pas l'adresse locale
 python3 tests/test_appairage_sans_segno.py # le serveur démarre sans segno : seule la route du QR la nomme (503), le reste vit

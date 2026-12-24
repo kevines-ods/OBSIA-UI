@@ -49,11 +49,15 @@ FICHIERS_SANS_JETON = {
     # relit dans le navigateur (retour d'usage du 2026-10-30). Elle ne doit pas
     # pouvoir être encadrée par un site tiers : elle y lirait son propre jeton
     # et un clic détourné y accepterait une permission (relecture PR #109).
+    # Elle n'exécute que les fichiers de script servis ici : ni script en ligne,
+    # ni gestionnaire `onclick="…"`, ni `eval`, ni script d'un autre site. Un
+    # script de plus est donc un fichier de plus (`SCRIPTS_DE_LA_PAGE`). Les
+    # styles ne sont pas bornés : la page en porte en ligne.
     # Revalidée à chaque chargement : jamais un vieux code face à des routes
     # qui ont changé.
     "/": ("app.html", "text/html; charset=utf-8", {
         "X-Frame-Options": "DENY",
-        "Content-Security-Policy": "frame-ancestors 'none'",
+        "Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-cache",

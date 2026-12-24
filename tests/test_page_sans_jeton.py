@@ -135,8 +135,19 @@ try:
         sortie = subprocess.run([node, os.path.join(ICI, "page_sans_jeton.mjs"), f"{base}/?token=le-vrai-jeton"],
                                 capture_output=True, text=True, timeout=120)
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
-        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 2, sortie.stderr.strip()[-300:])
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 3, sortie.stderr.strip()[-300:])
         p, r = m.get("premier", {}), m.get("rafraichi", {})
+        i = m.get("injection", {})
+        verifier("la page s'amorce sans que sa politique refuse rien", i.get("amorce") == [], str(i.get("amorce")))
+        # `jauge.js` déclare des constantes : rechargé, il lève à l'exécution,
+        # mais il est bien chargé — c'est ce que le témoin constate.
+        verifier("un script injecté (en ligne, data:, blob:, gestionnaire, lien javascript:) ne s'exécute pas",
+                 i.get("execute") == ["temoin"], str(i.get("execute")))
+        refus = i.get("refus", [])
+        verifier("… et le navigateur dit chaque refus, objet et adresse de base compris",
+                 sum(x.startswith("script-src") for x in refus) == 5
+                 and any(x.startswith("object-src") for x in refus) and any(x.startswith("base-uri") for x in refus)
+                 and i.get("base", "").startswith(base), f"{refus} {i.get('base')}")
         verifier("ouverte avec le jeton, la page le retire de l'adresse et liste la conversation",
                  "token" not in p.get("adresse", "token") and p.get("conversations") == 1, str(p))
         verifier("rafraîchie, la page se recharge sans redemander le jeton",

@@ -2069,6 +2069,25 @@ geste sur la carte entière.
 - 2026-12-22 · pas 1 · cas 19 rouge (3 gestes) puis vert ; 11 suites voisines
   vertes ; mutation prise · `3e6edbb` · auto-revue
 
+## Tranche « la page n'exécute que ses propres scripts » (2026-12-24)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; la page garde le jeton dans le
+navigateur et ne bornait pas ses scripts.
+
+- [x] La page n'exécute que les fichiers de script du serveur ; en ligne, `data:`,
+  `blob:`, gestionnaire et lien `javascript:` sont refusés — `test_page_sans_jeton`,
+  rouge sur l'ancien en-tête.
+- [x] Les 73 suites navigateur, passées une fois avec un relevé temporaire des refus,
+  n'en montrent aucun autre (2026-12-24). Le relevé n'est pas gardé dans les suites.
+- [ ] Sur l'appareil de Kev : la dictée, la lecture à voix haute et le terminal.
+
+*Portée* : la politique empêche un script étranger de démarrer. Elle ne borne pas
+les envois : un script qui s'exécuterait quand même pourrait encore faire sortir le
+jeton.
+
+*Hors périmètre* : borner les styles, que `app.html` porte en ligne ; borner les
+envois (`connect-src`, `form-action`).
+
 ## Correctifs « le jeton et l'ordre des écritures » (2026-12-22)
 
 Origine : analyse de l'écosystème du 2026-12-22, deux défauts reproduits.
