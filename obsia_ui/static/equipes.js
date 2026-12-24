@@ -1010,14 +1010,14 @@ function mcpDeVersion(v) {
 
 // Bac selon le niveau (2026-11-16) : la carte dit, par version, où vit le
 // sous-agent et par où passe son réseau. Dans le bac : coffre en lecture
-// seule, un seul dossier en écriture, réseau par le relais (journal). Hors
-// bac : zones permises du contrat du coffre, réseau direct.
+// seule, aucun fichier écrit, réseau par le relais (journal). Hors bac :
+// worktrees de l'agent, jamais le coffre (O2), réseau direct.
 function situationDuBac(v) {
   if (!v) return "";
   if (v.bac) {
-    return "Dans le bac (coffre en lecture, écrit dans EN-VRAC/<version>/, réseau par le relais)";
+    return "Dans le bac (coffre en lecture, aucun fichier écrit, réseau par le relais)";
   }
-  return "Hors bac (écrit dans les zones permises, réseau direct)";
+  return "Hors bac (écrit dans les worktrees de son agent, jamais dans le coffre, réseau direct)";
 }
 
 // Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version

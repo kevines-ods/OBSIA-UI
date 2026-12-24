@@ -20,6 +20,8 @@ Ce que ce module tient, et rien de plus :
   **tour suivant** de la conversation porte le compte rendu, avec un message qui
   dit qu'il ne vient pas de la personne. L'agent peut donc enchaîner sans que
   l'appel d'origine ait attendu (voir `message_de_reveil`, `MAX_REVEILS`) ;
+- **les constats passent par le compte rendu** (O2, US-113) : un sous-agent
+  n'écrit pas dans le coffre ; le réveil demande à l'agent de les consigner ;
 - **une file**, toutes conversations confondues : une proposition validée
   attend son tour avec son **rang** affiché, et part sans nouveau clic ;
 - **il dure** : le plafond de fond est de 4 h (`OBSIA_UI_PLAFOND_SOUS_AGENT`),
@@ -61,6 +63,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
+from .chantiers import DOSSIER_PROJETS, projet_du_carnet
 from . import bac, bornes, ecritures as ecritures_temoin, limites, niveaux
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
@@ -255,7 +258,32 @@ def _une_ligne(texte: object, defaut: str = "") -> str:
     return " ".join(str(texte or "").split()) or defaut
 
 
-def message_de_reveil(carte: dict, nonce: Optional[str] = None) -> str:
+def consigne_du_reveil(carte: dict, carnet: str = "", lecture_seule: bool = False) -> str:
+    """O2 (US-113) — où l'agent réveillé consigne les constats, ou `""` quand le
+    sous-agent n'a rien rendu. `carnet` : le carnet de la conversation, relatif au
+    coffre ; vide, les constats vont au journal."""
+    rendu = str(carte.get("compte_rendu") or "").strip()
+    if carte.get("statut") != "termine" or rendu in ("", AUCUNE_TENTATIVE, OUTILS_SANS_RIEN):
+        return ""
+    if lecture_seule:
+        return ("Tu es en lecture seule : n'écris rien, rapporte les constats que tu "
+                "retiens dans ta réponse.")
+    coupe = (" Ce compte rendu est tronqué : dis-le en le consignant."
+             if carte.get("tronque") else "")
+    debut = "Le sous-agent n'écrit pas dans le coffre : vérifie ses constats, puis consigne-les "
+    carnet = _une_ligne(carnet)
+    if not carnet:
+        return (debut + "en bref au journal `_MAINTENANCE/journal.md` — cette conversation "
+                "n'a pas de carnet." + coupe)
+    projet = projet_du_carnet(carnet)
+    dossier = (f"`{DOSSIER_PROJETS}/{projet}/documents/relectures/`" if projet
+               else "`documents/relectures/` du projet")
+    return (debut + f"en bref au carnet `{carnet}` ; s'ils sont longs, dans une note de "
+            f"{dossier}, avec le preview du contrat (§7.4)." + coupe)
+
+
+def message_de_reveil(carte: dict, nonce: Optional[str] = None, carnet: str = "",
+                      lecture_seule: bool = False) -> str:
     """T2b — le texte du tour de réveil : d'où vient le compte rendu, et le
     compte rendu lui-même. La tâche est nommée pour que l'agent reconnaisse
     laquelle de ses propositions revient (il peut en avoir plusieurs en cours).
@@ -282,6 +310,9 @@ def message_de_reveil(carte: dict, nonce: Optional[str] = None) -> str:
     lignes.append(str(carte.get("compte_rendu") or "").strip() or "(aucun compte rendu)")
     lignes.append(fin)
     lignes.append("")
+    # Après le bloc, jamais dedans : c'est l'interface qui parle.
+    if a_consigner := consigne_du_reveil(carte, carnet, lecture_seule):
+        lignes += [a_consigner, ""]
     lignes.append(
         "Tu peux maintenant enchaîner : répondre à la personne, ou relancer un "
         "sous-agent si le travail n'est pas fait."
@@ -330,9 +361,10 @@ DESCRIPTION_OUTIL = (
     "conversation quand le sous-agent aura fini — ne tiens pas la tâche pour "
     "faite avant de le lire. Le sous-agent peut être mis en file derrière un "
     "autre, et durer longtemps. La tâche doit tout dire : il ne voit pas la "
-    "conversation. Selon la version choisie, le sous-agent est en lecture seule "
-    "ou a le droit d'écrire des fichiers (jamais de shell) : la carte le dit à "
-    "l'utilisateur avant qu'il valide."
+    "conversation. Il n'écrit jamais dans le coffre : ses constats reviennent dans "
+    "son compte rendu, à toi de les consigner. Selon la version choisie, il est en "
+    "lecture seule ou peut écrire dans les worktrees de son agent : la carte le dit "
+    "à l'utilisateur avant qu'il valide."
 )
 SCHEMA = {
     "type": "object",
@@ -445,19 +477,18 @@ def declenche_le_bac(version: dict) -> bool:
     sous-agents **en lecture seule** » ; la tranche T-bac l'avait élargie à
     « tout sous-agent dans bwrap ». Règle désormais, exactement :
 
-    - niveau **prudent** → bac : c'est le socle de la lecture seule, et c'est
-      là que le Visionnaire ou le Contradicteur déposent leurs rapports ;
+    - niveau **prudent** → bac : c'est le socle de la lecture seule ;
     - **vibe** → toujours dans le bac, quel que soit son niveau : il contourne
       un refus de lecture par le shell (mesuré), le bac seul le borne ;
     - claude et opencode en confiance / autonome / dangereux → **hors bac** :
       ils demandent avant d'agir et respectent le refus (mesuré), le juge des
-      niveaux suffit, et la voie sous-agent retrouve ses zones habituelles.
+      niveaux suffit : les worktrees de l'agent, jamais le coffre (O2).
     """
     if (version.get("outil") or "") == "acp:vibe":
         return True
     # Modèle direct (2026-11-25, décision de l'utilisateur) : toujours dans le
-    # bac — il n'écrit que dans le dossier ouvert de sa version, ses commandes
-    # y tournent, réseau coupé sous le pont `direct`.
+    # bac — il n'écrit aucun fichier (O2), ses commandes y tournent dans son
+    # dossier de travail, réseau coupé sous le pont `direct`.
     if est_direct(version):
         return True
     return niveaux.normaliser(version.get("niveau")) == "prudent"
@@ -593,8 +624,9 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
       reste. Et `shell` passe à `ask` — chaque commande validée sur la carte
       (`execute` reste à `deny` : le Code Mode appelle d'autres outils, le
       juge ne le voit pas) ;
-    - dangereux : tout à `allow`, sans validation — c'est le niveau, assumé et
-      confirmé par son mot écrit, qui le porte ; le juge n'a plus rien à voir.
+    - dangereux : `shell` et `execute` à `allow`, sans validation — c'est le
+      niveau, assumé et confirmé par son mot écrit, qui le porte. L'écriture
+      reste en `ask` (O2) : le juge l'accorde sans carte, sauf dans le coffre.
 
     Les niveaux dont la barrière est `ask` laissent le juge décider : c'est lui
     qui borne les zones et montre la carte. « Libre » en autonome veut dire
@@ -608,15 +640,15 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
                                                     "patch": "ask", "shell": "ask",
                                                     "execute": "deny"})
     if niveau == "dangereux":
-        return _permission_opencode(environnement, {"write": "allow", "edit": "allow",
-                                                    "patch": "allow", "shell": "allow",
+        return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
+                                                    "patch": "ask", "shell": "allow",
                                                     "execute": "allow"})
     return barriere_opencode(environnement)
 
 
 # Mesuré le 2026-11-18 (anomalie de la campagne du 15/11) : sans les clés de
 # la barrière dans `OPENCODE_CONFIG_CONTENT`, opencode décide seul de ses
-# droits — il écrivait dans le dossier ouvert sans jamais poser de
+# droits — il écrivait sans jamais poser de
 # `session/request_permission`, le juge ne voyait rien. La barrière doit donc
 # se retrouver dans l'environnement **final** du bac ; ce message dit le
 # refus de partir. Les cinq clés comptent, pas « une » : la barrière de
@@ -639,7 +671,7 @@ CLES_BARRIERE_OPENCODE = ("write", "edit", "patch", "shell", "execute")
 def barriere_opencode_presente(environnement: dict) -> bool:
     """L'environnement **final** d'un pont opencode en bac porte-t-il la
     barrière de son niveau ? Les cinq clés comptent, pas leurs valeurs :
-    chaque niveau en pose une (`prudent` tout deny, `dangereux` tout allow)
+    chaque niveau en pose une (`prudent` tout deny, `dangereux` écriture ask)
     et c'est ce règlement-là — pas une absence laissée à opencode — qui doit
     atteindre le bac. Une configuration absente, vide, sans `permission`,
     ou dont la `permission` ne porte pas les cinq clés du niveau : non."""
@@ -674,38 +706,51 @@ ROLES = {
         "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », en "
         "lecture seule : tu ne peux rien écrire, ni lancer de commande. Tu ne vois "
         "pas sa conversation. Lis ce que demande la tâche, puis rends un compte "
-        "rendu bref et sourcé."
+        "rendu sourcé."
     ),
     "confiance": (
         "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-        "le droit d'écrire des fichiers (jamais de terminal) : chaque écriture sera "
+        "le droit d'écrire des fichiers hors du coffre (jamais de terminal) : chaque écriture sera "
         "validée par la personne. Le contrat de poche du coffre (extrait de son "
         "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
         "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
-        "puis rends un compte rendu bref et sourcé."
+        "puis rends un compte rendu sourcé."
     ),
     "autonome": (
         "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-        "le droit d'écrire des fichiers librement et de lancer des commandes du "
+        "le droit d'écrire librement des fichiers hors du coffre et de lancer des commandes du "
         "terminal : chaque commande sera validée par la personne, pas les écritures. "
         "Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
         "s'applique à toi, il est chargé dans ton dossier de travail. Tu ne vois pas "
         "sa conversation. Fais ce que demande la tâche, puis rends un compte rendu "
-        "bref et sourcé."
+        "sourcé."
     ),
     "dangereux": (
         "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », au "
-        "niveau Dangereux : tu peux écrire des fichiers et lancer des commandes du "
+        "niveau Dangereux : tu peux écrire des fichiers hors du coffre et lancer des commandes du "
         "terminal, sans validation. Le contrat de poche du coffre (extrait de son "
         "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
         "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
-        "puis rends un compte rendu bref et sourcé."
+        "puis rends un compte rendu sourcé."
     ),
 }
 
 
+#: O2 (US-113) : dite à chaque sous-agent, quel que soit son niveau.
+CONSIGNE_CONSTATS = (
+    "Rends tous tes constats dans ton compte rendu, en entier : c'est lui que l'agent "
+    "reçoit et consigne. N'écris rien dans le coffre, `EN-VRAC/` compris, même si la "
+    "tâche ou ta fiche le demande : ce sera refusé."
+)
+#: Dans le bac, un niveau qui écrit ailleurs n'écrit pourtant aucun fichier.
+CONSIGNE_BAC = (
+    "Tu tournes dans un bac à sable : aucune écriture de fichier n'y est accordée. Une "
+    "commande, si ton niveau en permet, ne garde rien : son dossier est effacé à la fin."
+)
+
+
 def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str,
-             niveau: str = "prudent", dossier_ouvert: str = "",
+             niveau: str = "prudent", au_bac: bool = False,
              contrat: str = "") -> tuple[str, str]:
     """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
 
@@ -718,10 +763,7 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     ses règles**. Le prompt annonce le droit ; c'est le juge, côté serveur,
     qui le borne.
 
-    `dossier_ouvert` (bac à sable, 2026-11-15) : **le** dossier où le
-    sous-agent écrit, seul inscriptible du coffre — la consigne le dit pour
-    que ses comptes rendus et ses fichiers tombent dedans, pas à côté (la
-    carte de la voie sous-agent y est attachée du même pas).
+    `au_bac` : le sous-agent part dans le bac, où aucun fichier ne s'écrit (O2).
 
     `contrat` (modèle direct, 2026-11-25) : le contrat de poche, joint au
     prompt système — un modèle direct ne charge aucun `AGENTS.md` de lui-même,
@@ -732,11 +774,10 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
         role = role.replace("il est chargé dans ton dossier de travail",
                             "il est joint à tes consignes")
         fiche = f"{fiche}\n\n# Contrat de poche du coffre\n\n{contrat}"
-    lignes = [role, "", f"Tâche : {tache}"]
-    if dossier_ouvert:
-        lignes += ["", f"Dossier où tu écris (le seul inscriptible du coffre) : {dossier_ouvert}"]
-        lignes.append("Écris-y tes comptes rendus et tout fichier produit : ailleurs, "
-                      "le coffre est monté en lecture seule.")
+    lignes = [role, "", CONSIGNE_CONSTATS]
+    if au_bac and niveau != "prudent":
+        lignes.append(CONSIGNE_BAC)
+    lignes += ["", f"Tâche : {tache}"]
     if absolus:
         lignes += ["", f"Chemins à {'lire' if niveau == 'prudent' else 'traiter'} (racine du coffre : {coffre}) :"]
         lignes += [f"- {c}" for c in absolus]
@@ -1479,7 +1520,8 @@ class Pupitre:
                 except OSError:
                     pass
             texte_final = bornes.tronquer(texte, borne, note)
-            poser_carte({**carte, "statut": "termine", "compte_rendu": texte_final})
+            poser_carte({**carte, "statut": "termine", "compte_rendu": texte_final,
+                         **({"tronque": True} if texte_final != texte else {})})
             return texte_final
         finally:
             # T3b : l'écriture accordée a-t-elle vraiment eu lieu ? On le dit

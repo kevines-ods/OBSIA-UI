@@ -2366,3 +2366,10 @@ la retirer plutôt que de l'intégrer.
   projet, trois accès, avis dans le fil hors équipe, nom du projet touchable
   sur 44 px · `test_configuration_projet_page` vu rouge puis vert, deux écrans
   de plus à la garde du téléphone · lignes de `verifier.yml` à poser par Kev.
+- 2026-12-24 · O2 · un sous-agent n'écrit plus dans le coffre, à aucun niveau
+  (juge, murs du bac, barrière opencode du niveau Dangereux) ; consigne « tout
+  au compte rendu » ; le réveil nomme le carnet et `documents/relectures/`, ou
+  le journal · `test_constats_au_compte_rendu` vu rouge puis vert, quatre
+  mutations. Restent ouverts : les worktrees de l'agent, hors bac. Limite : hors
+  bac, une commande n'est pas jugée au chemin — validée sur la carte en
+  autonome, libre en Dangereux.

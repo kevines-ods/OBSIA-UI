@@ -456,8 +456,8 @@ class AcpProvider(Fournisseur):
                 )
             try:
                 # Bac à sable (2026-11-15), voie déléguée seulement : les murs
-                # de bubblewrap autour du pont — coffre en lecture seule, un
-                # seul dossier inscriptible, `$HOME` jetable, `/proc` isolé.
+                # de bubblewrap autour du pont — coffre en lecture seule, le
+                # dossier de travail inscriptible, `$HOME` jetable, `/proc` isolé.
                 # L'environnement est épuré **avant** exec et n'entre jamais
                 # par argv : `ps` ne dit que des chemins. Sans `bwrap`, aucun
                 # sous-agent n'est lançable — `lancable` l'a déjà dit, et ce
@@ -467,7 +467,6 @@ class AcpProvider(Fournisseur):
                 if self.bac is not None:
                     corps = module_bac.commande(
                         corps, racine=self.bac.get("racine", ""),
-                        ouvert=self.bac.get("ouvert", ""),
                         dossier_travail=self.dossier_travail,
                         outil=self.bac.get("outil", ""),
                         etiquete=self.bac.get("etiquete", ""),

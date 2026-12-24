@@ -2,7 +2,7 @@
 """2026-11-25 — un modèle direct (DeepSeek, modèle local…) lancé en sous-agent.
 
 Décisions de l'utilisateur : tous les modèles directs du catalogue
-« sous-agent », locaux compris ; écriture au seul dossier ouvert de la version,
+« sous-agent », locaux compris ; aucune écriture de fichier (O2, 2026-12-24),
 commandes dans le bac (réseau coupé, pont `direct`) ; plafond de 25 appels.
 
 La lecture seule d'un modèle direct est **structurelle** : il n'a pas de mains,
@@ -14,11 +14,10 @@ compatible OpenAI joue un plan d'appels d'outils :
   1. un modèle direct est lançable, et part toujours dans le bac ;
   2. prudent : la lecture du coffre revient au modèle ; l'écriture et le
      terminal sont refusés, le fichier n'existe pas ;
-  3. confiance : l'écriture dans le dossier ouvert passe par la carte et a
-     lieu ; ailleurs dans `EN-VRAC/`, refusée sans carte ; le terminal
-     refusé ; le contrat de poche part dans le prompt système ;
-  4. autonome : une commande validée tourne dans le bac, le dossier ouvert
-     pour seul dossier inscriptible ;
+  3. confiance : l'écriture dans `EN-VRAC/` ou un worktree est refusée sans
+     carte ; le terminal refusé ; le contrat de poche part dans le prompt système ;
+  4. autonome : une commande validée tourne dans le bac, le dossier de
+     travail jetable pour seul dossier inscriptible ;
   5. le plafond de 25 appels arrête le sous-agent ;
   6. l'enveloppe (sans serveur) : le suivi dit chaque appel, sa cible et le
      refus ; `fermer()` coupe le sous-agent et annule le modèle.
@@ -255,6 +254,7 @@ def pipeline():
         "OBSIA_UI_TOKEN": "jeton-sd", "OBSIA_VAULT_PATH": coffre,
         "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
         "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         "PATH": binaires + os.pathsep + "/usr/bin:/bin",
     })
     from obsia_ui import config, server
@@ -356,16 +356,17 @@ def pipeline():
                  and "HORS-COFFRE-47" not in rendu, rendu[:500])
         # ================================================ confiance
         dedans = os.path.join(coffre, "EN-VRAC", "direct-confiance", "temoin.md")
-        ailleurs = os.path.join(coffre, "EN-VRAC", "ailleurs.md")
+        ailleurs = os.path.join(racine, "worktrees", "visionnaire-essai", "ailleurs.md")
+        os.makedirs(os.path.dirname(ailleurs))
         CORPS.clear()
         c = deleguer("direct-confiance",
-                     "ecrire|EN-VRAC/direct-confiance/temoin.md ;; ecrire|EN-VRAC/ailleurs.md"
+                     f"ecrire|EN-VRAC/direct-confiance/temoin.md ;; ecrire|{ailleurs}"
                      " ;; terminal|touch y")
         rendu = c.get("compte_rendu", "")
-        verifier("confiance : l'écriture dans le dossier ouvert passe par la carte et a lieu",
-                 os.path.exists(dedans) and len(c.get("ecritures") or []) == 1,
+        verifier("confiance : l'écriture dans EN-VRAC/ est refusée sans carte",
+                 not os.path.exists(dedans) and not c.get("ecritures"),
                  f"{rendu[:300]} ; ecritures={json.dumps(c.get('ecritures'))[:300]}")
-        verifier("confiance : ailleurs dans EN-VRAC, refusée sans carte",
+        verifier("confiance : dans un worktree, refusée aussi (il tourne au bac)",
                  not os.path.exists(ailleurs) and "Refusé : l'écriture" in rendu, rendu[:400])
         verifier("confiance : le terminal est refusé", "Refusé : la commande" in rendu, rendu[:400])
         systeme = next((m["content"] for m in (CORPS[0]["messages"] if CORPS else [])
@@ -406,17 +407,16 @@ def pipeline():
 
         # ================================================ autonome
         if bac.disponible():
-            cree = os.path.join(coffre, "EN-VRAC", "direct-autonome", "par-commande.txt")
             hors = os.path.join(coffre, "EN-VRAC", "hors-commande.txt")
             c = deleguer("direct-autonome",
-                         f"terminal|touch par-commande.txt ;; terminal|touch {hors}")
+                         f"terminal|touch par-commande.txt && ls ;; terminal|touch {hors}")
             rendu = c.get("compte_rendu", "")
             verifier("autonome : chaque commande se valide sur la carte",
                      len([e for e in c.get("ecritures") or [] if e.get("genre") == "commande"]) == 2,
                      json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
-            verifier("autonome : la commande tourne dans le dossier ouvert de la version",
-                     os.path.exists(cree), rendu[:400])
-            verifier("autonome : hors du dossier ouvert, le bac refuse d'écrire",
+            verifier("autonome : la commande tourne dans un dossier de travail inscriptible",
+                     "par-commande.txt" in rendu, rendu[:400])
+            verifier("autonome : une commande n'écrit pas dans EN-VRAC/, le bac refuse",
                      not os.path.exists(hors), rendu[:400])
         else:
             verifier("bwrap absent : l'épreuve des commandes est sautée", True)

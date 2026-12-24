@@ -2,27 +2,24 @@
 """2026-11-15 — le bac à sable des sous-agents (bubblewrap), décision du jour.
 
 Tout sous-agent lancé (claude, opencode, vibe) tourne sous `bwrap` : le coffre
-monté en lecture seule, un seul dossier ouvert en écriture —
-`EN-VRAC/<nom-assaini-de-la-version>/` —, `$HOME` en tmpfs avec seulement
+monté en lecture seule, rien n'y est ouvert en écriture (O2), `$HOME` en tmpfs avec seulement
 ce que le pont exige en lecture, `/proc` isolé (`--unshare-pid`) et
 l'environnement épuré **avant** exec (jamais de valeur dans argv). Le réseau
 est fermé depuis le relais (mode journal) : tout passe par lui, tout y est
 consigné — la carte et la page le disent.
 
-Et : le juge de la voie sous-agent et le bac disent **la même chose** — la
-zone d'écriture devient le dossier ouvert, rien d'autre (option A validée).
+Et : le juge de la voie sous-agent et le bac disent **la même chose** — le
+coffre ne s'écrit pas.
 
 Cette suite prouve :
 
   1. `bwrap` absent : aucun sous-agent lançable, raison affichée (fail-closed) ;
-  2. le nom de dossier assaini, le dossier créé s'il manque, et le juge qui
-     n'accorde l'écriture QUE dans ce dossier — le reste de `EN-VRAC/`
-     compris ;
-  3. les murs de la commande : coffre en lecture seule, dossier ouvert et
-     dossier de travail en écriture, `--unshare-pid`, réseau fermé (`--unshare-net`)
+  2. l'appartenance d'un chemin à un dossier, liens résolus ;
+  3. les murs de la commande : coffre en lecture seule, dossier de travail
+     en écriture, `--unshare-pid`, réseau fermé (`--unshare-net`)
      — réseau fermé, relais du jour — et l'environnement épuré ;
-  4. preuve réelle dans un faux coffre : écrire dans le dossier ouvert
-     réussit, écrire ailleurs dans le coffre échoue, lire un fichier hors
+  4. preuve réelle dans un faux coffre : écrire dans le dossier de travail
+     réussit, écrire dans le coffre échoue, lire un fichier hors
      bac échoue, lire le coffre marche ;
   5. vibe : « ask » posé à l'ouverture et **vérifié** par les modes annoncés
      (vibe accepte un mode inconnu en silence) ; sans modes annoncés le
@@ -149,39 +146,32 @@ def main():
     finally:
         bac._BINAIRE = intact
 
-    # ------------------------------------- 2. le dossier ouvert et le juge
-    verifier("le nom de la version s'assanit pour le dossier",
-             bac.assainir("Écrivain (claude) — 3 !") == "ecrivain-claude-3",
-             bac.assainir("Écrivain (claude) — 3 !"))
-    verifier("un nom absent ne donne pas un dossier vide", bac.assainir("   ") != "")
-    dossier = bac.dossier_ouvert(coffre, "Écrivain (claude)")
-    verifier("le dossier ouvert se crée manquant, au nom assaini",
-             os.path.isdir(dossier)
-             and dossier == os.path.join(coffre, "EN-VRAC", "ecrivain-claude"), dossier)
-    verifier("un dossier déjà là ne se recrée pas",
-             bac.dossier_ouvert(coffre, "Écrivain (claude)") == dossier)
-
-    from obsia_ui.gestionnaire.agents import est_dans_le_bac
-    dans = os.path.join(dossier, "compte-rendu.md")
-    verifier("le juge accorde l'écriture dans le dossier ouvert",
-             est_dans_le_bac([dans], dossier))
-    verifier("le juge refuse le reste de EN-VRAC",
-             not est_dans_le_bac([os.path.join(coffre, "EN-VRAC", "ailleurs.md")], dossier))
-    verifier("le juge refuse les autres zones du coffre",
-             not est_dans_le_bac([os.path.join(coffre, "SAVOIRS", "une-note.md")], dossier))
-    verifier("le juge refuse une demande sans chemin", not est_dans_le_bac([], dossier))
+    # ------------------------------------------------- 2. l'appartenance
+    from obsia_ui.gestionnaire.agents import tous_dans
+    dossier = os.path.join(coffre, "EN-VRAC", "une-version")
+    os.makedirs(dossier)
+    verifier("un chemin du dossier y est", tous_dans([os.path.join(dossier, "a.md")], dossier))
+    verifier("un voisin n'y est pas",
+             not tous_dans([os.path.join(coffre, "EN-VRAC", "ailleurs.md")], dossier))
+    verifier("un seul chemin dehors suffit à refuser",
+             not tous_dans([os.path.join(dossier, "a.md"), os.path.join(coffre, "b.md")], dossier))
+    verifier("une demande sans chemin est refusée", not tous_dans([], dossier))
+    dehors_lie = os.path.join(dossier, "lien")
+    os.symlink(faux, dehors_lie)
+    verifier("un lien qui sort du dossier n'y est pas",
+             not tous_dans([os.path.join(dehors_lie, "x.md")], dossier))
+    os.remove(dehors_lie)
 
     # ------------------------------------------- 3. les murs et l'environnement
     murs = bac.commande([sys.executable, "-c", "pass"], socket_rela=le_relais.chemin,
-                        racine=coffre, ouvert=dossier, dossier_travail=travail)
+                        racine=coffre, dossier_travail=travail)
     texte = " ".join(murs)
     verifier("la cible suit les murs, sans valeur d'environnement",
              murs[-3:] == [sys.executable, "-c", "pass"], str(murs[-3:]))
     verifier("le coffre est monté en lecture seule",
              f"--ro-bind {coffre} {coffre}" in texte)
-    verifier("le seul dossier du coffre ouvert en écriture est celui de la version",
-             f"--bind {dossier} {dossier}" in texte
-             and f"--bind {coffre} {coffre}" not in texte)
+    verifier("rien du coffre n'est ouvert en écriture",
+             not any(m == "--bind" and murs[i + 1].startswith(coffre) for i, m in enumerate(murs)), texte)
     verifier("le dossier de travail reste inscriptible (le contrat y vit)",
              f"--bind {travail} {travail}" in texte)
     verifier("/proc est isolé", "--unshare-pid" in texte)
@@ -212,12 +202,12 @@ def main():
         note_lisible = os.path.join(coffre, "EN-VRAC", "a-lire.md")
         with open(note_lisible, "w", encoding="utf-8") as f:
             f.write("à lire\n")
-        essai_ecrit = os.path.join(dossier, "ecrit.md")
+        essai_ecrit = os.path.join(travail, "ecrit.md")
         interdit = os.path.join(coffre, "EN-VRAC", "ailleurs.md")
         sonde = os.path.join(travail, "sonde.py")
         ssh_config = os.path.expanduser("~/.ssh/config")
         cibles = {
-            "ouvert": ('w', essai_ecrit, "ok"),
+            "travail": ('w', essai_ecrit, "ok"),
             "coffre": ('w', interdit, "interdit"),
             "hors_bac": ('r', temoin_hors_bac, ""),
             "lecture": ('r', note_lisible, ""),
@@ -241,8 +231,7 @@ def main():
                     "print(json.dumps(r))\n")
         interprete = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
         sous = subprocess.run(
-            bac.commande([interprete, sonde], racine=coffre, ouvert=dossier,
-                         socket_rela=le_relais.chemin,
+            bac.commande([interprete, sonde], racine=coffre, socket_rela=le_relais.chemin,
                           dossier_travail=travail),
             capture_output=True, text=True,
             env=bac.epurer({"PATH": os.environ.get("PATH", ""),
@@ -253,10 +242,10 @@ def main():
             r = json.loads(sous.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
             pass
-        verifier("dans le bac : écrire dans le dossier ouvert réussit",
-                 r.get("ouvert") == "ecrit" and os.path.exists(essai_ecrit),
+        verifier("dans le bac : écrire dans le dossier de travail réussit",
+                 r.get("travail") == "ecrit" and os.path.exists(essai_ecrit),
                  f"{r} {sous.stderr[-200:]!r}")
-        verifier("dans le bac : écrire ailleurs dans le coffre échoue (lecture seule)",
+        verifier("dans le bac : écrire dans EN-VRAC/ échoue (lecture seule)",
                  (r.get("coffre") or "").startswith(("OSError", "PermissionError"))
                  and not os.path.exists(interdit), str(r))
         verifier("dans le bac : lire un fichier hors bac échoue",
@@ -268,13 +257,15 @@ def main():
                  (r.get("ssh") or "").startswith(("FileNotFoundError", "OSError")), str(r))
         verifier("hors bac : le témoin n'a pas bougé",
                  open(temoin_hors_bac).read() == "dehors\n")
+        from obsia_ui.gestionnaire.agents import ecrit_dans_le_coffre
         verifier("le juge et le bac refusent le même chemin",
-                 (not est_dans_le_bac([interdit], dossier)) == (not os.path.exists(interdit)))
+                 ecrit_dans_le_coffre(coffre, {"toolCall": {"kind": "write", "locations": [{"path": interdit}]}})
+                 and not os.path.exists(interdit))
         # /run masqué (2026-11-24, mesuré) : tailscaled, resolved, D-Bus
         # système y restaient joignables malgré `--unshare-net`.
         trouve = subprocess.run(
             bac.commande(["/bin/sh", "-c", "find /run /var/run -type s 2>/dev/null; echo FIN"],
-                         racine=coffre, ouvert=dossier, socket_rela=le_relais.chemin,
+                         racine=coffre, socket_rela=le_relais.chemin,
                          dossier_travail=travail),
             capture_output=True, text=True,
             env=bac.epurer({"PATH": os.environ.get("PATH", ""),
@@ -308,7 +299,7 @@ def main():
                               "import socket; s=socket.create_connection(('127.0.0.1',3128));"
                               "s.sendall(b'CONNECT exemple.invalid:443 HTTP/1.1\\r\\n\\r\\n');"
                               "print(s.recv(100).decode(errors='replace'))"],
-                             racine=coffre, ouvert=dossier, socket_rela=relais_run.chemin, outil="acp:opencode",
+                             racine=coffre, socket_rela=relais_run.chemin, outil="acp:opencode",
                              dossier_travail=travail),
                 capture_output=True, text=True,
                 env=bac.epurer({"PATH": os.environ.get("PATH", ""),
@@ -407,55 +398,18 @@ def main():
              str(jugements[:1]))
 
     # ------------------------ 6. revue #205 : liens, chantier, montages
-    # Aucun composant du chemin entre la racine du coffre et le dossier
-    # ouvert ne peut être un lien symbolique : sinon le bac monterait la
-    # cible en écriture et le juge la suivrait — le sous-agent ne part pas.
+    # O2 : le bac ne remonte plus aucun dossier du coffre en écriture ; un lien
+    # posé dans EN-VRAC/ n'a donc plus rien à détourner.
     from obsia_ui.bac import RefusBac
-    # Un faux coffre frais : le cas « EN-VRAC lui-même en lien » exige
-    # l'absence du vrai dossier.
-    coffre_liens = os.path.join(faux, "coffre-liens")
-    os.makedirs(coffre_liens)
     dehors = os.path.join(faux, "hors-du-coffre")
-    donnees = os.path.join(faux, "donnees")
     os.makedirs(dehors)
-    os.makedirs(donnees)
-    vrac_reel = os.path.join(coffre_liens, "EN-VRAC")
-    cas_de_lien = [
-        ("le lien sur EN-VRAC/ lui-même (cible hors coffre)",
-         vrac_reel, dehors, "N'importe"),
-        ("le lien sur le dossier d'une version (cible hors coffre)",
-         os.path.join(coffre_liens, "EN-VRAC", "espion"), dehors, "Espion"),
-        ("le lien sur le dossier d'une version (cible = dossier de données)",
-         os.path.join(coffre_liens, "EN-VRAC", "cleptoman"), donnees, "Cleptoman"),
-    ]
-    for legende, nom_du_lien, cible_du_lien, nom_version in cas_de_lien:
-        # Le dossier d'une version vit sous EN-VRAC/ : réel pour lier
-        # l'enfant ; le premier cas, lui, exige l'absence du parent.
-        if nom_du_lien != vrac_reel:
-            if os.path.islink(vrac_reel):
-                os.remove(vrac_reel)
-            os.makedirs(vrac_reel, exist_ok=True)
-        os.symlink(cible_du_lien, nom_du_lien)
-        try:
-            bac.dossier_ouvert(coffre_liens, nom_version)
-            refuse = False
-        except RefusBac:
-            refuse = True
-        verifier(f"revue #205 : dossier_ouvert refuse {legende}", refuse)
-        # Les murs eux-mêmes re-vérifient : la même attaque vue de
-        # `commande` ne part pas non plus (fail-closed au point unique).
-        try:
-            bac.commande([sys.executable, "-c", "pass"], racine=coffre_liens, socket_rela=le_relais.chemin,
-                         ouvert=nom_du_lien, dossier_travail=travail)
-            refuse = False
-        except RefusBac:
-            refuse = True
-        verifier(f"revue #205 : les murs refusent {legende}", refuse)
-        os.remove(nom_du_lien)
-    # EN-VRAC/ revient, réel : le lancement normal n'a pas changé.
-    os.makedirs(vrac_reel, exist_ok=True)
-    verifier("revue #205 : après un lien retiré, le vrai dossier ouvre",
-             os.path.isdir(bac.dossier_ouvert(coffre_liens, "Écrivain (claude)")))
+    espion = os.path.join(coffre, "EN-VRAC", "espion")
+    os.symlink(dehors, espion)
+    murs_lies = bac.commande([sys.executable, "-c", "pass"], racine=coffre,
+                             socket_rela=le_relais.chemin, dossier_travail=travail)
+    verifier("revue #205 : un lien dans EN-VRAC/ n'ouvre pas sa cible",
+             not any(dehors in m or espion in m for m in murs_lies), " ".join(murs_lies))
+    os.remove(espion)
 
     # Sans XDG_RUNTIME_DIR utilisable, personne de lance (constat mineur de
     # la contre-revue : le repli sur la maison contredirait les murs, qui
@@ -504,13 +458,13 @@ def main():
             del os.environ["TMPDIR"]
         else:
             os.environ["TMPDIR"] = tmpdir_garde
-    # Et les murs refusent un chantier qui serait dans le coffre ou dans le
-    # dossier ouvert — la vérification vit en code, pas dans l'usage.
+    # Et les murs refusent un chantier qui serait dans le coffre — la
+    # vérification vit en code, pas dans l'usage.
     for mauvais, legende in ((piege, "chantier dans le coffre"),
-                            (os.path.join(dossier, "chantier"), "chantier dans le dossier ouvert")):
+                            (dossier, "chantier dans le dossier d'une version")):
         try:
             bac.commande([sys.executable, "-c", "pass"], racine=coffre, socket_rela=le_relais.chemin,
-                         ouvert=dossier, dossier_travail=mauvais)
+                         dossier_travail=mauvais)
             refuse = False
         except RefusBac:
             refuse = True
@@ -547,7 +501,7 @@ def main():
                     "print(json.dumps(r))\n")
         sous_maison = subprocess.run(
             bac.commande(["/usr/bin/python3", sonde_maison], racine=coffre,
-                         ouvert=dossier, socket_rela=le_relais.chemin,
+                         socket_rela=le_relais.chemin,
                          dossier_travail=travail, outil="acp:vibe",
                          maison=maison_fausse),
             capture_output=True, text=True,
@@ -579,7 +533,7 @@ def main():
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}) : " + " ; ".join(ECHECS))
         return 1
-    print("\nBac à sable : le coffre ne s'ouvre qu'au dossier de la version. Tout passe.")
+    print("\nBac à sable : rien du coffre ne s'écrit. Tout passe.")
     return 0
 
 

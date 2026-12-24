@@ -19,19 +19,13 @@ from . import commun
 from .commun import _outils_connus
 
 
-def est_dans_le_bac(chemins, bac: str) -> bool:
-    """Vrai si **tous** les chemins d'une demande d'écriture restent dans le
-    dossier ouvert du sous-agent. Bac à sable (2026-11-15, option A validée) :
-    la zone d'écriture de la voie sous-agent EST ce dossier — pas l'habituel
-    `EN-VRAC/` entier. Le juge et les murs de `bac.commande` disent la même
-    chose : ce que l'un refuse, l'autre n'aura pas de toute façon (lecture
-    seule), et personne ne se voit accorder ce que la machine ne laissera pas
-    faire. Une demande sans chemin reste sans droit.
-    """
-    if not bac or not chemins:
+def tous_dans(chemins, dossier: str) -> bool:
+    """Vrai si **tous** les chemins, liens résolus, restent dans ce dossier. Une
+    demande sans chemin reste sans droit."""
+    if not dossier or not chemins:
         return False
-    murs = os.path.realpath(bac)
-    for chemin in chemins or ():
+    murs = os.path.realpath(dossier)
+    for chemin in chemins:
         try:
             absolu = os.path.realpath(str(chemin))
         except (TypeError, ValueError, OSError):
@@ -41,31 +35,25 @@ def est_dans_le_bac(chemins, bac: str) -> bool:
     return True
 
 
-def interdite_a_cette_voie(racine: str, chemins) -> bool:
-    """Vrai si un chemin d'**écriture** tombe dans une zone qu'un délégué n'écrit pas.
+#: O2 — la raison d'un refus d'écriture dans le coffre.
+REFUS_COFFRE = ("un sous-agent n'écrit pas dans le coffre : il rend ses constats dans "
+                "son compte rendu, et l'agent qui l'a proposé les consigne.")
 
-    `PROJETS/` est une zone d'écriture du contrat, mais pour la boucle
-    principale seulement : là, chaque écriture passe par Kev. Dans la voie
-    déléguée personne ne valide, donc l'accorder reviendrait à écrire sans
-    témoin. Même raison pour `OBSIA/brouillon/`, et pour les deux surfaces
-    propres à la personne — `MEMOIRES/préférences/` et
-    `PERSONNELS/profil-utilisateur.md` — que tous les agents partagent.
 
-    **La lecture reste libre** : c'est l'écriture qui est refusée, et fermer la
-    lecture des carnets et des plans priverait le délégué de ce dont il a besoin
-    pour travailler. L'appelant ne consulte donc cette fonction que pour les
-    genres d'écriture.
+def ecrit_dans_le_coffre(racine: str, demande: dict) -> bool:
+    """Vrai si la demande écrit dans le coffre, `EN-VRAC/` compris (O2).
+
+    Le genre est une prétention du modèle : une « lecture » qui porte un contenu
+    est une écriture (`porte_une_ecriture`). **La lecture reste libre.** Limite :
+    une commande n'est pas jugée ici — hors bac, la carte la montre à la personne ;
+    dans le bac, le coffre est en lecture seule.
     """
-    for interdit in ("PROJETS", "OBSIA/brouillon",
-                     "MEMOIRES/préférences", "PERSONNELS/profil-utilisateur.md"):
-        cible = os.path.realpath(os.path.join(racine, interdit))
-        for chemin in chemins or ():
-            texte = str(chemin)
-            absolu = os.path.realpath(texte if os.path.isabs(texte)
-                                      else os.path.join(racine, texte))
-            if absolu == cible or absolu.startswith(cible + os.sep):
-                return True
-    return False
+    genre = str((demande.get("toolCall") or {}).get("kind") or "")
+    if genre not in sous_agents.GENRES_D_ECRITURE and not (
+            genre in sous_agents.GENRES_DE_LECTURE and permissions.porte_une_ecriture(demande)):
+        return False
+    return any(tous_dans([os.path.join(racine, str(chemin))], racine)
+               for chemin in permissions.chemins_demandes(demande))
 
 
 def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple:
@@ -86,7 +74,7 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple
     et respecte le refus — les niveaux s'appliquent en répondant à ses demandes) :
 
     - prudent : lire dans le coffre ;
-    - confiance : et écrire dans une zone (l'écriture est ensuite **validée**
+    - confiance : et écrire dans les worktrees de son agent (l'écriture est ensuite **validée**
       par la carte, `Pupitre.demander_ecriture`) ;
     - autonome : et les commandes (`GENRES_DE_COMMANDE`), validées sur la carte
       (`Pupitre.demander_commande`) — les écritures, elles, y sont **libres
@@ -121,13 +109,8 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple
         return False, (f"le genre « {genre or 'inconnu'} » n'est pas accordé à un "
                        f"sous-agent de niveau {niveau}.")
     chemins = permissions.chemins_demandes(demande)
-    if genre in sous_agents.GENRES_D_ECRITURE and interdite_a_cette_voie(
-        config.chemin_coffre, chemins
-    ):
-        return False, ("PROJETS/, OBSIA/brouillon/, MEMOIRES/préférences/ et "
-                       "PERSONNELS/profil-utilisateur.md ne sont pas accordés en "
-                       "écriture à un sous-agent : dans la boucle principale, Kev "
-                       "valide chaque écriture ; ici personne ne le fait (ce sera T3b).")
+    if ecrit_dans_le_coffre(config.chemin_coffre, demande):
+        return False, REFUS_COFFRE
     try:
         noms_agents = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
     except Exception:
@@ -491,7 +474,7 @@ class AgentsMixin:
             niveau = module_niveaux.normaliser(version.get("niveau"))
             # Bac selon le niveau (correction de cap, 2026-11-16) : prudent et
             # vibe partent dans le bac ; claude/opencode en confiance, autonome
-            # ou dangereux, hors bac — zones habituelles, réseau direct.
+            # ou dangereux, hors bac — worktrees de l'agent, réseau direct.
             au_bac = sous_agents.declenche_le_bac(version)
             fiche = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).corps
             _, nom_cli, modele_outil = module_versions.vers_session(version)
@@ -502,13 +485,6 @@ class AgentsMixin:
             # demande la validation de T3b, pas un défaut implicite.
             serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
-            # Bac à sable (2026-11-15) : le dossier ouvert de cette version —
-            # créé s'il manque, au nom assaini, **sans lien symbolique sur
-            # le chemin** (revue #205 : un lien préexistant, le sous-agent ne
-            # part pas, la carte dit pourquoi). C'est la zone d'écriture de la
-            # voie sous-agent (option A validée) : le juge et les murs de
-            # `module_bac.commande` disent la même chose, du même chemin vérifié.
-            ouvert = module_bac.dossier_ouvert(coffre_reel, version["nom"])
             def juge(permission: dict) -> bool:
                 """Le juge du **niveau**, le même que la boucle principale.
 
@@ -525,11 +501,9 @@ class AgentsMixin:
                 demande plus et le juge ne tourne pas) ; les commandes dès
                 autonome ; Dangereux ne valide plus rien. Et le bac borne ceux
                 qui y partent (correction de cap, 2026-11-16) : dans le bac,
-                la zone d'écriture de la voie sous-agent est le dossier ouvert
-                de la version — rien d'autre, `est_dans_le_bac` le dit à
-                l'identique des murs ; hors bac (claude et opencode au-delà
-                de prudent), le juge des zones habituelles suffit —
-                `juge_la_demande` seul, qui porte `interdite_a_cette_voie`.
+                aucun fichier ne s'écrit par une demande (O2) ; hors bac (claude et
+                opencode au-delà de prudent), `juge_la_demande` suffit : les
+                worktrees de l'agent, jamais le coffre.
                 """
                 accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission)
                 if not accorde:
@@ -537,12 +511,10 @@ class AgentsMixin:
                 genre = ((permission.get("toolCall") or {}).get("kind")
                          if isinstance(permission, dict) else "")
                 if genre in sous_agents.GENRES_D_ECRITURE and au_bac:
-                    # Dans le bac, la zone d'écriture de la voie sous-agent
-                    # EST le dossier ouvert de la version (option A validée) :
-                    # une écriture ailleurs n'arrive jamais à la carte — elle
-                    # échouerait de toute façon en lecture seule dans le bac.
-                    if not est_dans_le_bac(permissions.chemins_demandes(permission), ouvert):
-                        return False
+                    # O2 : le coffre est en lecture seule dans le bac, et les
+                    # worktrees n'y sont pas inscriptibles. Une écriture n'arrive
+                    # pas à la carte : elle échouerait de toute façon.
+                    return False
                 if genre in sous_agents.GENRES_DE_LECTURE and sous_agents.est_direct(version):
                     # Relecture #286 : un modèle direct lit par le serveur, pas
                     # depuis le bac — seul ce juge le borne. Même Dangereux ne
@@ -551,7 +523,7 @@ class AgentsMixin:
                     chemins = permissions.chemins_demandes(permission)
                     zones = commun.zones_de_lecture(self.deps.config)
                     if not chemins or not all(
-                        any(est_dans_le_bac([c], z) for z in zones) for c in chemins
+                        any(tous_dans([c], z) for z in zones) for c in chemins
                     ):
                         return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
@@ -586,7 +558,7 @@ class AgentsMixin:
             if sous_agents.est_direct(version):
                 # Modèle direct en sous-agent (2026-11-25, décisions de
                 # l'utilisateur) : tous les modèles directs, locaux compris ;
-                # écriture au seul dossier ouvert, commandes dans le bac sous
+                # aucune écriture de fichier (O2), commandes dans le bac sous
                 # le pont `direct` ; plafond de 25 appels d'outils. Le même
                 # `juge` que les ponts : le harnais pose ses demandes sous la
                 # forme ACP. La version ne pose pas le pont `admin` ici —
@@ -600,8 +572,7 @@ class AgentsMixin:
                     raise ValueError(str(exc)) from exc
                 prompt, instruction = sous_agents.consigne(
                     fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau,
-                    dossier_ouvert=(os.path.relpath(ouvert, coffre_reel)
-                                    if niveau != "prudent" else ""),
+                    au_bac=True,
                     contrat=(sous_agents.contrat_de_poche(coffre_reel)
                              if niveau != "prudent" else ""))
                 # T4 (D9 bis) : une identité **par lancement**
@@ -622,7 +593,8 @@ class AgentsMixin:
                     # Relecture de #292 : le sous-agent a son identité (`sa-…`)
                     # — le journal du relais dit de quelle conversation il sort.
                     identite_relais=identite_sa,
-                    dossier=ouvert,
+                    # O2 : le dossier de travail, jeté à la fin — pas le coffre.
+                    dossier=dossier,
                     zones=commun.zones_de_lecture(self.deps.config),
                     socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))
                 return (harnais.SousAgentDirect(
@@ -683,7 +655,7 @@ class AgentsMixin:
                     raise ValueError(module_relais.MESSAGE_CLE_VIBE)
             # La barrière du niveau (opencode) : prudent trace le deny mesuré
             # en B0, confiance ouvre l'écriture à `ask`, autonome y ajoute le
-            # shell, dangereux met tout à `allow`.
+            # shell, dangereux met le shell à `allow` — l'écriture reste jugée (O2).
             environnement = sous_agents.barriere_opencode_depuis_niveau(environnement, niveau)
             if niveau != "prudent":
                 # Dès qu'un droit dépasse la lecture, le sous-agent charge le
@@ -718,15 +690,15 @@ class AgentsMixin:
                 # celui de la session qui délègue.
                 delai_reponse=self.deps.config.delai_reponse,
                 # Bac à sable (2026-11-15) : les murs autour du pont — coffre
-                # en lecture seule, le dossier de la version seul inscriptible,
+                # en lecture seule, le dossier de travail seul inscriptible,
                 # `$HOME` jetable, `/proc` isolé. Réseau fermé, tout sort par
                 # le relais ; pour vibe, « ask » posé et vérifié dès l'ouverture.
                 # S4b : la socket du relais **de cette instance** — jamais
                 # recalculée dans le bac, c'est elle qui sait la sienne.
                 # Correction de cap (2026-11-16) : ces murs ne concernent que
                 # les versions qui partent dans le bac — hors bac, `None` :
-                # pas de bwrap, réseau direct, zones habituelles du juge.
-                bac=({"racine": coffre_reel, "ouvert": ouvert,
+                # pas de bwrap, réseau direct, worktrees de l'agent.
+                bac=({"racine": coffre_reel,
                       "outil": version.get("outil", ""),
                       "etiquete": version.get("nom", ""),
                       "cache_npm": cache_pont,
@@ -737,13 +709,9 @@ class AgentsMixin:
                 argv_pont=argv_pont,
                 imposer_mode="ask" if version.get("outil") == "acp:vibe" else "",
             )
-            # Dans le bac, la consigne donne le dossier ouvert : c'est le seul
-            # inscriptible. Hors bac (2026-11-16), les zones permises ne se
-            # résument pas à un dossier — le droit se lit dans le niveau.
             prompt, instruction = sous_agents.consigne(
                 fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau,
-                dossier_ouvert=(os.path.relpath(ouvert, coffre_reel)
-                                if au_bac and niveau != "prudent" else ""))
+                au_bac=au_bac)
             return fournisseur_sous, prompt, instruction
 
         texte = self.deps.pupitre.proposer(

@@ -3,7 +3,7 @@
 
 Mesuré ce jour (anomalie de la campagne du 15/11) : sans la clé
 `permission` dans `OPENCODE_CONFIG_CONTENT`, opencode décide seul de ses
-droits — il écrit dans le dossier ouvert sans jamais poser de
+droits — il écrit sans jamais poser de
 `session/request_permission`, le juge ne voit rien. La barrière du niveau
 voyage par le **supplément** d'`bac.epurer` (seule position qu'il garde
 entière) ; une barrière passée autrement, ou absente, doit donc faire
@@ -95,11 +95,10 @@ def main():
     travail = os.path.join(faux, "chantier")
     os.makedirs(os.path.join(coffre, "EN-VRAC"))
     os.makedirs(travail)
-    ouvert = None
 
     # Le faux pont sur le PATH : le binaire compte, pas les arguments.
-    # Le pont et son journal vivent dans le dossier de travail : seul (avec
-    # le dossier ouvert) il est visible **dans** le bac — /tmp du harnais,
+    # Le pont et son journal vivent dans le dossier de travail : seul
+    # il est visible **dans** le bac — /tmp du harnais,
     # lui, n'y est pas (tmpfs privé de bwrap).
     # Le faux pont sur le PATH : le binaire compte, pas les arguments. Son
     # interprète **du système** : le pont tourne dans le bac, qui ne monte ni
@@ -118,7 +117,6 @@ def main():
     def lancer(environnement, outil="acp:opencode", au_bac=True):
         """Lance le faux pont à travers le fournisseur, en bac par défaut."""
         bac_cfg = ({"racine": coffre,
-                    "ouvert": ouvert,
                     "outil": outil, "etiquete": "barriere",
                     "socket": le_relais.chemin, "cache_npm": ""}
                    if au_bac else None)
@@ -141,7 +139,6 @@ def main():
         return chemin
 
     # ------------------------------------------------ 1. les refus, en bac
-    ouvert = bac.dossier_ouvert(coffre, "sonde-barriere")
     refus_cases = {
         "absente": {},
         "sans la clé permission": {"OPENCODE_CONFIG_CONTENT": '{"agent": {}}'},

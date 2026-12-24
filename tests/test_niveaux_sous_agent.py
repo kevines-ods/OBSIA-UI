@@ -46,7 +46,7 @@ def verifier(nom, condition, detail=""):
 class ConfigBidon:
     def __init__(self, coffre):
         self.chemin_coffre = coffre
-        self.dossier_worktrees = ""
+        self.dossier_worktrees = os.path.join(os.path.dirname(coffre), "worktrees")
         self.dossier_donnees = os.path.join(coffre, "donnees")
 
 
@@ -74,7 +74,7 @@ def main():
     racine = tempfile.mkdtemp(prefix="obsia-niveaux-sa-")
     coffre = os.path.join(racine, "coffre")
     en_vrac = os.path.join(coffre, "EN-VRAC")
-    for d in (en_vrac, os.path.join(coffre, "OBSIA")):
+    for d in (en_vrac, os.path.join(coffre, "OBSIA", "IA", "agents")):
         os.makedirs(d, exist_ok=True)
     config = ConfigBidon(coffre)
 
@@ -180,7 +180,10 @@ def main():
     # chaque appel d'outil passe par le juge) — test_sous_agent_direct.py.
 
     # ------------------------------------------------ 4. le juge, par niveau
-    zone = os.path.join(coffre, "EN-VRAC", "note.md")
+    # O2 : la seule zone d'écriture d'un sous-agent est un worktree de son agent.
+    zone = os.path.join(config.dossier_worktrees, "assistant-essai", "note.md")
+    os.makedirs(os.path.dirname(zone))
+    note = os.path.join(coffre, "EN-VRAC", "note.md")
     hors = os.path.join(racine, "hors-coffre.txt")
     verifier("prudent refuse une écriture en zone",
              juge_la_demande(config, "assistant", "prudent", demande_de("edit", zone))[0] is False)
@@ -198,7 +201,7 @@ def main():
              juge_la_demande(config, "assistant", "dangereux",
                              demande_de("edit", os.path.join(coffre, "PROJETS", "x.md")))[0] is False)
     verifier("chaque niveau garde la lecture du coffre",
-             all(juge_la_demande(config, "assistant", n, demande_de("read", zone))[0]
+             all(juge_la_demande(config, "assistant", n, demande_de("read", note))[0]
                  for n in niveaux.NIVEAUX))
 
     # ---------------------------------------------- 5. barrières opencode
@@ -223,7 +226,12 @@ def main():
     verifier("barrière autonome : l'écriture reste ask (jugée sans carte)",
              all(perm(sous_agents.barriere_opencode_depuis_niveau(env0, "autonome")).get(k) == "ask"
                  for k in ("write", "edit", "patch")))
-    verifier("barrière dangereux : tout allow",
+    # O2 : en `allow`, opencode ne demande rien et le juge ne pourrait pas
+    # refuser le coffre.
+    verifier("barrière dangereux : l'écriture reste ask (jugée, sans carte)",
+             all(perm(sous_agents.barriere_opencode_depuis_niveau(env0, "dangereux")).get(k) == "ask"
+                 for k in ("write", "edit", "patch")))
+    verifier("barrière dangereux : shell allow",
              perm(sous_agents.barriere_opencode_depuis_niveau(env0, "dangereux")).get("shell") == "allow")
     verifier("le terminal n'est jamais accordé en prudent ni confiance",
              sous_agents.GENRES_DE_COMMANDE == ("execute",)

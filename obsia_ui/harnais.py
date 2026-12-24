@@ -866,13 +866,13 @@ class SousAgentDirect:
 
     Rien ne s'exécute sans le juge de la voie sous-agent : chaque lecture,
     écriture ou commande demandée par le modèle passe par `juge`, qui porte le
-    niveau de la version, le dossier ouvert et les cartes du pupitre. Les
+    niveau de la version et les cartes du pupitre. Les
     commandes tournent dans le bac du harnais (réseau coupé, pont `direct`),
-    le dossier ouvert de la version pour seul dossier inscriptible. Aucun MCP.
+    le dossier de travail pour seul dossier inscriptible. Aucun MCP.
 
     Lire et écrire, eux, s'exécutent dans le serveur, **hors bac** : le juge
     est leur seule borne (relecture #286). Il les tient où les murs du bac
-    les tiendraient — écriture au dossier ouvert, lecture au coffre et aux
+    les tiendraient — aucune écriture de fichier, lecture au coffre et aux
     worktrees, quel que soit le niveau.
     """
 

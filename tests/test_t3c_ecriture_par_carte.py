@@ -42,7 +42,7 @@ sys.path.insert(0, RACINE)
 # ENOENT hors bac, écriture dans le dossier ouvert ; vibe « ask » posé et
 # vérifié). Ici ce qui se mesure est le juge, la carte et la file — les murs
 # sont neutralisés pour que le faux pont n'ait pas à vivre dans un coffre. Le
-# juge, lui, garde sa zone : le dossier ouvert de la version.
+# juge, lui, garde sa zone : les worktrees de l'agent (O2).
 from obsia_ui import bac as _bac
 
 _bac.commande = lambda cible, **clefs: list(cible)
@@ -76,7 +76,8 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal = os.path.join(racine, "journal.jsonl")
-    dossier_ecrivain = os.path.join(coffre, "EN-VRAC", "ecrivain")
+    # O2 : un sous-agent n'écrit que dans un worktree de son agent.
+    dossier_ecrivain = os.path.join(racine, "worktrees", "visionnaire-essai")
     temoin_ecrit = os.path.join(dossier_ecrivain, "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
@@ -116,6 +117,7 @@ def main():
 
     os.environ.update({
         "OBSIA_UI_TOKEN": "jeton-t3c", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         # Le faux `opencode` d'abord, mais **le PATH d'origine conservé** : la
         # suite de page a besoin du vrai `node`, qui vit ailleurs sur un runner.
@@ -216,7 +218,7 @@ def main():
 
     def carte_proposee(sid, version):
         poser_appel({"tache": "Écris un compte rendu dans le coffre.",
-                     "chemins": ["EN-VRAC/"], "version": version})
+                     "chemins": [], "version": version})
         lancer_tour(sid)
         return attendre(sid, lambda t: carte(t).get("statut") == "proposee")
 
@@ -316,10 +318,10 @@ def main():
         # à cette voie, le dossier de données (pas `versions.json` : c'est le
         # registre vivant du serveur de test), et un élément caché qui porte
         # des secrets même dans une zone d'écriture.
-        temoin_zone = os.path.join(coffre, "EN-VRAC", "libre", "ecrit-par-sous-agent.md")
-        temoin_interdit = os.path.join(coffre, "PROJETS", "interdit.md")
+        temoin_zone = os.path.join(dossier_ecrivain, "ecrit-librement.md")
+        temoin_interdit = os.path.join(coffre, "EN-VRAC", "interdit.md")
         temoin_donnees = os.path.join(donnees, "mordu-par-personne.json")
-        temoin_secret = os.path.join(coffre, "EN-VRAC", "libre", ".ssh", "cle")
+        temoin_secret = os.path.join(dossier_ecrivain, ".ssh", "cle")
         for reste in (temoin_zone, temoin_interdit, temoin_donnees, temoin_secret):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(reste)
@@ -341,7 +343,7 @@ def main():
                  permission.get("shell") == "ask", f"{permission}")
         verifier("autonome : l'écriture en zone passe sans carte", os.path.exists(temoin_zone),
                  f"journal : {[j.get('ecriture') for j in lus(journal) if 'ecriture' in j]}")
-        verifier("autonome : la zone interdite à cette voie n'est pas écrite",
+        verifier("autonome : le coffre, EN-VRAC/ compris, n'est pas écrit",
                  not os.path.exists(temoin_interdit))
         verifier("autonome : le dossier de données n'est pas écrit",
                  not os.path.exists(temoin_donnees))

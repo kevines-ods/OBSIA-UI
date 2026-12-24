@@ -190,6 +190,7 @@ def pipeline():
         "OBSIA_UI_TOKEN": "jeton-bn", "OBSIA_VAULT_PATH": coffre,
         "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
         "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         # Les faux ponts gardent la tête du PATH ; le reste suit l'ambiant :
         # le runner de la CI garde node et chromium hors de /usr/bin
         # (setup-node les met dans /opt/hostedtoolcache), et l'épreuve de
@@ -353,15 +354,19 @@ def pipeline():
         attendre(s["id"], lambda tour: carte(tour).get("statut") in ("refusee",), essais=100)
         os.environ.pop("FAKE_ACP_APPEL", None)
 
-        # ========================= un hors bac de confiance écrit dans une zone
-        # HORS de son dossier ouvert : le juge des zones l'accorde (EN-VRAC
-        # entier, voies déléguées comprises). Le bac ne borne plus : ce n'est
-        # pas lui qui parle — c'est le contrat.
+        # ========================= un hors bac de confiance écrit dans un
+        # worktree de son agent, et nulle part dans le coffre (O2).
         _, s1 = appel("POST", "/sessions", {"version": v_app["id"]})
-        temoin_zone = os.path.join(coffre, "EN-VRAC", "ailleurs", "temoin.md")
+        temoin_vrac = os.path.join(coffre, "EN-VRAC", "temoin.md")
+        t = cible(s1["id"], "-", "éditeur", temoin_vrac)
+        verifier("un sous-agent de confiance hors bac n'écrit pas dans EN-VRAC/, et rien n'est proposé",
+                 not os.path.exists(temoin_vrac) and not carte(t).get("ecritures"),
+                 f"carte={carte(t)}"[:300])
+        _, s1 = appel("POST", "/sessions", {"version": v_app["id"]})
+        temoin_zone = os.path.join(racine, "worktrees", "visionnaire-essai", "temoin.md")
         os.makedirs(os.path.dirname(temoin_zone), exist_ok=True)
         t = cible(s1["id"], "-", "éditeur", temoin_zone)
-        verifier("un sous-agent de confiance hors bac écrit dans une zone hors de son dossier ouvert",
+        verifier("un sous-agent de confiance hors bac écrit dans un worktree de son agent",
                  os.path.exists(temoin_zone),
                  f"{temoin_zone} absent ; carte={carte(t).get('statut')}")
         j = journal_du_sous_agent()
@@ -388,22 +393,21 @@ def pipeline():
                  (j.get("_env") or {}).get("HTTPS_PROXY", "").startswith("http://"),
                  json.dumps(j.get("_env"), ensure_ascii=False)[:300])
 
-        # ============== vibe, même de confiance : borné au dossier ouvert
+        # ============== vibe, même de confiance : aucun fichier écrit
         _, s3 = appel("POST", "/sessions", {"version": v_app["id"]})
-        # (a) l'écriture HORS du dossier ouvert de la version : refusée, même
-        # en zone — dans le bac, le juge ne connaît que ce dossier.
-        temoin_dehors = os.path.join(coffre, "EN-VRAC", "ailleurs", "hors-veille.md")
+        # (a) dans un worktree de l'agent : refusée, il n'est pas inscriptible
+        # depuis le bac.
+        temoin_dehors = os.path.join(racine, "worktrees", "visionnaire-essai", "hors-veille.md")
         t = cible(s3["id"], "-", "veille", temoin_dehors)
-        verifier("vibe de confiance dans le bac : une écriture hors de son dossier ouvert est refusée",
+        verifier("vibe de confiance dans le bac : une écriture dans un worktree est refusée",
                  not os.path.exists(temoin_dehors),
                  f"{temoin_dehors} existe ! carte={carte(t).get('statut')}")
-        # (b) l'écriture DANS le dossier ouvert de la version (« veille ») :
-        # accordée (carte de confiance) et réellement écrite.
+        # (b) dans l'ancien dossier ouvert de la version : refusée (O2).
         openness_x = os.path.join(coffre, "EN-VRAC", "veille", "dedans.md")
         t = cible(s3["id"], "-", "veille", openness_x)
-        verifier("vibe de confiance dans le bac : une écriture dans son dossier ouvert passe",
-                 os.path.exists(openness_x),
-                 f"{openness_x} absent ; carte={carte(t).get('statut')} "
+        verifier("vibe de confiance dans le bac : une écriture dans EN-VRAC/ est refusée",
+                 not os.path.exists(openness_x),
+                 f"{openness_x} existe ! ; carte={carte(t).get('statut')} "
                  f"ecritures={[e.get('etat') for e in carte(t).get('ecritures', [])]}")
         j = journal_du_sous_agent()
         verifier("vibe dans le bac reçoit le relais (proxy)",
@@ -457,9 +461,9 @@ def pipeline():
         tombees = [v["nom"] for v in du_scenario if not v.get("ok")]
         reussies = {v["nom"] for v in du_scenario if v.get("ok")}
         for nom in ("la version prudente dit « Dans le bac (coffre en lecture, "
-                    "écrit dans EN-VRAC/&lt;version&gt;/, réseau par le relais) »",
-                    "la version de confiance dit « Hors bac (écrit dans les zones "
-                    "permises, réseau direct) »"):
+                    "aucun fichier écrit, réseau par le relais) »",
+                    "la version de confiance dit « Hors bac (écrit dans les "
+                    "worktrees de son agent, jamais dans le coffre, réseau direct) »"):
             verifier(nom, nom in reussies, " ; ".join(tombees), )
 
     print()
