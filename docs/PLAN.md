@@ -2191,14 +2191,16 @@ la retirer plutôt que de l'intégrer.
   travers une équipe (ne pas perdre cette couverture) ; code mort laissé
   derrière (imports, CSS, routes). *Bloquée par* : rien.
 - O1 — la configuration d'un projet, minimale. *Livre* : le menu s'ouvre
-  depuis le nom du projet en haut de la conversation et depuis « Projets en
-  attente » ; il règle l'équipe (agent → version) ; un carnet du projet
+  depuis le nom du projet en haut de la conversation, depuis un bouton sur sa
+  ligne de « Chantiers en cours » (ajouté le 2026-12-24) et depuis « Projets en
+  attente » — la même page, celle de M7 ; il règle l'équipe (agent → version) ; un carnet du projet
   s'ouvre sur la version de son agent ; la lecture des équipes dans le coffre
   est retirée. *Critères* : régler la version d'un agent, ouvrir un carnet de
   cet agent → la session porte cette version ; un agent hors équipe → la
   version par défaut, et c'est dit ; configuration conservée au redémarrage ;
   rien n'est écrit dans le coffre ; un projet sans carnet se règle depuis
-  « Projets en attente ». *Consomme* : les versions, le menu Conversations.
+  « Projets en attente » ; un projet ouvert se règle depuis sa ligne du menu
+  sans ouvrir de conversation, et le bouton ne déplie pas ses carnets. *Consomme* : les versions, le menu Conversations.
   *Produit* : l'objet configuration ci-dessus, lisible par les tranches
   suivantes. *Focus de revue* : version supprimée après réglage (mauvaise
   entrée) ; projet renommé ou disparu du coffre (vide) ; deux appareils qui
