@@ -2325,3 +2325,11 @@ la retirer plutôt que de l'intégrer.
   « orchestrateur » dans OBSIA. Le retrait du skill `orchestration-equipe` et
   de l'exception du contrat pour la ligne de tour d'une boucle (§7.4) se fait
   dans OBSIA, par PR, avec O8.
+
+### Journal
+
+- 2026-12-24 · O1, serveur · `configuration_projets.py` (dossier de données),
+  `GET` et `POST /projets/configuration`, carnet ouvert sur la version de
+  l'équipe, sinon sur la version de départ avec la raison (`origine_version`) ·
+  `test_configuration_projet`, vu rouge puis vert · `84e41ba`. L'écran attend
+  la page de projet de M7.
