@@ -140,7 +140,7 @@ async function main() {
   // 7. Le réglage survit à un rechargement.
   await evaluer(`obsiaModules.appliquerPreset("trois-fil-centre")`);
   await attendre(300);
-  await evaluer(`obsiaModules.placer("equipes", 2, 0)`);
+  await evaluer(`obsiaModules.placer("fournisseurs", 2, 0)`);
   await attendre(300);
   const avantRechargement = await evaluer(`(() => {
     const cols = [...document.querySelectorAll("#disposition > .colonne")];
@@ -358,12 +358,12 @@ async function main() {
   })()`)) });
 
   // 11e. Réduire le nombre de colonnes dit quels modules partent au tiroir
-  // (relecture #84, M4) : quatre-egales avec équipes en colonne 4, puis trois-egales.
+  // (relecture #84, M4) : quatre-egales avec fournisseurs en colonne 4, puis trois-egales.
   // Le message est annoncé après le POST (relecture #84, 2e passe, M4-bis) :
   // on le relit 300 ms après son apparition pour prouver qu'il tient.
   await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
   await attendre(300);
-  await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
+  await evaluer(`obsiaModules.placer("fournisseurs", 3, 0)`);
   await attendre(300);
   emettre({ scenario: "modules-au-tiroir", ...(await evaluer(`(async () => {
     const zone = document.getElementById("refus");
@@ -381,12 +381,12 @@ async function main() {
     });
     // Relit après le POST : le message doit tenir, pas être un clignotement.
     await new Promise((res) => setTimeout(res, 300));
-    const equipes = document.getElementById("equipes");
+    const fournisseurs = document.getElementById("fournisseurs");
     return {
       annonce,
       message: zone.textContent,
       messageTient: zone.textContent.length > 0 && zone.style.display === "block",
-      equipesAuTiroir: !!equipes && !!equipes.closest("#tiroirs"),
+      fournisseursAuTiroir: !!fournisseurs && !!fournisseurs.closest("#tiroirs"),
     };
   })()`)) });
 
@@ -522,15 +522,15 @@ async function main() {
   // et sur POST refusé le message M3 disparaissait au profit de celui du tiroir).
   await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
   await attendre(300);
-  await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
+  await evaluer(`obsiaModules.placer("fournisseurs", 3, 0)`);
   await attendre(300);
   emettre({ scenario: "echec-persistance-tiroir", ...(await evaluer(`(async () => {
-    // Précondition : « équipes » doit être en colonne 4 (index 3) avant le clic,
+    // Précondition : « fournisseurs » doit être en colonne 4 (index 3) avant le clic,
     // sinon auTiroir serait vide et le test ne prouverait rien (relecture #84,
     // 5e passe, FAIBLE-2 : tiroirAbsent était muet si rien n'était au tiroir).
     const avant = await appel("GET", "/disposition");
     const auTiroirAttendu = (avant.colonnes || []).length > 3
-      && avant.colonnes[3].includes("equipes");
+      && avant.colonnes[3].includes("fournisseurs");
     const fetchReel = window.fetch;
     window.fetch = async (chemin, opts) => {
       if (String(chemin).startsWith("/disposition") && opts && opts.method === "POST") {

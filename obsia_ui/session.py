@@ -120,10 +120,10 @@ class Tour:
     # l'instruction, elle, le dit en clair à l'agent (il ne doit jamais croire
     # que la personne vient de parler).
     reveil: dict | None = None
-    # M1b : ce que l'écran montre à la place de l'instruction, pour un tour de
-    # la boucle d'équipe : `{qui: "vous"|"boucle", texte}`. L'instruction reste
-    # la consigne complète envoyée au modèle ; la bulle dit la demande de la
-    # personne, ou que la boucle a relancé le gestionnaire. `None` ailleurs.
+    # Ce que l'écran montre à la place de l'instruction : `{qui: "vous", texte}`
+    # (une relance au nom de la personne). L'instruction reste la consigne
+    # complète envoyée au modèle. `None` ailleurs. *Les tours de l'ancienne
+    # boucle d'équipe, retirée en O0, peuvent encore porter `qui: "boucle"`.*
     affichage: dict | None = None
     # T2 du courrier : la carte du message que ce tour propose d'envoyer —
     # `{statut, refus, de, date, pour, projet, sujet, corps, nom, apercu,
@@ -157,8 +157,7 @@ class Session:
     fournisseur: str
     modele: str
     tours: list[Tour] = field(default_factory=list)
-    # Le chantier que la session sert, quand elle est née d'un chantier ou d'une
-    # équipe rappelée : le carnet du chantier, en chemin relatif au coffre. Il est
+    # Le chantier que la session sert, quand elle est née d'un chantier : le carnet du chantier, en chemin relatif au coffre. Il est
     # **affiché**, et il ne dit rien de l'endroit où l'agent travaille — c'est la
     # racine du coffre, toujours (cf. `gestionnaire.commun._construire_fournisseur`).
     chantier: str = ""
@@ -170,14 +169,6 @@ class Session:
     # « continuer » vers un pont ACP qui repart à neuf laisse une reprise en
     # attente — la transcription du fil, jointe à son premier tour.
     debut_contexte: int = 0
-    # M2-2 : la remise à zéro d'une boucle d'équipe — d'où repart l'historique
-    # de chaque membre (agent → index de tour). Le gestionnaire n'y figure pas :
-    # il garde son contexte. Vidé avec le fil.
-    debut_membres: dict = field(default_factory=dict)
-    # M2-3 : d'où part la boucle en cours dans le carnet — `{demande,
-    # registres_avant}` — posé à la première approbation, effacé à la clôture.
-    # C'est ce qui permet, après un redémarrage, de la relire au carnet.
-    boucle_origine: dict = field(default_factory=dict)
     reprise_en_attente: bool = False
     # Quotas et relais, R1 (US-95, US-96) : la reprise d'un relais, écrite au
     # clic — transcription et carnet relus à ce moment-là — et jointe au tour
@@ -189,11 +180,6 @@ class Session:
     # tour relayé a échoué à son tour) la reprend du même point, au lieu de
     # repartir du bout du fil, où il n'y a plus rien d'abouti.
     relais_depuis: int = 0
-    # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
-    # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
-    # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
-    # une session sans équipe n'a pas de composition, elle a un agent.
-    equipe: dict | None = None
     # Le nom de la conversation (phase 18, US-40) : libre et modifiable. Une
     # conversation neuve reçoit un nom par défaut **distinct** — agent, date et
     # heure —, pour que deux conversations du même agent ne se confondent plus.
@@ -265,13 +251,10 @@ class Session:
             chantier=d.get("chantier", ""),
             projet=d.get("projet", ""),
             debut_contexte=d.get("debut_contexte", 0),
-            debut_membres=d.get("debut_membres") or {},
-            boucle_origine=d.get("boucle_origine") or {},
             reprise_en_attente=d.get("reprise_en_attente", False),
             relais_en_attente=d.get("relais_en_attente", ""),
             relais_avis=d.get("relais_avis", ""),
             relais_depuis=d.get("relais_depuis", 0),
-            equipe=d.get("equipe"),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
             version=d.get("version", ""),
@@ -461,7 +444,6 @@ class MagasinDeSessions:
         fournisseur: str,
         modele: str,
         chantier: str = "",
-        equipe: dict | None = None,
         version: str = "",
         modele_outil: str = "",
         version_id: str = "",
@@ -471,19 +453,21 @@ class MagasinDeSessions:
         """`projet` (US-77, phase 27) : le nom du projet du chantier — il devient
         le nom par défaut de la conversation, à la place de « agent — date ».
 
-        `chantier` et `equipe` sont facultatifs : une session ouverte à la main
-        n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
-        chantier servi et la composition rangée — jamais l'endroit où l'agent
-        travaille, qui reste la racine du coffre.
+        `chantier` est facultatif : une session ouverte à la main n'en a pas.
+        Quand il est là, il est **ce que l'écran affiche** — le chantier servi —
+        jamais l'endroit où l'agent travaille, qui reste la racine du coffre.
+        Une session enregistrée avant O0 avec une équipe (`equipe`,
+        `debut_membres`, `boucle_origine`) se relit sans ces champs : elle a un
+        agent.
 
         Un `chantier` qui a déjà sa conversation lève `CarnetDejaPris`, qui la
         porte : une conversation par carnet (US-104, M3).
         """
         with self._verrou_creation:
-            return self._creer(agent, fournisseur, modele, chantier, equipe, version,
+            return self._creer(agent, fournisseur, modele, chantier, version,
                                modele_outil, version_id, projet, niveau)
 
-    def _creer(self, agent, fournisseur, modele, chantier, equipe, version,
+    def _creer(self, agent, fournisseur, modele, chantier, version,
                modele_outil, version_id, projet, niveau) -> Session:
         # Les conversations du disque d'abord : juste après un redémarrage, la
         # mémoire est vide, et le nom par défaut doit être distinct de **tous**
@@ -502,7 +486,6 @@ class MagasinDeSessions:
             modele=modele,
             chantier=chantier,
             projet=projet.strip(),
-            equipe=equipe,
             cree=maintenant,
             version=version,
             modele_outil=modele_outil,
@@ -1099,31 +1082,6 @@ class MagasinDeSessions:
         )
         return f"{erreur}\n{detail}" if erreur else detail
 
-    def remettre_membres(self, session: Session, agents) -> None:
-        """M2-2 : l'historique de ces membres repart d'ici (sessions vierges) ;
-        persisté, pour survivre au redémarrage."""
-        with self._verrou:
-            for agent in agents:
-                session.debut_membres[agent] = len(session.tours)
-        self._sauvegarder(session)
-
-    def signaler_boucle(self, id_session: str) -> None:
-        """La boucle d'équipe a avancé après la fin d'un tour : l'écran se relit
-        (le `tour_termine` est parti avant que la boucle change de phase)."""
-        self._publier(id_session, {"type": "boucle"})
-
-    def poser_origine(self, session: Session, origine: dict) -> None:
-        """M2-3 : pose (ou efface, avec {}) l'origine de la boucle, persistée."""
-        with self._verrou:
-            session.boucle_origine = dict(origine)
-        self._sauvegarder(session)
-
-    def oublier_reperes(self, session: Session) -> None:
-        """M2-2 : une nouvelle boucle repart sans les repères d'une ancienne."""
-        with self._verrou:
-            session.debut_membres = {}
-        self._sauvegarder(session)
-
     def reinitialiser(self, session: Session) -> int:
         """Vide le fil et rend le nombre de tours retirés (US-27, phase 12).
 
@@ -1155,7 +1113,6 @@ class MagasinDeSessions:
             # Relecture PR #101, BLOQUANT : le fil vidé, le contexte repart de son
             # début — un `debut_contexte` resté plus loin couperait tout l'historique.
             session.debut_contexte = 0
-            session.debut_membres = {}
             session.reprise_en_attente = False
             session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)

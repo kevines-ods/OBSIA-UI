@@ -16,9 +16,9 @@ Sur un vrai serveur et un faux fournisseur compatible OpenAI :
   6. Un tour en erreur, ou arrêté par la limite du fournisseur → `echec`, tant
      qu'il n'a pas été lu.
   7. Ce qui attend la personne → `attend` : une permission, une carte de
-     sous-agent proposée, une carte réseau, un message à envoyer, un plan de
-     boucle en revue, un bilan de boucle ; et `attend` l'emporte sur
-     `travaille` et sur `echec`.
+     sous-agent proposée, une carte réseau, un message à envoyer ; et `attend`
+     l'emporte sur `travaille` et sur `echec`. *Le plan et le bilan de la
+     boucle d'équipe sont partis avec elle (O0, 2026-12-22).*
   8. Une carte de sous-agent en cours → `travaille`, même sans tour en vol.
   9. Le « lu » survit au redémarrage du service.
  10. La priorité, sur l'état pur : attend > echec > travaille > nouvelle > repos.
@@ -112,11 +112,6 @@ def etat_pur():
         ("erreur non lue → echec", session(erreur), set(), {}, "echec"),
         ("erreur lue → repos", session(erreur), set(), {"lu": erreur.id}, "repos"),
         ("permission en attente, en vol → attend", session(attente), {attente.id}, {}, "attend"),
-        ("bilan + erreur → attend", session(fini(erreur="x")), set(), {"bilan": True}, "attend"),
-        ("revue de plan → attend", session(fini(id="a")), set(), {"lu": "a", "phase_boucle": "revue"}, "attend"),
-        ("boucle suspendue → attend", session(), set(), {"phase_boucle": "suspendue"}, "attend"),
-        ("boucle en cours entre deux tours → travaille", session(fini(id="a")), set(), {"lu": "a", "phase_boucle": "en_cours"}, "travaille"),
-        ("boucle finie → nouvelle", session(fini(id="a")), set(), {"phase_boucle": "finie"}, "nouvelle"),
         ("sous-agent proposé → attend", session(fini(id="a", sous_agent={"statut": "proposee"})), set(), {"lu": "a"}, "attend"),
         ("sous-agent en cours → travaille", session(fini(id="a", sous_agent={"statut": "en_cours"})), set(), {"lu": "a"}, "travaille"),
         ("sous-agent en erreur → rien", session(fini(id="a", sous_agent={"statut": "erreur"})), set(), {"lu": "a"}, "repos"),
@@ -200,7 +195,6 @@ def main():
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{port_modeles}", "OBSIA_UI_OPENAI_API_KEY": "bonne-cle",
     })
-    from obsia_ui import boucle as module_boucle
     from obsia_ui import config, server
 
     srv = demarrer(config, server)
@@ -305,16 +299,9 @@ def main():
         poser(a, cartes_reseau=[{"id": "c", "statut": "en_attente", "pose": time.time() - 31 * 60}])
         verifier("7. carte réseau dont le délai est passé → repos (relecture #349, n° 1)", etat(a) == "repos", etat(a))
         poser(a, cartes_reseau=[])
-        boucle = module_boucle.REGISTRE.ouvrir(a, "demande")
-        boucle.phase = module_boucle.REVUE
-        verifier("7. plan de boucle en revue → attend", etat(a) == "attend", etat(a))
-        boucle.phase = module_boucle.FINIE
-        module_boucle.bilans(donnees).ranger(a, "bilan", "")
         tour = magasin.demarrer_tour(session, "z")
         magasin.terminer_tour(session, tour, erreur="x")
-        verifier("7. bilan de boucle, même avec une erreur → attend", etat(a) == "attend", etat(a))
-        module_boucle.bilans(donnees).purger(a)
-        verifier("7. bilan purgé → echec revient", etat(a) == "echec", etat(a))
+        verifier("7. plus rien n'attend, un tour en erreur non lu → echec", etat(a) == "echec", etat(a))
 
         # -- 8. sous-agent en cours ----------------------------------------------
         appel("POST", f"/sessions/{a}/lu", {"tour": tour.id})

@@ -376,7 +376,6 @@ function choisirSession(id) {
   // fil est de toute façon collé en bas.
   if (typeof recollerLeFil === "function") recollerLeFil();
   document.getElementById("chantiers").style.display = "none";
-  document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
   document.getElementById("choix-niveau").disabled = false;
@@ -903,121 +902,6 @@ document.getElementById("bouton-creer").onclick = () => {
 // L'envoi d'une tâche. Le champ ne se vide **qu'ici**, après un envoi accepté :
 // c'est la ligne qui a coûté un tour de travail, quand elle s'exécutait après un
 // refus — on perdait ce qu'on venait d'écrire, sans un mot d'explication.
-// M1b : la boucle d'équipe. Le serveur tient l'état (`etat.boucle`) ; la page
-// ne fait que le montrer et poser les trois décisions de la revue du plan.
-const PHASES_BOUCLE = {
-  plan: "Boucle d'équipe : le gestionnaire rédige le plan…",
-  revue: "Boucle d'équipe : le plan attend ton accord. Rien ne part vers l'équipe avant.",
-  en_cours: "Boucle d'équipe en cours — tu peux seulement l'arrêter.",
-  finie: "Boucle d'équipe finie : la demande est satisfaite.",
-  arretee: "Boucle d'équipe arrêtée",
-  abandonnee: "Boucle d'équipe abandonnée",
-  suspendue: "Boucle d'équipe suspendue — l'interface a redémarré ; le carnet garde où elle en était",
-};
-
-function rendreBoucle(etat) {
-  const boucle = etat && etat.boucle;
-  // Même règle que le serveur : au moins un membre autre que l'agent de la session.
-  const equipe = !!(etat && etat.equipe && (etat.equipe.agents || []).some((a) => a.agent && a.agent !== etat.agent));
-  const phase = boucle ? boucle.phase : "";
-  const ouverte = ["plan", "revue", "en_cours", "suspendue"].includes(phase);
-  const bilan = etat && etat.bilan_en_attente;
-  document.getElementById("boucle").hidden = !equipe && !boucle && !bilan;
-  // M1b-4 : le bilan attend la personne — montré, puis écrit ou refusé.
-  for (const id of ["bilan-attente", "bilan-ecrire", "bilan-refuser"]) document.getElementById(id).hidden = !bilan;
-  const texteBilan = document.getElementById("bilan-texte");
-  texteBilan.hidden = !bilan;
-  texteBilan.textContent = bilan || "";
-  let texte = boucle ? (PHASES_BOUCLE[phase] || phase) : "Conversation d'équipe : tu peux confier la demande écrite ci-dessous à l'équipe (plan, accord, puis tours).";
-  if (boucle && boucle.cause) texte += ` — ${boucle.cause}`;
-  // M2-2 : un plan refait après un blocage le dit, avec sa cause.
-  if (boucle && boucle.remises && ["plan", "revue"].includes(phase)) {
-    texte += ` Remise à zéro n°${boucle.remises} : ${boucle.blocage || "blocage"} ; les membres repartent d'un contexte vierge.`;
-  }
-  if (boucle && (phase === "en_cours" || phase === "finie" || phase === "arretee")) {
-    texte += ` (tours de membres : ${boucle.tours || 0})`;
-  }
-  document.getElementById("boucle-etat").textContent = texte;
-  const plan = document.getElementById("boucle-plan");
-  plan.hidden = !(boucle && boucle.plan);
-  plan.textContent = boucle ? boucle.plan || "" : "";
-  const enRevue = phase === "revue";
-  for (const id of ["boucle-remarques", "boucle-approuver", "boucle-reviser", "boucle-abandonner"]) {
-    document.getElementById(id).hidden = !enRevue;
-  }
-  document.getElementById("boucle-ouvrir").hidden = !equipe || ouverte;
-  for (const id of ["boucle-reprendre", "boucle-laisser"]) document.getElementById(id).hidden = phase !== "suspendue";
-  // Boucle ouverte : on n'envoie rien d'autre dans le fil (arrêter seulement).
-  // Recalculé à chaque rendu, pour se rouvrir dès que la boucle se ferme.
-  document.getElementById("bouton-lancer").disabled = ouverte;
-}
-
-function deciderPlan(decision) {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    const remarques = document.getElementById("boucle-remarques");
-    await appel("POST", `/sessions/${idSessionCourante}/revue`, { decision, remarques: remarques.value });
-    remarques.value = "";
-    await rafraichir();
-  });
-}
-
-// Le bilan ne s'écrit qu'après lecture de son preview : l'aperçu rend le diff
-// et l'empreinte du carnet, que l'écriture rend au serveur.
-async function apercuDuBilan() {
-  try {
-    return await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "apercu" });
-  } catch (e) {
-    if (e instanceof Refus && e.code === "sans_bilan") return null; // rien n'attend
-    throw e;
-  }
-}
-
-document.getElementById("bilan-ecrire").onclick = () => {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    const apercu = await apercuDuBilan();
-    if (!apercu) { await rafraichir(); return; }
-    if (!confirm(`Écrire ce bilan à la fin du carnet ?\n\n${apercu.diff}`)) return;
-    await appel("POST", `/sessions/${idSessionCourante}/bilan`,
-      { decision: "ecrire", empreinte: apercu.empreinte, empreinte_texte: apercu.empreinte_texte });
-    await rafraichir();
-  });
-};
-
-document.getElementById("bilan-refuser").onclick = () => {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "refuser" });
-    await rafraichir();
-  });
-};
-
-function trancherSuspendue(decision) {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    await appel("POST", `/sessions/${idSessionCourante}/reprise`, { decision });
-    await rafraichir();
-  });
-}
-
-document.getElementById("boucle-reprendre").onclick = () => trancherSuspendue("reprendre");
-document.getElementById("boucle-laisser").onclick = () => trancherSuspendue("abandonner");
-
-document.getElementById("boucle-approuver").onclick = () => deciderPlan("approuver");
-document.getElementById("boucle-reviser").onclick = () => deciderPlan("reviser");
-document.getElementById("boucle-abandonner").onclick = () => deciderPlan("abandonner");
-document.getElementById("boucle-ouvrir").onclick = () => {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    const saisie = document.getElementById("instruction");
-    await appel("POST", `/sessions/${idSessionCourante}/boucle`, { demande: saisie.value });
-    saisie.value = "";
-    if (typeof Event === "function") saisie.dispatchEvent(new Event("input"));
-    await rafraichir();
-  });
-};
-
 // Phase 29 (US-86) : « Arrêter » ne vit que pendant un tour — il suit le fil.
 function suivreArret(etat) {
   const bouton = document.getElementById("bouton-arreter");

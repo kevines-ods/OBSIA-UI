@@ -21,7 +21,6 @@ Routes :
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement
                                  (champ « portee ») ; erreurs {"erreur", "code"}
-  GET  /equipes                   les équipes enregistrées du coffre (phase 8)
   POST /demandes                 dépose une demande (T4-2) : {"instruction",
                                    "origine", "agent"?, "fournisseur"?, "modele"?,
                                    "niveau"?} — crée la session, poste le premier
@@ -49,7 +48,7 @@ Routes :
                                   connu ; le GET de cette route rend 405
   GET  /demandes/<id>             une demande : état, dernier message, accord en attente
   GET  /sessions                 liste des sessions actives (US-11)
-  POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
+  POST /sessions                  en crée une : {"version"}, {"chantier"}, ou
                                    {"agent", "fournisseur", "modele"} — cf. plus bas
   GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
@@ -68,19 +67,6 @@ Routes :
                                     vide le fil sans fermer la session (US-27,
                                     phase 12) — rien à envoyer ; 409 tant qu'un
                                     tour tourne
-  POST /sessions/<id>/boucle       ouvre la boucle d'équipe (M1b) : {"demande"} ;
-                                    le gestionnaire rédige le plan, qui attend
-                                    l'accord de la personne
-  POST /sessions/<id>/revue        tranche le plan (M1b) : {"decision":
-                                    "reviser"|"approuver"|"abandonner",
-                                    "remarques"} ;
-                                    approuver l'écrit au carnet du chantier
-  POST /sessions/<id>/reprise      une boucle suspendue après redémarrage (M2-3) :
-                                    {"decision": "reprendre"|"abandonner"}
-  POST /sessions/<id>/bilan        le bilan de boucle en attente (M1b-4) :
-                                    {"decision": "apercu"|"ecrire"|"refuser",
-                                    "empreinte"} — écrire exige l'empreinte
-                                    rendue par l'aperçu
   POST /sessions/<id>/courrier     la décision sur un message annoncé (tranche 2
                                     du courrier) : {"tour", "decision":
                                     "envoyer"|"renoncer"} — `envoyer` écrit le
@@ -155,7 +141,6 @@ ROUTES_GET = {
     tuple(["terminal", "sortie"]): "_get_sortie_terminal",
     tuple(["chantiers"]): "_get_chantiers",
     tuple(["chantiers", "carnet"]): "_get_carnet",
-    tuple(["equipes"]): "_get_equipes",
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["favoris"]): "_get_favoris",
     tuple(["sessions"]): "_get_sessions",
@@ -206,10 +191,6 @@ SESSIONS_POST = {
     "niveau": "_post_niveau",
     "nom": "_post_nom",
     "suppression": "_post_suppression",
-    "boucle": "_post_boucle",
-    "revue": "_post_revue",
-    "bilan": "_post_bilan",
-    "reprise": "_post_reprise",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
     "carte-reseau": "_post_carte_reseau",

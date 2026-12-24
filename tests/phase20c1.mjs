@@ -160,11 +160,11 @@ async function main() {
   const placeApresClic = await evaluer(ETAT("mcp", "bouton-mcp"));
   // Un module en tiroir, à côté : son entrée bascule, état lisible.
   await ouvrirMenu();
-  const tiroirAvant = await evaluer(ETAT("equipes", "bouton-equipes"));
-  await evaluer(`document.getElementById("bouton-equipes").click()`);
+  const tiroirAvant = await evaluer(ETAT("fournisseurs", "bouton-fournisseurs"));
+  await evaluer(`document.getElementById("bouton-fournisseurs").click()`);
   await attendre(800);
   await ouvrirMenu();
-  const tiroirOuvert = await evaluer(ETAT("equipes", "bouton-equipes"));
+  const tiroirOuvert = await evaluer(ETAT("fournisseurs", "bouton-fournisseurs"));
   emettre({ scenario: "place", place, placeMenu, placeApresClic, tiroirAvant, tiroirOuvert });
 }
 main()

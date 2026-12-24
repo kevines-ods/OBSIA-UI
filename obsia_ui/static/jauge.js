@@ -188,27 +188,9 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
   if (!idSessionCourante) return;
   if (!confirm("Êtes-vous sûr de vouloir réinitialiser le contexte ?")) return;
   return tenter(async () => {
-    // M1b-4 : une boucle ouverte ou un bilan en attente — le bilan se montre
-    // avant la remise à zéro, et ne s'écrit au carnet que si on l'accepte.
-    const boucle = dernierEtat && dernierEtat.boucle;
-    const ouverte = boucle && ["plan", "revue", "en_cours"].includes(boucle.phase);
-    let corps;
-    if (dernierEtat && (dernierEtat.bilan_en_attente || ouverte)) {
-      const apercu = await apercuDuBilan();
-      if (apercu) {
-        const accord = confirm(`Avant de réinitialiser : écrire le bilan de la boucle au carnet ?\n\n${apercu.diff}\n\n(Annuler : réinitialiser sans écrire de trace.)`);
-        corps = { accord, empreinte: apercu.empreinte, empreinte_texte: apercu.empreinte_texte };
-      }
-    }
-    const rendu = await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`, corps);
+    await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`);
     oublierPlis(idSessionCourante);
     await rafraichir();
-    // Après la relecture, qui lève les refus : la perte de la trace se dit.
-    // `refusAnnonce` : sinon la fin de `tenter` lève la zone avant tout affichage.
-    if (rendu && rendu.bilan === "refuse") {
-      refusAnnonce = true;
-      annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'est pas écrit au carnet (le journal garde la ligne de clôture).");
-    }
   });
 };
 
@@ -319,7 +301,6 @@ function rendreTache(etat, aucuneSession = false) {
   // tour par son index sans le recopier dans le HTML.
   dernierFil = etat;
   afficherProjet(aucuneSession ? null : etat);
-  const composition = rendreComposition(etat);
   // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
   // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
   afficherJauge(etat.usage_contexte);
@@ -332,16 +313,16 @@ function rendreTache(etat, aucuneSession = false) {
         + `confier à <strong>${echapper(etat.agent)}</strong> : ça s'affichera ici.`
         // US-81 : sans version, la conversation part sur le modèle annoncé par
         // le serveur — on dit comment en choisir un.
-        + (!etat.version_id && !etat.equipe
+        + (!etat.version_id
           ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (${typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches ? "onglet Réglages" : "menu Configuration"}) pour choisir son outil et son modèle.`
           : "");
     // L'icône d'OBSIA accueille le fil vide (2026-12-10).
-    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide"><img class="logo-accueil" src="./icone.svg" alt="" width="64" height="64" aria-hidden="true">${vide}</div></div>`;
+    zone.innerHTML = alerteContexte + `<div class="panel"><div class="etat-vide"><img class="logo-accueil" src="./icone.svg" alt="" width="64" height="64" aria-hidden="true">${vide}</div></div>`;
     return;
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour
   // produit exactement le même rendu qu'avant (une seule itération)
-  zone.innerHTML = alerteContexte + composition + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
+  zone.innerHTML = alerteContexte + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
 }
 
 // délégation d'évènements : les boutons Accepter/Refuser se recréent à

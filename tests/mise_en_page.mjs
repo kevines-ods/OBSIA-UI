@@ -97,7 +97,7 @@ async function main() {
     await attendre(200);
 
     // Chaque panneau ouvert ne fait jamais sortir la saisie de l'écran.
-    for (const bouton of ["bouton-chantiers", "bouton-equipes", "bouton-mcp", "bouton-fichiers", "bouton-nouvelle", "bouton-appairer"]) {
+    for (const bouton of ["bouton-chantiers", "bouton-mcp", "bouton-fichiers", "bouton-nouvelle", "bouton-appairer"]) {
       await evaluer(`document.getElementById("${bouton}")?.click()`);
       await attendre(400);
       emettre({ scenario: `${nom}:panneau-ouvert:${bouton}`, ...(await evaluer(MESURE)) });

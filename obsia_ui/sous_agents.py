@@ -759,7 +759,7 @@ class Pupitre:
         self.jeton = ""
         self.ferme = False
         self.delai_decision = DELAI_DECISION
-        # Dossier de données (celui de bilans.json) : un compte rendu de
+        # Dossier de données de l'interface : un compte rendu de
         # sous-agent au-delà de la borne est rangé dans son `comptes-rendus/`.
         # À None, on relit la configuration.
         self._dossier_donnees = dossier_donnees
@@ -768,9 +768,8 @@ class Pupitre:
         """Rangé le compte rendu intégral d'un sous-agent au-delà de la borne et
         renvoie le chemin du fichier.
 
-        Dans ``<dossier de données>/comptes-rendus/<id de la demande>.md`` — même
-        dossier de données que ``bilans.json`` (``boucle.py``) ; le dossier est
-        créé s'il manque. C'est le point de relâche : au lieu de couper sans
+        Dans ``<dossier de données>/comptes-rendus/<id de la demande>.md`` ; le
+        dossier est créé s'il manque. C'est le point de relâche : au lieu de couper sans
         garde-fou, le texte entier reste accessible hors mémoire du service.
         """
         dossier = self._dossier_donnees

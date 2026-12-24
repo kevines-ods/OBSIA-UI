@@ -1,12 +1,13 @@
 """Tranche 4b-c (équipe par tickets) : la version appliquée au tour délégué.
 
-Un tour délégué (`tour.agent != session.agent`, membre d'équipe OU agent hors
-équipe — comportement choisi, pas un effet de bord) charge réellement les MCP
-et l'effort de SA version, résolue par `_version_pour_agent(tour.agent)` ;
-avant, il avait `version = None` → `serveurs_mcp = []`, effort « normal ».
+Un tour délégué (`tour.agent != session.agent`) charge réellement les MCP et
+l'effort de SA version, résolue par `_version_pour_agent(tour.agent)` ; avant,
+il avait `version = None` → `serveurs_mcp = []`, effort « normal ». *Depuis O0
+(2026-12-22), plus d'équipe : la session a un agent, et chaque délégué la
+sienne.*
 
-  1. Équipe de 2 membres, le 2e membre n'a pas la version de la session :
-     son tour délégué charge quand même les MCP/effort de SA version.
+  1. Un délégué qui n'a pas la version de la session : son tour charge
+     quand même les MCP/effort de SA version.
   2. Délégation hors équipe vers un agent dont la version par défaut porte
      un MCP : le tour le charge.
   3. Un tour délégué ne reçoit jamais l'outil de délégation
@@ -62,17 +63,6 @@ def requete(methode, url, jeton, corps=None):
     except urllib.error.HTTPError as exc:
         return exc.code, json.loads(exc.read().decode("utf-8"))
 
-
-EQUIPE = """---
-nom: duo
-chantier: ""
-agents:
-  - assistant | openai_compat | test-model | premier
-  - visionnaire | openai_compat | test-model | relecteur
----
-
-Une équipe de test.
-"""
 
 FICHE_MCP = """---
 schema: 1
@@ -148,7 +138,6 @@ def main():
     binaires = os.path.join(racine, "bin")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
-    os.makedirs(os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes"))
     os.makedirs(fiches)
     os.makedirs(donnees)
     os.makedirs(binaires)
@@ -159,8 +148,6 @@ def main():
     # l'agent hors équipe déclare aussi l'outil de délégation
     with open(os.path.join(coffre, "OBSIA", "IA", "agents", "etranger.md"), "w") as f:
         f.write(agent_fiche("etranger", ["alpha", "proposer-un-sous-agent"]))
-    with open(os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes", "duo.md"), "w") as f:
-        f.write(EQUIPE)
     with open(os.path.join(fiches, "alpha.md"), "w") as f:
         f.write(FICHE_MCP)
     with open(os.path.join(fiches, "proposer-un-sous-agent.md"), "w") as f:
@@ -218,8 +205,10 @@ def main():
 
     commun._construire_fournisseur = faux_construire
     try:
-        st, s = requete("POST", f"{base}/sessions", "j", {"equipe": "duo"})
-        verifier("session d'équipe créée", st == 201, f"HTTP {st} {s}")
+        # Une session à un agent (le rappel d'équipe est retiré en O0) : le
+        # délégué a sa version, qui n'est pas celle de la session.
+        st, s = requete("POST", f"{base}/sessions", "j", {"agent": "assistant"})
+        verifier("session créée", st == 201, f"HTTP {st} {s}")
         session = magasin.obtenir(s["id"])
         verifier("la session n'a pas la version du 2e membre",
                  session.version_id != v_visio["id"],

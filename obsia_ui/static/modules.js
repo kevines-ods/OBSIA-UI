@@ -163,7 +163,6 @@ for (const m of [
   // Rien à charger : les réglages du contexte gardent leurs propres gestes.
   { id: "contexte", titre: "Contexte", element: "contexte", entree: true, groupe: "travail", charger: () => undefined },
   { id: "agents", titre: "Agents", element: "agents", entree: true, groupe: "travail", charger: () => chargerVersions() },
-  { id: "equipes", titre: "Équipes", element: "equipes", entree: true, groupe: "travail", charger: () => chargerEquipes() },
   // Cadrage 2026-11-06 : entrée Configuration à part, sa propre page.
   { id: "sous-agents", titre: "Sous-agents", element: "sous-agents", entree: true, groupe: "travail", charger: () => chargerSousAgents() },
   // 2026-11-16 : les services de la voix, réglés depuis l'écran.

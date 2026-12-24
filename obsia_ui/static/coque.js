@@ -38,7 +38,7 @@ let agentsConnus = null;
 async function afficherChoixVersion(s) {
   const menu = document.getElementById("menu-versions-session");
   if (!menu) return;
-  if (!s || s.equipe) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
+  if (!s) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
   if (versionsConnues === null) {
     // Une lecture en échec laisse le cache vide (null) : elle sera retentée au
     // rendu suivant, au lieu de figer « aucune version » (relecture PR #99).
@@ -255,7 +255,7 @@ async function afficherChoixModele() {
   // Relu après l'attente : une réponse arrivée tard dessine l'état d'alors,
   // jamais celui capturé à l'appel.
   const s = etatCompletCourant();
-  if (!s || s.equipe) { cacher(); return; }
+  if (!s) { cacher(); return; }
   const version = (versionsConnues || []).find((v) => v.id === s.version_id) || null;
   const courant = moteurDeSession(s);
   // Relecture de M1 (n° 6) : le menu se redessine quand le moteur change.

@@ -189,7 +189,6 @@ async function relireLEtat() {
     ? "Niveau Dangereux — lecture, écriture hors du coffre et commandes accordées d'office, y compris une commande qui lirait un secret. Seule la lecture d'un fichier secret nommé reste refusée. Il retombe en Prudent au redémarrage de l'interface."
     : "";
   rendreTache(etat);
-  rendreBoucle(etat);
   // Le choix de version sous « Envoyer » suit l'état qui vient d'être relu.
   afficherChoixVersionCourante();
   // Tranche D (US-53) : la disposition affichée est celle de la session
@@ -211,11 +210,6 @@ document.getElementById("chantiers").addEventListener("click", (e) => {
 
 document.getElementById("bouton-chantiers").onclick = () => basculerModule("chantiers");
 
-// un seul écouteur pour toute la liste des équipes, comme pour les chantiers
-document.getElementById("equipes").addEventListener("click", (e) => {
-  const bouton = e.target.closest("[data-equipe]");
-  if (bouton) rappelerEquipe(bouton.dataset.equipe);
-});
 
 
 // Les serveurs MCP : même geste que les équipes — un bouton qui ouvre, un bouton

@@ -9,7 +9,8 @@ Sur un vrai serveur :
      `existante: true` ; rien n'est créé.
   3. Même redirection quand la demande nomme un agent, un fournisseur et un
      modèle : le carnet fait l'unicité, pas le chemin de création.
-  4. Une équipe rappelée sur un carnet pris amène aussi à l'existante.
+  4. Un rappel d'équipe sur un carnet pris est refusé (rappel retiré en O0),
+     et rien n'est créé.
   5. Un autre carnet du même projet → sa propre conversation (201).
   6. Deux conversations sans carnet restent deux (201, 201).
   7. Huit demandes simultanées sur un carnet neuf → une seule conversation.
@@ -141,8 +142,8 @@ def main():
 
         # 4
         statut, s4 = appel("POST", "/sessions", {"equipe": "Revue"})
-        verifier("4. équipe rappelée sur un carnet pris → la même conversation",
-                 statut == 200 and s4.get("id") == id1 and s4.get("existante") is True, f"{statut} {s4}")
+        verifier("4. un rappel d'équipe (retiré en O0) sur un carnet pris → 400 qui le dit",
+                 statut == 400 and "retiré" in s4.get("erreur", ""), f"{statut} {s4}")
         verifier("4. … rien n'est créé", sur(a) == [id1], str(sur(a)))
 
         # 5

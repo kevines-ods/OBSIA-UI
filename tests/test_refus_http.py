@@ -68,7 +68,6 @@ SCENARIOS_ATTENDUS = [
     "tour refusé",
     "tour accepté",
     "refus levé",
-    "refus d'équipe",
     "réseau injoignable",
     "corps non JSON",
     "enchaînement",
@@ -90,19 +89,9 @@ GESTES_ATTENDUS = [
     # **locaux** (ouvrir un écran plein, revenir au fil), mesurés dans Chromium
     # par `tests/test_barre_onglets.py`.
     "barre-onglets:click",
-    # M1b-4 : le bilan de la boucle — l'écrire ou le refuser.
-    "bilan-ecrire:click",
-    "bilan-refuser:click",
     # 2026-11-18 (#244) : geste **local** — cocher un MCP réservé sans shell
     # grise « outils du harnais » (éprouvé par tests/test_gmail_sans_shell.py).
     "bloc-version-mcp:change",
-    # M1b : la boucle d'équipe — l'ouvrir, puis trancher le plan.
-    "boucle-abandonner:click",
-    "boucle-approuver:click",
-    "boucle-laisser:click",
-    "boucle-ouvrir:click",
-    "boucle-reprendre:click",
-    "boucle-reviser:click",
     "bouton-agents:click",
     # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
     "bouton-ajouter-favori:click",
@@ -159,7 +148,6 @@ GESTES_ATTENDUS = [
     "bouton-enregistrer-fournisseur:click",
     # 2026-11-16 : Configuration → Voix, enregistrer et tester.
     "bouton-enregistrer-voix:click",
-    "bouton-equipes:click",
     # Phase 14 : deux gestes de lecture, et c'est tout — il n'existe pas de geste
     # du coffre qui écrive. Refusés, ces deux-là doivent nommer leur route comme
     # les autres : lire un fichier n'est pas une raison de se taire sur un échec.
@@ -233,7 +221,6 @@ GESTES_ATTENDUS = [
     # écriture dans l'état de l'interface ; refusée, elle nomme sa route et le
     # choix affiché revient au niveau réel (tests/test_niveau_session.py).
     "choix-niveau:change",
-    "equipes:click",
     # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
     "favori-outil:change",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
@@ -395,10 +382,10 @@ def main() -> int:
     )
 
     # Ce fichier ne juge que **ses** scénarios : le harnais est commun aux
-    # tranches, et une vérification d'équipe qui tomberait ne dirait rien du refus.
+    # tranches, et une vérification voisine qui tomberait ne dirait rien du refus.
     # Ce qu'il ne juge pas, il le **montre** quand même — un échec voisin qui
-    # disparaîtrait sous le tapis serait pire qu'un échec ; c'est
-    # `tests/test_equipe_au_travail.py` qui a la charge de le refuser.
+    # disparaîtrait sous le tapis serait pire qu'un échec ; c'est la suite qui
+    # cite ce scénario qui a la charge de le refuser.
     siennes = [v for v in rapport["verifications"] if v["scenario"] in SCENARIOS_ATTENDUS]
     autres = [v for v in rapport["verifications"] if v["scenario"] not in SCENARIOS_ATTENDUS]
     verifier(

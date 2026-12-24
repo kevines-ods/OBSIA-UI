@@ -38,7 +38,7 @@ Quand il travaille, elle reconnaît d'elle-même le projet et le chantier en cou
 
 Pour faire travailler ses agents, elle **pilote les agents en ligne de commande qu'il a déjà installés** — `claude`, `opencode`, `vibe` — en leur parlant le protocole commun **ACP** : elle les convoque, ils travaillent avec leurs propres outils, et c'est le harness qui agit sur le système, pas elle. Un modèle appelé **en direct** (local ou par API) reste un chemin **complet** : ce qu'elle sait faire avec un agent piloté, elle doit pouvoir le faire sans lui.
 
-Elle retient ses équipes. L'utilisateur enregistre une fois les agents qu'il a l'habitude d'associer, le modèle de chacun, leur rôle, leur ordre et le chantier visé ; ensuite il les rappelle d'un geste, et l'équipe revient telle qu'il l'a pensée. Ces équipes vivent dans son coffre sous forme de fichiers : il peut les relire et les corriger lui-même, et elles survivent à l'interface.
+*Amendé le 2026-12-22 (orchestrateur, O0) : l'équipe d'un projet se réduit à agent → version, réglée au menu du projet ; ni ordre, ni rôle, ni rappel.* Elle retient ses équipes. L'utilisateur enregistre une fois les agents qu'il a l'habitude d'associer, le modèle de chacun, leur rôle, leur ordre et le chantier visé ; ensuite il les rappelle d'un geste, et l'équipe revient telle qu'il l'a pensée. Ces équipes vivent dans son coffre sous forme de fichiers : il peut les relire et les corriger lui-même, et elles survivent à l'interface.
 
 Elle rejoint OBSIA et le coffre là où ils tournent — sur le poste lui-même ou sur une autre machine de son réseau privé — sans qu'il ait à choisir ni à reconfigurer quoi que ce soit.
 
@@ -66,10 +66,10 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 **Les équipes mémorisées**
 
-- **US-6** — En tant qu'utilisateur, je veux enregistrer une équipe — les agents, le modèle de chacun, leur rôle, leur ordre et le chantier visé — afin de ne plus la reconstruire à chaque fois.
-- **US-7** — En tant qu'utilisateur, je veux rappeler une équipe enregistrée d'un geste, afin de la faire travailler telle que je l'ai pensée.
-- **US-8** — En tant qu'utilisateur, je veux relire et corriger une équipe enregistrée dans mon coffre, afin qu'elle reste à moi et survive à l'interface.
-- **US-9** — En tant qu'utilisateur, je veux voir quels agents d'une équipe travaillent et où en est chacun, afin de suivre le travail sans ouvrir plusieurs interfaces.
+- ~~US-6~~ **Retirée le 2026-12-22 (orchestrateur, O0)** — la boucle d'équipe et le rappel d'équipe sont retirés ; l'équipe d'un projet n'est plus qu'agent → version (US-112). Texte d'origine : **US-6** — En tant qu'utilisateur, je veux enregistrer une équipe — les agents, le modèle de chacun, leur rôle, leur ordre et le chantier visé — afin de ne plus la reconstruire à chaque fois.
+- ~~US-7~~ **Retirée le 2026-12-22 (orchestrateur, O0)** — la boucle d'équipe et le rappel d'équipe sont retirés ; l'équipe d'un projet n'est plus qu'agent → version (US-112). Texte d'origine : **US-7** — En tant qu'utilisateur, je veux rappeler une équipe enregistrée d'un geste, afin de la faire travailler telle que je l'ai pensée.
+- ~~US-8~~ **Retirée le 2026-12-22 (orchestrateur, O0)** — la boucle d'équipe et le rappel d'équipe sont retirés ; l'équipe d'un projet n'est plus qu'agent → version (US-112). Texte d'origine : **US-8** — En tant qu'utilisateur, je veux relire et corriger une équipe enregistrée dans mon coffre, afin qu'elle reste à moi et survive à l'interface.
+- ~~US-9~~ **Retirée le 2026-12-22 (orchestrateur, O0)** — la boucle d'équipe et le rappel d'équipe sont retirés ; l'équipe d'un projet n'est plus qu'agent → version (US-112). Texte d'origine : **US-9** — En tant qu'utilisateur, je veux voir quels agents d'une équipe travaillent et où en est chacun, afin de suivre le travail sans ouvrir plusieurs interfaces.
 - **US-10** — En tant qu'utilisateur, je veux que chaque agent reste sur le modèle que j'ai choisi pour lui, afin de répartir le coût et la charge entre les modèles.
 
 **Le travail au quotidien**
@@ -88,7 +88,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 - **US-17** — En tant qu'utilisateur, si aucune session n'est en cours, je veux une page qui le dit clairement plutôt qu'un écran vide, afin de savoir que l'absence d'activité est normale.
 - **US-18** — En tant qu'utilisateur, si le modèle d'un agent ne répond pas (arrêté, injoignable), je veux un message qui le nomme clairement, afin de ne pas confondre une panne de modèle avec une panne de l'interface.
-- **US-19** — En tant qu'utilisateur, si un agent d'une équipe enregistrée a été retiré du coffre, je veux que l'interface me le signale au lieu de lancer une équipe incomplète, afin de ne pas travailler avec une composition qui n'existe plus.
+- ~~US-19~~ **Retirée le 2026-12-22 (orchestrateur, O0)** — la boucle d'équipe et le rappel d'équipe sont retirés ; l'équipe d'un projet n'est plus qu'agent → version (US-112). Texte d'origine : **US-19** — En tant qu'utilisateur, si un agent d'une équipe enregistrée a été retiré du coffre, je veux que l'interface me le signale au lieu de lancer une équipe incomplète, afin de ne pas travailler avec une composition qui n'existe plus.
 
 **Écrire et copier**
 
@@ -220,7 +220,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 **Le menu Conversations (2026-12-19)** — vécu : relancer un projet sans carnet ouvert (`modeles-locaux`) oblige à ouvrir une session simple, faire créer le carnet, puis rouvrir la conversation sous le chantier ; l'état d'une conversation (attente, tour en cours, réponse non lue) ne se voit qu'en l'ouvrant ; les titres de section sont plus petits que les noms qu'ils coiffent. Amende US-68, US-73, US-85 et US-86.
 
 - **US-100** — En tant qu'utilisateur, je veux que les titres de section du module **Conversations** dominent les noms des conversations, eux-mêmes au-dessus des horodatages.
-- **US-101** — En tant qu'utilisateur, je veux voir, à gauche du nom de chaque conversation, **un seul symbole**, le plus urgent : **elle m'attend** (autorisation, carte de sous-agent ou de plan, bilan de boucle), **elle a échoué** (erreur, limite), **elle travaille** (tour ou sous-agent en cours), **nouvelle réponse** non lue ; rien au repos.
+- **US-101** — En tant qu'utilisateur, je veux voir, à gauche du nom de chaque conversation, **un seul symbole**, le plus urgent : **elle m'attend** (autorisation, carte de sous-agent ou de plan, bilan de boucle — *retiré avec la boucle le 2026-12-22, O0*), **elle a échoué** (erreur, limite), **elle travaille** (tour ou sous-agent en cours), **nouvelle réponse** non lue ; rien au repos.
 - **US-102** — En tant qu'utilisateur, je veux qu'une conversation ouverte sur **un** appareil soit lue sur **tous** : le symbole « nouvelle réponse » disparaît partout.
 - **US-103** — En tant qu'utilisateur, je veux que la ligne d'un chantier montre le symbole le plus urgent **de toutes ses conversations**, même repliée.
 - **US-104** — En tant qu'utilisateur, je veux **une conversation par carnet** : sous chaque projet de « Chantiers en cours », ses carnets ouverts, chacun avec sa conversation ; demander une nouvelle conversation sur un carnet qui en a déjà une **m'amène à l'existante**, sans refus.
@@ -250,7 +250,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 1. **Une semaine de travail courant sans ouvrir AionUi.** L'utilisateur note le jour de sa dernière ouverture d'AionUi pour un travail que ce chantier couvre ; si sept jours passent sans qu'il en ait besoin, le critère est atteint.
 2. **Aucune désignation de dossier.** Sur une semaine d'usage, le nombre de fois où l'utilisateur a dû désigner son dossier de travail est **zéro** : l'interface l'a trouvé seule à chaque ouverture.
 3. **Ouverture directement sur le bon chantier.** À chaque lancement, l'interface rouvre le chantier en cours — ou propose ses chantiers en cours — sans qu'il ait à le chercher. *En mode simple, elle ne le **choisit** pas et ne le nomme pas : au premier fil, elle part du coffre, sur `assistant` ; ensuite, elle rouvre le fil où l'on était, chantier compris (US-35, US-36).*
-4. **Équipe rappelée en un geste.** L'utilisateur rappelle une équipe enregistrée en **un** geste ; en comparant à ce qu'il avait enregistré, les agents, leurs modèles, leurs rôles, leur ordre et le chantier visé sont **identiques**.
+4. **Abrogé le 2026-12-22 (orchestrateur, O0)** : le rappel d'équipe est retiré. Texte d'origine : **Équipe rappelée en un geste.** L'utilisateur rappelle une équipe enregistrée en **un** geste ; en comparant à ce qu'il avait enregistré, les agents, leurs modèles, leurs rôles, leur ordre et le chantier visé sont **identiques**.
 5. **Amendé le 2026-12-21 (orchestrateur, vision Q5 révisée) : une équipe est un réglage d'OBSIA-UI, tenu hors coffre ; la perdre coûte un passage au menu, jamais un savoir — ce qu'une équipe a décidé ou produit vit au carnet (critère 8).** Texte d'origine : **Les équipes survivent à l'interface.** En supprimant l'interface, puis en la réinstallant, les équipes enregistrées se retrouvent intactes — elles étaient dans le coffre, pas dans l'interface.
 6. **La saisie et la copie se comportent normalement.** Dans la zone de message, appuyer sur Entrée insère une nouvelle ligne ; l'envoi se fait par un autre moyen ; **coller** un texte de plusieurs lignes en conserve les retours à la ligne. Le texte affiché dans le fil se sélectionne et se copie comme n'importe quel autre texte. Observable en tapant, en collant, puis en copiant.
 7. **Rien de lourd n'est nécessaire.** L'usage complet en solo fonctionne sans compte, sans service en ligne et sans base de données **qui appartiennent à l'interface** : observable en l'installant sur un poste neuf sans créer aucun compte ni lancer aucun service **de son fait**. Si OBSIA et le coffre se trouvent sur une autre machine du réseau privé de l'utilisateur, l'interface les y rejoint — c'est son infrastructure existante, pas un service exigé par l'interface.
@@ -348,6 +348,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 **Équipes**
 
+- **Abrogé le 2026-12-22 (orchestrateur, O0)** : toute la section. La boucle d'équipe, gelée le 2026-12-20 après deux essais réels sans boucle menée à terme, est retirée avec le rappel d'équipe ; l'équipe d'un projet est agent → version (US-112), et le travail à plusieurs agents passe par les sous-agents. Texte d'origine :
 - Une équipe enregistrée retient : les agents, le modèle de chacun, leur rôle, leur ordre et le chantier visé.
 - Rappeler une équipe l'installe **telle qu'elle a été enregistrée** ; une modification doit être réenregistrée explicitement pour être retenue.
 - Les équipes s'affichent avec leur nom et le chantier auquel elles sont liées.
@@ -499,7 +500,7 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-100 à US-108) ; co
 Décidé avec l'utilisateur au terme d'une interrogation (US-111 à US-124, questions Q1 à Q11 du carnet du chantier) ; contrôle de cap du `visionnaire` du même jour : **rapproche**. Deux tensions qu'il n'avait pas vues — la porte Q5 rangeait la composition d'une équipe dans le coffre, et un signal d'abandon de Q2 nommait les équipes — sont levées par une révision de la vision du même jour : une équipe et une configuration sont des réglages, pas du savoir.
 
 - **Une compétence d'OBSIA-UI seule** : code, prompt et priorités vivent dans l'interface ; aucun agent ni skill nouveau dans OBSIA. Le contrat reçoit **une ligne générique par PR** (§3, §7.2) : le programme qui lance l'agent peut porter une demande au nom de l'utilisateur, au niveau qu'il lui a accordé, et le dit.
-- **Un orchestrateur pour tout le coffre**, une file d'attente unique ; la boucle d'équipe reste **dans un carnet** (`orchestration-equipe`), l'orchestrateur travaille **entre carnets**.
+- **Un orchestrateur pour tout le coffre**, une file d'attente unique, qui travaille **entre carnets**. *Amendé le 2026-12-22 : la boucle d'équipe dans un carnet (`orchestration-equipe`) est retirée (tranche O0) — gelée le 2026-12-20, elle n'a jamais mené une boucle à terme ; répartir un travail entre agents passe par les sous-agents, avec carte. Texte d'origine : « la boucle d'équipe reste dans un carnet ».*
 - **Un cycle sans mémoire** : point clé → entrée fixe (configurations, file d'attente calculée par le code, événement, dernière entrée du carnet, journal des refus et corrections) → un appel sans outil, sous schéma imposé → messages proposés ou envoyés → fin. Un cycle à la fois ; un message en attente est rangé, le cycle ne l'attend pas.
 - **Les points clés** : commit de carnet portant « Étape en cours : », PR ouverte, CI finie, PR fusionnée ou fermée, conversation en attente ou en erreur, carnet clos.
 - **On ne le lance pas, on ne lui parle pas** : il n'a pas de conversation — un cycle sans mémoire n'en a pas, et lui en donner une en ferait un agent. Il se voit dans un **module « Orchestrateur »** (projets suivis et niveau, file d'attente, messages à valider en lot, journal).

@@ -49,11 +49,11 @@ DOMAINES = {
     "statique": {"_lire", "_get_coffre", "_get_recherche_coffre"},
     "sessions": {
         "_get_sessions", "_get_session", "_get_flux_session", "_session_json", "_flux_sse",
-        "_envoyer_evenement", "_post_sessions", "_post_boucle", "_post_revue", "_post_bilan", "_post_reprise", "_autre_boucle_sur_le_carnet", "_boucle_restauree", "_lecture_de_boucle", "_boucle_remettre_a_zero", "_boucle_ligne_de_tour", "_lignes_du_carnet", "_boucle_cloturer", "_bilan_de", "_appliquer_bilan", "_clore_pour_reinitialiser", "_boucle_apres_tour", "_boucle_tour_du_gestionnaire", "_creer_session", "_preparer_tour", "_lancer_tour", "_demarrer_tour", "_executer_tour",
+        "_envoyer_evenement", "_post_sessions", "_creer_session", "_preparer_tour", "_lancer_tour", "_demarrer_tour", "_executer_tour",
         "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
         # H4 (harnais d'outils) : arrêter la commande en cours, le tour continue
         "_post_arret_commande",
-        "_usage_du_contexte", "_presence_des_agents", "_post_permission", "_post_piece_jointe",
+        "_usage_du_contexte", "_post_permission", "_post_piece_jointe",
         "_decider_permission", "_demander_permission", "_ouvrir_mcp_direct",
         "_serveur_de_l_interface",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
@@ -79,7 +79,7 @@ DOMAINES = {
     "versions": {
         "_get_versions", "_post_versions", "_post_version", "_post_reinitialisation",
         "_post_nom", "_post_suppression", "_versions", "_version_json", "_mcp_proposes", "_get_mcp_proposes",
-        "_version_pour_agent", "_version_du_membre", "_changer_version", "_renommer", "_supprimer",
+        "_version_pour_agent", "_changer_version", "_renommer", "_supprimer",
         "_reinitialiser",
         # Quotas et relais, R1 (2026-12-16) : le relais d'un tour en erreur et
         # la garde de version qu'il partage avec le changement de version.
@@ -109,7 +109,7 @@ DOMAINES = {
         "_registre_voix", "_config_voix", "_get_reglages_voix", "_post_reglages_voix", "_post_test_voix",
     },
     "chantiers": {
-        "_get_chantiers", "_get_carnet", "_chantier_json", "_get_equipes", "_equipe_json",
+        "_get_chantiers", "_get_carnet", "_chantier_json",
         "_get_disposition", "_post_disposition", "_post_disposition_defaut", "_cible_existe",
         "_post_deplie",
     },
@@ -202,7 +202,8 @@ try:
     # → 160 : le repli d'un projet du menu (US-110, 2026-12-20).
     # → 161 : le rattachement d'une conversation à son carnet (M4, 2026-12-22).
     # → 162 : le projet où naît une conversation (M5, 2026-12-22).
-    verifier("les 162 méthodes du gestionnaire sont toutes réparties", len(tout) == 162, len(tout))
+    # → 142 : le retrait de la boucle et du rappel d'équipe (O0, 2026-12-22).
+    verifier("les 142 méthodes du gestionnaire sont toutes réparties", len(tout) == 142, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

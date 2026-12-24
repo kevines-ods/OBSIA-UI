@@ -2,7 +2,7 @@
 
 Ce que cette suite prouve, dans un vrai Chromium, à 390 et 1280 px :
 
-  1. MCP, Équipes et Appairer ne sont plus en direct dans la barre du haut,
+  1. MCP et Appairer ne sont plus en direct dans la barre du haut,
      mais dans **un seul sous-menu « Configuration »** ; les autres commandes
      (conversations, Chantiers, « + session » ; Fichiers est dans Configuration depuis US-79) restent en direct.
   2. Chaque entrée ouvre **le même panneau qu'avant**, et ferme le menu ;
@@ -66,15 +66,15 @@ def main():
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
         if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
             return
-        ORDRE_MENU = ["§Pendant le travail", "bouton-contexte", "bouton-agents", "bouton-equipes", "bouton-sous-agents",
+        ORDRE_MENU = ["§Pendant le travail", "bouton-contexte", "bouton-agents", "bouton-sous-agents",
                       "bouton-voix", "bouton-fichiers", "bouton-terminal",
                       "§Réglés une fois", "bouton-fournisseurs", "bouton-mcp", "bouton-appairer", "bouton-installer", "bouton-mise-a-jour",
                       "bouton-tests", "bouton-apparence"]
-        entrees = ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]
+        entrees = ["bouton-contexte", "bouton-mcp", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]
         for app in ("telephone", "bureau"):
             g = lambda s: m.get(f"{app}:{s}", {})
             o = g("ouverture")
-            verifier(f"{app} : MCP, Équipes et Appairer ne sont plus en direct dans la barre",
+            verifier(f"{app} : MCP et Appairer ne sont plus en direct dans la barre",
                      not any(e in o.get("directs", []) for e in entrees) and not o.get("entrees"), str(o))
             verifier(f"{app} : le bouton Configuration est dans la barre, menu fermé",
                      "zone-configuration" in o.get("directs", []) and o.get("expanded") == "false" and not o.get("menuOuvert"), str(o))
@@ -136,7 +136,7 @@ def main():
                      g("clavier-franchit-bas").get("focus") == "bouton-fournisseurs", str(g("clavier-franchit-bas")))
             kc = g("clavier-choisi")
             verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
-                     "equipes" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))
+                     "sous-agents" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))
             verifier(f"{app} : aucune entrée ne porte un rôle de menu (motif disclosure, aria-pressed valide)",
                      not o.get("roles"), str(o.get("roles")))
             ts = g("tab-sort")
