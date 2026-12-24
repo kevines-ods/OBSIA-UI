@@ -67,6 +67,13 @@ function direVoix(texte) {
   if (zone) zone.textContent = texte || "";
 }
 
+// Retire un message d'attente, et lui seul : la lecture et la dictée partagent
+// la zone, l'une n'efface pas ce que l'autre vient d'y écrire.
+function retirerVoix(texte) {
+  const zone = document.getElementById("voix-etat");
+  if (zone && zone.textContent === texte) zone.textContent = "";
+}
+
 // `fetch` directement, et non `appel` : `appel` parle JSON, ceci est un son.
 // Le refus, lui, se lève exactement comme ailleurs (`Refus` porte le message du
 // serveur, qui nomme déjà le service) — c'est ce qui fait que la voix n'a pas
@@ -95,12 +102,19 @@ async function appelAudio(chemin, corps, entetes) {
 // Envoie un son au service de reconnaissance vocale et pose le texte rendu.
 function envoyerDictee(blob, nom) {
   return tenter(async () => {
-    direVoix("Transcription en cours…");
-    const rep = await appelAudio("/voix/dictee", blob, {
-      "Content-Type": blob.type || "application/octet-stream",
-      "X-Nom-Fichier": nom || "dictee.webm",
-    });
-    const donnees = await rep.json();
+    const attente = "Transcription en cours…";
+    direVoix(attente);
+    let donnees;
+    try {
+      const rep = await appelAudio("/voix/dictee", blob, {
+        "Content-Type": blob.type || "application/octet-stream",
+        "X-Nom-Fichier": nom || "dictee.webm",
+      });
+      donnees = await rep.json();
+    } finally {
+      // Un échec se lit dans la zone de refus : rien n'est plus en cours.
+      retirerVoix(attente);
+    }
     const champ = document.getElementById("instruction");
     if (champ && donnees && donnees.texte) {
       // On **ajoute** au lieu de remplacer : si une phrase était déjà tapée,
@@ -169,11 +183,26 @@ async function dicter() {
 
 // Lit une réponse. Le son ne touche jamais le disque : une URL d'objet, jouée,
 // puis révoquée — un tour relu ne doit pas rester en mémoire de la page.
-function ecouter(index) {
-  return tenter(async () => {
-    const tour = (dernierFil.tours || [])[index];
-    if (!tour || !tour.reponse) return;
-    direVoix("Préparation de la lecture…");
+// Une lecture à la fois (2026-12-24) : chaque appui lance une synthèse sur le
+// service, et des appuis répétés s'y empilaient. Pendant la préparation, un
+// appui de plus ne fait rien ; ensuite, il remplace la lecture qui se joue.
+let lecturePreparee = false;
+let arreterLecture = () => {};
+
+function bloquerEcoute(bloque) {
+  lecturePreparee = bloque;
+  document.querySelectorAll("[data-ecouter]").forEach((b) => b.setAttribute("aria-disabled", String(bloque)));
+}
+
+async function ecouter(index) {
+  if (lecturePreparee) return;
+  const tour = (dernierFil.tours || [])[index];
+  if (!tour || !tour.reponse) return;
+  const attente = "Préparation de la lecture…";
+  arreterLecture();
+  bloquerEcoute(true);
+  await tenter(async () => {
+    direVoix(attente);
     const rep = await appelAudio(
       "/voix/ecoute",
       JSON.stringify({ texte: typeof texteAEcouter === "function" ? texteAEcouter(tour.reponse) : tour.reponse }),
@@ -183,9 +212,12 @@ function ecouter(index) {
     const url = URL.createObjectURL(son);
     const audio = new Audio(url);
     audio.onended = () => URL.revokeObjectURL(url);
+    arreterLecture = () => { audio.pause(); URL.revokeObjectURL(url); };
     await audio.play();
-    direVoix("");
   });
+  // Réussie ou non : `tenter` a déjà dit le refus.
+  retirerVoix(attente);
+  bloquerEcoute(false);
 }
 
 // Un refus s'annonce **une fois**, au même endroit, quel que soit le geste qui l'a

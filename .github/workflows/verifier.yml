@@ -155,6 +155,9 @@ jobs:
           # 2026-11-16 : le fil sur téléphone — menu « + », micro grisé ou
           # actif, catalogue retiré, texte réduit, page Voix (Chromium).
           lancer python3 tests/test_fil_mobile_page.py
+          # 2026-12-24 : une lecture à la fois, et aucun message d'attente ne
+          # survit à un échec de la voix (Chromium).
+          lancer python3 tests/test_voix_page.py
           # 2026-11-16 : les tableaux Markdown des réponses se rendent en
           # vrai tableau — échappés, alignés, défilants sur téléphone.
           lancer python3 tests/test_tableaux_markdown.py

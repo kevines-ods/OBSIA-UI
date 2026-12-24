@@ -753,6 +753,7 @@
   .voix-etat { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
   .voix-etat.erreur { color: var(--danger, #c0392b); }
   .ecouter { font-size: .72rem; padding: 2px var(--space-2); }
+  .ecouter[aria-disabled="true"] { opacity: .45; cursor: default; }
 
   .chantiers { margin: 0; padding: 0; list-style: none; }
   .chantiers li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-top: 1px solid var(--border); flex-wrap: wrap; }

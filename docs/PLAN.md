@@ -2088,6 +2088,22 @@ jeton.
 *Hors périmètre* : borner les styles, que `app.html` porte en ligne ; borner les
 envois (`connect-src`, `form-action`).
 
+## Tranche « une lecture à la fois, et des échecs qui se lisent » (2026-12-24)
+
+Origine : essai de Kev du 2026-12-24, service vocal bloqué. « Transcription en
+cours… » et « Préparation de la lecture… » restaient affichés après l'échec, et
+chaque appui sur « Écouter » ajoutait une synthèse à la file du service.
+
+- [x] Un échec retire le message d'attente ; la raison reste dans la zone de refus,
+  le message tapé reste dans la sienne.
+- [x] Pendant la préparation, « Écouter » est grisé partout, même après un nouveau
+  rendu du fil, et un appui de plus n'envoie rien.
+- [x] Une nouvelle lecture arrête celle qui se joue : jamais deux voix à la fois.
+- [ ] Sur l'appareil de Kev : la dictée et la lecture à voix haute.
+
+*Hors périmètre* : annuler une synthèse déjà partie ; le délai de 30 s de
+l'interface, plus court que les 60 s que le relais vocal attend le poste.
+
 ## Correctifs « le jeton et l'ordre des écritures » (2026-12-22)
 
 Origine : analyse de l'écosystème du 2026-12-22, deux défauts reproduits.
