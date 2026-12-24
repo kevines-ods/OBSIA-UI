@@ -414,6 +414,8 @@ jobs:
           lancer python3 tests/test_rattachement_automatique.py
           # M5 (US-106) : « Projets en attente », serveur et page.
           lancer python3 tests/test_projets_en_attente.py
+          # M6 (US-107) : « Conversations closes », serveur et page.
+          lancer python3 tests/test_conversations_closes.py
           lancer python3 tests/test_carnets_du_menu_page.py
           # Menu Conversations (US-110) : projets repliés, dépliés retenus au serveur.
           lancer python3 tests/test_projets_deplies.py

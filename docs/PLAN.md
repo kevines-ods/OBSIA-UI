@@ -1945,6 +1945,12 @@ rapproche.
   `chantiers.projets`/`projets_en_attente`, `projet` à `POST /sessions`,
   fenêtre de M4 au projet, section repliée dans le menu ; 6 mutations prises
   · `a84b597`, `b989b05` · ligne de `verifier.yml` à poser par Kev
+- 2026-12-23 · M6 · `test_conversations_closes` (serveur : `carnet_clos` à
+  sa place, rouvert, gelé sous `MEMOIRES/`, introuvable, `en attente`, nom
+  double, écrire dans une close ; page Chromium `conversations_closes.mjs`,
+  bureau et téléphone) rouge puis vert ; `chantiers.carnets_clos`, section
+  repliée en bas du menu ; 6 mutations prises · `83b7c8f`, `f4622b2` · ligne
+  de `verifier.yml` à poser par Kev
 
 ### Hors périmètre
 

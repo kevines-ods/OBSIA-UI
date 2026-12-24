@@ -54,6 +54,7 @@ const RELEVE = `(() => {
     projets,
     boutonCarnets: !!document.querySelector("#panneau-gauche .bouton-carnets"),
     sessions: [...document.querySelectorAll("#liste-sessions .nom-conv")].map((b) => b.textContent.trim()),
+    closes: [...document.querySelectorAll("#liste-conversations-closes .nom-conv")].map((b) => b.textContent.trim()),
   };
 })()`;
 

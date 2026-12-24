@@ -142,15 +142,18 @@ class SessionsMixin:
     def _get_sessions(self, chemin: str, morceaux: list[str]) -> None:
         donnees = self.deps.config.dossier_donnees
         lus = etats.lus(donnees).tous()
+        toutes = self.deps.magasin.lister()
+        # M6 (US-107) : une conversation dont le carnet est clos a sa section.
+        clos = chantiers.carnets_clos(self.deps.config.chemin_coffre, [s.chantier for s in toutes if s.chantier])
         sessions = []
-        for s in self.deps.magasin.lister():
+        for s in toutes:
             # M1b-4 : un bilan de boucle attend la personne.
             bilan = module_boucle.bilans(donnees).obtenir(s.id) is not None
             boucle = module_boucle.REGISTRE.obtenir(s.id)
             sessions.append({
                 "id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
                 "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
-                "chantier": s.chantier, "bilan_en_attente": bilan,
+                "chantier": s.chantier, "carnet_clos": s.chantier in clos, "bilan_en_attente": bilan,
                 # M2 (US-101) : le symbole du menu, le plus urgent.
                 "etat": etats.etat_de_conversation(
                     s, self.deps.magasin.tours_en_vol_ids(s.id), lu=lus.get(s.id, ""), bilan=bilan,

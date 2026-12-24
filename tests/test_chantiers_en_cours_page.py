@@ -14,9 +14,9 @@ mesuré dans un vrai Chromium.
   6. aria-current marque la ligne du chantier de la session ouverte.
   7. Un clic sur un chantier sans session ouvre une session neuve sur ce
      chantier (et le nombre de sessions augmente d'exactement 1).
-  8. « Sessions » liste les sessions sans chantier, plus les sessions dont
-     le chantier n'est plus en cours (carnet clos) — mais pas les sessions
-     de chantier en cours (US-68 + correction FAIBLE résiduel).
+  8. « Sessions » liste les sessions sans chantier — mais pas les sessions
+     de chantier en cours (US-68) ; une session sur carnet clos va dans
+     « Conversations closes » (M6, US-107).
   9. Régression BLOQUANT relecture PR #93 : un chantier avec deux carnets
      `en cours` (gamma) — la session est sur l'ancien carnet ; depuis M3
      (une ligne par carnet), la ligne de l'ancien carnet porte la date de la
@@ -337,10 +337,10 @@ def main():
         ls = vu.get("liste-sessions", {})
         ids_sessions = ls.get("ids") or []
         verifier(
-            "8. « Sessions » liste sans-chantier + orphelines, pas les chantiers en cours (US-68 + FAIBLE résiduel)",
-            s1 in ids_sessions and s5 in ids_sessions
+            "8. « Sessions » liste les sans-chantier, pas les chantiers en cours ni les closes (US-68, US-107)",
+            s1 in ids_sessions and s5 not in ids_sessions and s5 in (ls.get("closes") or [])
             and s2 not in ids_sessions and s3 not in ids_sessions and s4 not in ids_sessions,
-            f"ids={ids_sessions}, s1={s1}, s2={s2}, s3={s3}, s4={s4}, s5={s5}",
+            f"ids={ids_sessions}, closes={ls.get('closes')}, s1={s1}, s2={s2}, s3={s3}, s4={s4}, s5={s5}",
         )
 
         # 9. Régression BLOQUANT relecture PR #93 : le chantier gamma a deux
@@ -372,16 +372,17 @@ def main():
 
         # 11. FAIBLE résiduel relecture PR #93 : une session dont le carnet
         #     est passé à `clos` (delta, s5) doit apparaître dans « Sessions »
-        #     — elle ne doit pas disparaître du panneau. Elle ne doit pas
+        #     — depuis M6 (US-107), dans « Conversations closes » — : elle ne
+        #     doit pas disparaître du panneau. Elle ne doit pas
         #     apparaître dans « Chantiers en cours » (le chantier n'est plus
         #     en cours).
         so = vu.get("sessions-orphelines", {})
         ids_sessions_11 = so.get("idsSessions") or []
         ids_chantiers_11 = so.get("idsChantiers") or []
         verifier(
-            "11. session sur carnet clos listée dans « Sessions », pas dans « Chantiers en cours » (FAIBLE résiduel)",
-            s5 in ids_sessions_11 and s5 not in ids_chantiers_11,
-            f"idsSessions={ids_sessions_11}, idsChantiers={ids_chantiers_11}, s5={s5}",
+            "11. session sur carnet clos listée dans « Conversations closes », ni dans « Sessions » ni dans « Chantiers en cours » (FAIBLE résiduel, US-107)",
+            s5 in (so.get("idsCloses") or []) and s5 not in ids_sessions_11 and s5 not in ids_chantiers_11,
+            f"idsSessions={ids_sessions_11}, idsChantiers={ids_chantiers_11}, idsCloses={so.get('idsCloses')}, s5={s5}",
         )
 
     finally:

@@ -168,6 +168,53 @@ def projets_en_attente(chemin_coffre: str, tous: list[Chantier] | None = None) -
     return [n for n in projets(chemin_coffre) if n not in ouverts]
 
 
+#: Le statut d'un carnet clos (§6), et le dossier où un carnet clos se gèle.
+STATUT_CLOS = "clos"
+DOSSIER_MEMOIRES = "MEMOIRES"
+
+
+def _statut(chemin_carnet: str) -> str:
+    try:
+        with open(chemin_carnet, "r", encoding="utf-8") as f:
+            entete, _ = vault.lire_frontmatter(f.read())
+    except (OSError, ValueError):
+        return ""
+    return str(entete.get("statut", "")).strip()
+
+
+def carnets_clos(chemin_coffre: str, carnets) -> set[str]:
+    """M6 (US-107) : ceux de ces carnets (chemins relatifs au coffre) qui sont
+    clos — à leur place, ou gelés sous `MEMOIRES/`, où ils se retrouvent par
+    leur nom, unique dans le coffre (§6).
+
+    Rien ne se devine : un carnet introuvable, un statut autre que `clos` ou un
+    nom trouvé deux fois sous `MEMOIRES/` ne sont pas clos.
+    """
+    racine = os.path.realpath(chemin_coffre)
+    clos: set[str] = set()
+    absents: dict[str, list[str]] = {}
+    for carnet in set(carnets):
+        chemin = os.path.realpath(os.path.join(racine, carnet))
+        if not chemin.startswith(racine + os.sep):
+            continue
+        if os.path.isfile(chemin):
+            if _statut(chemin) == STATUT_CLOS:
+                clos.add(carnet)
+        else:
+            absents.setdefault(os.path.basename(chemin), []).append(carnet)
+    if not absents:
+        return clos
+    trouves: dict[str, list[str]] = {}
+    for dossier, _, fichiers in os.walk(os.path.join(racine, DOSSIER_MEMOIRES)):
+        for nom in fichiers:
+            if nom in absents:
+                trouves.setdefault(nom, []).append(os.path.join(dossier, nom))
+    for nom, chemins in trouves.items():
+        if len(chemins) == 1 and _statut(chemins[0]) == STATUT_CLOS:
+            clos.update(absents[nom])
+    return clos
+
+
 def lister_chantiers(chemin_coffre: str, tous: list[Chantier] | None = None) -> list[Chantier]:
     """Les chantiers en cours du coffre, le plus récemment touché en premier.
 

@@ -183,7 +183,9 @@ async function main() {
   const listeSessions = await evaluer(`(() => {
     const ids = [...document.querySelectorAll("#liste-sessions button[data-ouvrir-session]")]
       .map((b) => b.dataset.ouvrirSession);
-    return { ids };
+    const closes = [...document.querySelectorAll("#liste-conversations-closes button[data-ouvrir-session]")]
+      .map((b) => b.dataset.ouvrirSession);
+    return { ids, closes };
   })()`);
   emettre({ scenario: "liste-sessions", ...listeSessions });
 
@@ -235,14 +237,17 @@ async function main() {
 
   // 11. FAIBLE résiduel relecture PR #93 : une session dont le carnet est
   //     passé à `clos` (delta) ne doit apparaître dans aucune des deux
-  //     sections sans la correction — elle doit être listée dans « Sessions ».
+  //     sections sans la correction — elle doit être listée dans « Sessions »,
+  //     depuis M6 (US-107) dans « Conversations closes ».
   //     s5 est créée côté Python sur le carnet clos de delta.
   const sessionsOrphelines = await evaluer(`(() => {
     const ids = [...document.querySelectorAll("#liste-sessions button[data-ouvrir-session]")]
       .map((b) => b.dataset.ouvrirSession);
     const chantiersIds = [...document.querySelectorAll("#liste-chantiers-gauche > li > .bloc-nom button[data-ouvrir-session]")]
       .map((b) => b.dataset.ouvrirSession);
-    return { idsSessions: ids, idsChantiers: chantiersIds };
+    const closesIds = [...document.querySelectorAll("#liste-conversations-closes button[data-ouvrir-session]")]
+      .map((b) => b.dataset.ouvrirSession);
+    return { idsSessions: ids, idsChantiers: chantiersIds, idsCloses: closesIds };
   })()`);
   emettre({ scenario: "sessions-orphelines", ...sessionsOrphelines });
 
