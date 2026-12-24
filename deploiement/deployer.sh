@@ -78,6 +78,8 @@
 #                      demande de mise à jour (défaut : $DEPOT/data, comme config.py)
 #   OBSIA_UI_CI_API    la racine de l'API du dépôt, où lire les contrôles (sinon
 #                      déduite de l'amont : https://api.github.com/repos/<qui>/<quoi>)
+#   OBSIA_UI_CI_ATTENTE_MAX  au-delà (secondes, défaut 10800), une CI toujours en
+#                      cours fait sortir le passage en échec, et la trace le dit
 #   OBSIA_UI_DEPLOIEMENT  le nom des unités du déployeur (défaut : obsia-ui-deploiement)
 #
 # Le mode (cadrage du menu « Mise à jour », M2) : OBSIA_UI_MISE_A_JOUR=auto|manuel,
@@ -418,13 +420,26 @@ print(etat, ", ".join(n for n in exiges if n in noms))' "$CONTROLES_CI" 2>/dev/n
     CI_DETAIL="${verdict#* }"
 }
 
-# Une retenue se dit une fois par sommet et par raison : le timer repasse toutes
+# Une retenue se dit une fois par sommet et par état : le timer repasse toutes
 # les cinq minutes, et une CI rouge y laisserait trois cents lignes par jour.
-MARQUE_CI="${VERROU}.ci"
+# La marque « <sommet>:<état> <depuis> » vit dans les données, jamais dans /tmp.
+MARQUE_CI="$DONNEES/retenue-par-la-ci"
+CI_ATTENTE_MAX="${OBSIA_UI_CI_ATTENTE_MAX:-10800}"
 consigner_une_fois() {
-    [ "$(cat "$MARQUE_CI" 2>/dev/null || true)" = "$*" ] && return 0
-    consigner "$*"
-    printf '%s\n' "$*" >"$MARQUE_CI" 2>/dev/null || true
+    local cle="$1" lu=""
+    read -r lu _ 2>/dev/null <"$MARQUE_CI" || true
+    [ "$lu" = "$cle" ] && return 0
+    consigner "$2"
+    { mkdir -p "$DONNEES" && printf '%s %s\n' "$cle" "$(date +%s)" >"$MARQUE_CI"; } 2>/dev/null || true
+}
+# Vrai si le commit $1 attend sa CI depuis plus de CI_ATTENTE_MAX : une CI qui
+# ne finit jamais gèlerait sinon les déploiements en sortie 0, sans signal.
+ci_sans_verdict() {
+    local lu="" depuis=""
+    read -r lu depuis 2>/dev/null <"$MARQUE_CI" || true
+    [ "$lu" = "$1:sans-verdict" ] && return 0
+    [ "$lu" = "$1:en-cours" ] && [[ "$depuis" =~ ^[0-9]+$ ]] \
+        && [ $(( $(date +%s) - depuis )) -ge "$CI_ATTENTE_MAX" ]
 }
 
 installer_timer() {
@@ -603,23 +618,32 @@ if [ "$commande" = "forcer" ]; then
     consigner "forcé $LOIN : la CI n'a pas été lue"
 else
     lire_ci "$LOIN"
+    if [ "$CI_ETAT" = "en-cours" ] && ci_sans_verdict "$LOIN"; then
+        CI_ETAT="sans-verdict"
+    fi
     case "$CI_ETAT" in
     vert) ;;
     en-cours)
-        consigner_une_fois "reporté $LOIN : CI en cours ($CI_DETAIL)"
+        consigner_une_fois "$LOIN:en-cours" "reporté $LOIN : CI en cours ($CI_DETAIL)"
         VERDICT="reportée : CI en cours ($CI_DETAIL)"
         REMETTRE_DEMANDE=1
         exit 0
         ;;
+    sans-verdict)
+        echo "La CI de $LOIN n'a toujours pas fini ($CI_DETAIL) — pas de déploiement. En urgence : $0 forcer" >&2
+        consigner_une_fois "$LOIN:sans-verdict" "refus $LOIN : CI sans verdict depuis plus de $CI_ATTENTE_MAX s ($CI_DETAIL)"
+        VERDICT="refus : CI sans verdict ($CI_DETAIL)"
+        exit 1
+        ;;
     rouge)
         echo "La CI de $LOIN est rouge ($CI_DETAIL) — pas de déploiement." >&2
-        consigner_une_fois "refus $LOIN : CI rouge ($CI_DETAIL)"
+        consigner_une_fois "$LOIN:rouge" "refus $LOIN : CI rouge ($CI_DETAIL)"
         VERDICT="refus : CI rouge ($CI_DETAIL)"
         exit 1
         ;;
     *)
         echo "La CI de $LOIN ne se lit pas ($CI_DETAIL) — pas de déploiement. En urgence : $0 forcer" >&2
-        consigner_une_fois "refus $LOIN : CI illisible ($CI_DETAIL)"
+        consigner_une_fois "$LOIN:illisible" "refus $LOIN : CI illisible ($CI_DETAIL)"
         VERDICT="refus : CI illisible ($CI_DETAIL)"
         exit 1
         ;;

@@ -53,6 +53,17 @@ def commander(cwd, *args, env=None):
     return subprocess.run(args, cwd=cwd, env=e, capture_output=True, text=True, timeout=120)
 
 
+def noms_des_controles(workflow):
+    """Les noms que GitHub donne aux contrôles d'un workflow : le `name:` de
+    chaque tâche s'il existe, sinon son identifiant."""
+    morceaux = re.split(r"^  ([A-Za-z_][A-Za-z0-9_-]*):[ ]*(?:#.*)?$", workflow.split("\njobs:\n", 1)[1], flags=re.M)
+    noms = set()
+    for identifiant, corps in zip(morceaux[1::2], morceaux[2::2]):
+        nom = re.search(r"^    name:[ ]*(.+?)[ ]*(?: #.*)?$", corps, re.M)
+        noms.add(nom.group(1).strip("\"'") if nom else identifiant)
+    return noms
+
+
 OCCUPATION = {"occupe": False}
 
 # Les contrôles GitHub du commit visé, tels que l'API publique les rend :
@@ -281,12 +292,17 @@ def main():
         CI.update(code=code, corps=corps,
                   controles={**CI_VERTE, **{n.replace("_", "-"): v for n, v in controles.items()}})
 
+    marque = os.path.join(env["OBSIA_UI_DATA"], "retenue-par-la-ci")
+
+    def oublier_la_retenue():
+        if os.path.exists(marque):
+            os.remove(marque)
+
     def retenu(libelle, code_attendu, mot, **variantes):
         """Le passage ne déploie pas, le dit une fois dans la trace, et le
         passage suivant ne répète pas la même ligne."""
         # Chaque cas repart sans mémoire de la ligne du cas précédent.
-        if os.path.exists(env["OBSIA_UI_VERROU"] + ".ci"):
-            os.remove(env["OBSIA_UI_VERROU"] + ".ci")
+        oublier_la_retenue()
         avant = trace_lue()
         r = passer(**variantes)
         nouvelles = trace_lue()[len(avant):]
@@ -303,6 +319,24 @@ def main():
     retenu("CI en cours : rien ne bouge, sortie 0, la trace le dit", 0, "CI en cours")
     verifier("les contrôles lus sont ceux du commit visé, pas de la branche",
              CI["demandes"] and all(f"/commits/{vise}/check-runs" in d for d in CI["demandes"]), str(CI["demandes"][-1:]))
+    # Les contrôles finissent un à un : le même sommet ne se redit pas.
+    avant = trace_lue()
+    ci(verifier=("in_progress", None), couverture=("in_progress", None))
+    passer()
+    verifier("la liste des contrôles en attente change : toujours une seule ligne", trace_lue() == avant,
+             repr(trace_lue()[len(avant):]))
+    # Une CI qui ne finit jamais ne gèle pas les déploiements en silence.
+    r = passer(OBSIA_UI_CI_ATTENTE_MAX=0)
+    nouvelles = trace_lue()[len(avant):]
+    verifier("attente de la CI dépassée : sortie 1, une ligne distincte, rien ne bouge",
+             r.returncode == 1 and "CI sans verdict" in nouvelles and vise in nouvelles and tete() == premier,
+             f"rc={r.returncode} {nouvelles!r}")
+    avant = trace_lue()
+    r = passer(OBSIA_UI_CI_ATTENTE_MAX=0)
+    verifier("… redite par la sortie 1, pas par la trace", r.returncode == 1 and trace_lue() == avant,
+             f"rc={r.returncode} {trace_lue()[len(avant):]!r}")
+    verifier("la mémoire de la retenue vit dans les données, pas à côté du verrou",
+             os.path.exists(marque) and not os.path.exists(env["OBSIA_UI_VERROU"] + ".ci"))
     ci(verifier=("completed", "failure"))
     retenu("CI rouge : rien ne bouge, sortie 1, la trace nomme le contrôle", 1, "CI rouge (verifier")
     ci(couverture=("completed", "cancelled"))
@@ -369,7 +403,11 @@ def main():
 
     # Un contrôle ajouté ou renommé dans la CI doit l'être aussi au déployeur.
     with open(os.path.join(RACINE, ".github", "workflows", "verifier.yml"), encoding="utf-8") as f:
-        taches = set(re.findall(r"^  ([a-z][a-z-]*):$", f.read().split("\njobs:\n", 1)[1], re.M))
+        taches = noms_des_controles(f.read())
+    verifier("le nom d'un contrôle est le `name:` de sa tâche, sinon son identifiant",
+             noms_des_controles("on:\n  push:\njobs:\n  a_1:\n    name: Vérifier (suites)  # note\n    steps:\n"
+                                "      - name: pas\n  node20:  # note\n    steps:\n      - name: pas\n")
+             == {"Vérifier (suites)", "node20"})
     with open(DEPLOYER, encoding="utf-8") as f:
         exiges = re.search(r'^CONTROLES_CI="([^"]*)"', f.read(), re.M)
     verifier("les contrôles exigés sont les tâches de verifier.yml, plancher excepté (PR seulement)",

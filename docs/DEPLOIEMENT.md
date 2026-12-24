@@ -20,12 +20,13 @@ visé**, sans jeton (dépôt public). Quatre sont exigés : `verifier`, `couvert
 |---|---|---|
 | verte : les quatre ont réussi | il déploie | 0 |
 | en cours, ou pas encore créée | rien ; le passage suivant relit | 0 |
+| toujours en cours après trois heures (`OBSIA_UI_CI_ATTENTE_MAX`, en secondes) | rien, mais le passage échoue : la CI est à regarder | 1 |
 | rouge : échec, annulation ou saut d'un contrôle exigé | rien ; relancer la CI ou fusionner un correctif | 1 |
 | illisible : GitHub injoignable, limite de requêtes, réponse inattendue | rien ; le passage suivant relit | 1 |
 
-La trace le dit **une fois** par sommet et par raison. Une demande déposée par
+La trace le dit **une fois** par sommet et par état. Une demande déposée par
 l'interface attend tant que la CI est en cours ; elle est refusée, avec la
-raison, si la CI est rouge ou illisible. Une fusion est donc servie quelques
+raison, si la CI est rouge, illisible ou sans verdict. Une fusion est donc servie quelques
 minutes plus tard qu'avant : le temps de la CI.
 
 **En urgence**, `deployer.sh forcer` déploie sans lire la CI, même en mode
