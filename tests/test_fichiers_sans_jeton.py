@@ -62,7 +62,7 @@ ENTETES_SCRIPT = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Po
 ENTETES_ICONES = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"}
 ATTENDU = {
     "/": ("app.html", "text/html; charset=utf-8",
-          {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'",
+          {"X-Frame-Options": "DENY", "Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"}),
     "/app.css": ("app.css", "text/css; charset=utf-8",
                  {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",

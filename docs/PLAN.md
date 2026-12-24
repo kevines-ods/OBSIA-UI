@@ -2085,6 +2085,19 @@ Origine : analyse de l'écosystème du 2026-12-22, deux défauts reproduits.
 *Hors périmètre* : la clé age lisible par un agent hors bac, et les autres clés
 transmises aux agents ACP (S7, ou un compte séparé).
 
+## Tranche « la page n'exécute que ses propres scripts » (2026-12-24)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; la page garde le jeton dans le
+navigateur et ne bornait pas ses scripts.
+
+- [x] La page n'exécute que les fichiers de script du serveur ; en ligne, `data:`,
+  `blob:`, gestionnaire et lien `javascript:` sont refusés — `test_page_sans_jeton`,
+  rouge sur l'ancien en-tête.
+- [x] Aucun écran n'y perd : les suites navigateur ne relèvent aucun autre refus.
+- [ ] Sur l'appareil de Kev : la dictée, la lecture à voix haute et le terminal.
+
+*Hors périmètre* : borner les styles, que `app.html` porte en ligne.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
