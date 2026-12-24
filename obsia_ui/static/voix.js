@@ -78,25 +78,39 @@ function retirerVoix(texte) {
 // Le refus, lui, se lève exactement comme ailleurs (`Refus` porte le message du
 // serveur, qui nomme déjà le service) — c'est ce qui fait que la voix n'a pas
 // ses propres règles d'erreur.
-async function appelAudio(chemin, corps, entetes) {
-  let rep;
+//
+// L'attente est bornée (2026-12-24) : le serveur coupe un service muet, mais une
+// connexion figée entre lui et la page ne rendrait jamais rien. La marge laisse
+// au serveur le temps de dire son refus ; la limite couvre le corps, `lire`
+// compris (`json` ou `blob`).
+async function appelAudio(chemin, corps, entetes, lire) {
+  const limite = (voixEtat.delai ?? 30) + 15;
+  const coupure = new AbortController();
+  const minuterie = setTimeout(() => coupure.abort(), limite * 1000);
   try {
-    rep = await fetch(chemin, {
+    const rep = await fetch(chemin, {
       method: "POST",
       headers: Object.assign({ "Authorization": "Bearer " + jeton }, entetes),
       body: corps,
+      signal: coupure.signal,
     });
+    if (!rep.ok) {
+      const donnees = await rep.json().catch(() => null);
+      throw new Refus(rep.status, donnees && donnees.erreur
+        ? donnees.erreur
+        : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
+    }
+    return await rep[lire]();
   } catch (e) {
+    if (e instanceof Refus) throw e;
+    if (coupure.signal.aborted) {
+      throw new Refus(0, `OBSIA-UI n'a pas répondu à temps (${limite} s) : la connexion est peut-être coupée. Réessayez.`);
+    }
     throw new Refus(0, "OBSIA-UI ne répond pas — l'interface n'a pas pu le joindre. "
       + "Vérifiez qu'il tourne, puis rechargez la page. (" + e.message + ")");
+  } finally {
+    clearTimeout(minuterie);
   }
-  if (!rep.ok) {
-    const donnees = await rep.json().catch(() => null);
-    throw new Refus(rep.status, donnees && donnees.erreur
-      ? donnees.erreur
-      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
-  }
-  return rep;
 }
 
 // Envoie un son au service de reconnaissance vocale et pose le texte rendu.
@@ -106,11 +120,10 @@ function envoyerDictee(blob, nom) {
     direVoix(attente);
     let donnees;
     try {
-      const rep = await appelAudio("/voix/dictee", blob, {
+      donnees = await appelAudio("/voix/dictee", blob, {
         "Content-Type": blob.type || "application/octet-stream",
         "X-Nom-Fichier": nom || "dictee.webm",
-      });
-      donnees = await rep.json();
+      }, "json");
     } finally {
       // Un échec se lit dans la zone de refus : rien n'est plus en cours.
       retirerVoix(attente);
@@ -203,12 +216,12 @@ async function ecouter(index) {
   bloquerEcoute(true);
   await tenter(async () => {
     direVoix(attente);
-    const rep = await appelAudio(
+    const son = await appelAudio(
       "/voix/ecoute",
       JSON.stringify({ texte: typeof texteAEcouter === "function" ? texteAEcouter(tour.reponse) : tour.reponse }),
       { "Content-Type": "application/json" },
+      "blob",
     );
-    const son = await rep.blob();
     const url = URL.createObjectURL(son);
     const audio = new Audio(url);
     audio.onended = () => URL.revokeObjectURL(url);

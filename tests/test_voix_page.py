@@ -6,7 +6,8 @@
      qui se joue : jamais deux voix à la fois.
   3. Un échec retire « Préparation… » ou « Transcription en cours… », laisse la
      raison dans la zone de refus, et permet de réessayer.
-  4. Une lecture ne retire que son propre message, pas celui de la dictée.
+  4. Une connexion figée se libère seule, et un son tardif ne se joue pas.
+  5. Une lecture ne retire que son propre message, pas celui de la dictée.
 
 Usage : python3 tests/test_voix_page.py
 """
@@ -109,7 +110,7 @@ def main():
         if not verifier("node est disponible pour l'épreuve de la page", bool(node)):
             return
         vu, sortie = derouler(node, coffre)
-        complet = sortie.returncode == 0 and "message-d-un-autre" in vu
+        complet = sortie.returncode == 0 and "connexion-figee" in vu
         if not complet:
             print(sortie.stdout[-3000:])
             print(sortie.stderr[-3000:])
@@ -142,6 +143,13 @@ def main():
         verifier("dictée en échec : le message déjà tapé reste", d.get("champ") == "déjà tapé", str(d))
         m = vu.get("message-d-un-autre", {})
         verifier("une lecture en échec laisse le message de la dictée", m.get("etat") == "Parlez…", str(m))
+        c = vu.get("connexion-figee", {})
+        verifier("connexion figée : les boutons se libèrent seuls", c.get("pendant") == [True, True]
+                 and c.get("grises") == [False, False] and c.get("etat") == "", str(c))
+        verifier("connexion figée : la raison se dit", "pas répondu à temps" in (c.get("refus") or ""), str(c))
+        verifier("connexion figée : un son tardif ne se joue pas", c.get("sonTardif") == 0, str(c))
+        verifier("connexion figée : la dictée se libère aussi", c.get("dictee") == "", str(c))
+        verifier("son figé en route : les boutons se libèrent", c.get("corpsFige") == [False, False], str(c))
     finally:
         shutil.rmtree(coffre, ignore_errors=True)
     print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout est vert.")

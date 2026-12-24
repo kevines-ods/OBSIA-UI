@@ -14,7 +14,9 @@ try {
     const essai = window.essai = { demandes: [], sons: [] };
     // Seules les routes de la voix répondent : aucun rafraîchissement ne vient
     // redessiner le fil au milieu d'un scénario.
-    window.fetch = (chemin) => new Promise((rendre, casser) => {
+    window.fetch = (chemin, options = {}) => new Promise((rendre, casser) => {
+      essai.derniereOption = options;
+      if (options.signal) options.signal.addEventListener("abort", () => casser(options.signal.reason));
       if (String(chemin).startsWith("/voix/")) essai.demandes.push({ chemin, rendre, casser });
     });
     window.Audio = class {
@@ -104,6 +106,35 @@ try {
     e.demandes.at(-1).rendre(e.panne());
     await e.souffler();
     return { etat: e.etat() };
+  })()`)) });
+
+  // La connexion se fige : ni réponse, ni erreur. La page attend le délai du
+  // serveur plus sa marge de 15 s ; -14,8 ramène cette attente à 0,2 s.
+  emettre({ scenario: "connexion-figee", ...(await evaluer(`(async () => {
+    const e = window.essai, sons = e.sons.length, delai = voixEtat.delai;
+    const laisserPasser = () => new Promise((r) => setTimeout(r, 400));
+    voixEtat.delai = -14.8;
+    e.boutons()[0].click();
+    await e.souffler();
+    const vu = { pendant: e.grises() };
+    await laisserPasser();
+    Object.assign(vu, { grises: e.grises(), etat: e.etat(), refus: e.refus() });
+    e.demandes.at(-1).rendre(e.son());
+    await e.souffler();
+    vu.sonTardif = e.sons.length - sons;
+    envoyerDictee(new Blob(["x"], { type: "audio/webm" }), "dictee.webm");
+    await laisserPasser();
+    vu.dictee = e.etat();
+    // Le son commence à arriver, puis se fige : la même limite vaut.
+    e.boutons()[0].click();
+    await e.souffler();
+    const { signal } = e.derniereOption;
+    e.demandes.at(-1).rendre(new Response(new ReadableStream({
+      start(flux) { signal.addEventListener("abort", () => flux.error(signal.reason)); } })));
+    await laisserPasser();
+    vu.corpsFige = e.grises();
+    voixEtat.delai = delai;
+    return vu;
   })()`)) });
 } finally {
   fermer();

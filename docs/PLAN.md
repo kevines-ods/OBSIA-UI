@@ -2099,6 +2099,7 @@ chaque appui sur « Écouter » ajoutait une synthèse à la file du service.
 - [x] Pendant la préparation, « Écouter » est grisé partout, même après un nouveau
   rendu du fil, et un appui de plus n'envoie rien.
 - [x] Une nouvelle lecture arrête celle qui se joue : jamais deux voix à la fois.
+- [x] Une connexion figée se libère seule, 15 s après le délai du serveur.
 - [ ] Sur l'appareil de Kev : la dictée et la lecture à voix haute.
 
 *Hors périmètre* : annuler une synthèse déjà partie ; le délai de 30 s de

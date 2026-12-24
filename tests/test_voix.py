@@ -459,7 +459,8 @@ def main():
             "GET /voix rend l'état des deux services",
             statut == 200
             and charge["dictee"]["disponible"] is True
-            and charge["ecoute"]["nom"] == "synthèse vocale",
+            and charge["ecoute"]["nom"] == "synthèse vocale"
+            and charge["delai"] == cfg.voix_delai,
             f"{statut} {charge}",
         )
         statut, charge = requete(port, "GET", "/voix", avec_jeton=False)
