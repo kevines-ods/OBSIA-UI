@@ -299,6 +299,7 @@ python3 tests/test_retours_serie_2_page.py              # série 2 : panneaux qu
 python3 tests/test_voix.py      # la voix : deux services absents, nommés, sans dépendance ajoutée
 python3 tests/test_reglages_voix.py   # Configuration → Voix : réglages STT/TTS hors coffre, aucune clé, « tester »
 python3 tests/test_fil_mobile_page.py # le fil sur téléphone : menu « + », micro grisé ou actif, page Voix (Chromium)
+python3 tests/test_voix_page.py       # une lecture à la fois, aucun message d'attente après un échec de la voix (Chromium)
 python3 tests/test_tableaux_markdown.py # les tableaux Markdown des réponses : vrai tableau HTML, échappé, défilant sur téléphone (Chromium)
 python3 tests/test_chromium_attend_la_page.py # une navigation de tests/chromium.mjs rend la main page chargée : un script servi en 3 s a tourné (Chromium)
 python3 tests/test_secrets.py    # le fichier de service sops+age : écriture par flux, refus dit, clé hors du registre

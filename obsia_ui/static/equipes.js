@@ -617,7 +617,7 @@ function rendreTour(tour, index, agentSession) {
   // « Écouter » n'existe que si la synthèse vocale est configurée, et seulement
   // sur un tour qui a quelque chose à lire : un bouton muet est un mensonge.
   if (tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible) {
-    html += `<button class="ecouter" type="button" data-ecouter="${index}">Écouter</button>`;
+    html += `<button class="ecouter" type="button" data-ecouter="${index}" aria-disabled="${lecturePreparee}">Écouter</button>`;
   }
   html += `</div>`;
 
