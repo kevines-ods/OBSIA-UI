@@ -287,6 +287,11 @@ function afficherProjet(etat) {
   // Sans projet, seul un nom choisi s'affiche (relecture PR #103, FAIBLE 2).
   const texte = projet ? (parle ? `${projet} · ${nom}` : projet) : (parle ? nom : "");
   etiquette.hidden = !texte;
+  // O1 (US-111) : le dossier du projet — la page qu'ouvre l'étiquette.
+  const dossier = etat ? (etat.chantier ? projetDeCarnet(etat.chantier) : etat.projet || "") : "";
+  if (etiquette.dataset && (etiquette.dataset.projet || "") !== dossier) {
+    if (dossier) etiquette.dataset.projet = dossier; else delete etiquette.dataset.projet;
+  }
   etiquette.textContent = texte;
   const dit = projet ? `Projet : ${projet}${parle ? ` — conversation : ${nom}` : ""}` : (texte ? `Conversation : ${nom}` : "");
   if (dit) etiquette.setAttribute("aria-label", dit); else etiquette.removeAttribute("aria-label");
@@ -305,7 +310,7 @@ function rendreTache(etat, aucuneSession = false) {
   // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
   afficherJauge(etat.usage_contexte);
   // L'alerte du seuil, elle, entre dans le fil.
-  const alerteContexte = alerteDeContexte(etat.usage_contexte);
+  const alerteContexte = alerteDeContexte(etat.usage_contexte) + mentionDeVersion(etat);
   if (!etat.tours || etat.tours.length === 0) {
     const vide = aucuneSession
       ? "Aucune session en cours. Démarrez-en une pour voir son état ici."

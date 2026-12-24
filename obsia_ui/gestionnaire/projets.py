@@ -116,4 +116,5 @@ class ProjetsMixin:
             if version is not None:
                 return version, {"source": "equipe", "raison": ""}
         version = self._version_pour_agent(agent)
-        return version, {"source": "defaut" if version else "aucune", "raison": raison}
+        return version, {"source": "defaut" if version else "aucune", "raison": raison,
+                         "version": version["nom"] if version else ""}

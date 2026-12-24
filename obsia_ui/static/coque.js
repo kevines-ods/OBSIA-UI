@@ -398,6 +398,14 @@ function dossierDeCarnet(carnet) {
   return parties.length >= 3 ? parties.slice(0, -2).join("/") : "";
 }
 
+// O1 : le projet d'un carnet, par le **dossier** de premier niveau de
+// `PROJETS/` — la clé de sa configuration. Le champ `projet:` du carnet peut
+// s'écrire autrement.
+function projetDeCarnet(carnet) {
+  const parties = (carnet || "").split("/");
+  return parties.length > 2 && parties[0] === "PROJETS" ? parties[1] : "";
+}
+
 // US-68 (phase 24, tranche E3) : la section « Sessions » liste les sessions
 // **sans chantier**, plus — depuis la correction de la relecture PR #93 —
 // les sessions dont le chantier n'est **plus en cours** (carnet passé à
@@ -505,6 +513,8 @@ function carnetsEnCours() {
 
 const ICONE_RENOMMER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 const ICONE_SUPPRIMER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+// O1 (US-111) : deux curseurs — régler un projet, sans l'engrenage de Configuration.
+const ICONE_REGLER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1.5 5h7M12.5 5h2M1.5 11h2M7.5 11h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10.5" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5.5" cy="11" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 const ICONE_CARNET = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 1.5h5.5L13 5v9.5H4z M9.5 1.5V5H13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 
 // M3 (US-104) : « Chantiers en cours » range **une ligne par carnet ouvert**
@@ -559,8 +569,9 @@ function rendreChantiersEnCours() {
       const id = `carnets-du-projet-${rang}`;
       return `
       <li class="projet">
-        <button type="button" class="ligne-projet" data-deplier-projet="${attribut(c.carnet)}" aria-expanded="${c.deplie ? "true" : "false"}" aria-controls="${id}"><span class="chevron" aria-hidden="true">${c.deplie ? "▾" : "▸"}</span>${symboleEtat(plusUrgent(siennes))}<span class="bloc-projet"><span class="nom-projet" title="${attribut(c.dossier)}">${echapper(c.nom)}</span>
+        <div class="tete-projet"><button type="button" class="ligne-projet" data-deplier-projet="${attribut(c.carnet)}" aria-expanded="${c.deplie ? "true" : "false"}" aria-controls="${id}"><span class="chevron" aria-hidden="true">${c.deplie ? "▾" : "▸"}</span>${symboleEtat(plusUrgent(siennes))}<span class="bloc-projet"><span class="nom-projet" title="${attribut(c.dossier)}">${echapper(c.nom)}</span>
           <span class="sous">${carnets.length} carnet${carnets.length > 1 ? "s" : ""} ouvert${carnets.length > 1 ? "s" : ""}</span></span></button>
+          <button type="button" class="geste" data-regler-projet="${attribut(projetDeCarnet(c.carnet))}" aria-label="Régler le projet « ${attribut(projetDeCarnet(c.carnet))} »" title="Régler le projet">${ICONE_REGLER}</button></div>
         <ul class="carnets-du-projet" id="${id}" aria-label="Carnets ouverts de ${attribut(c.nom)}"${c.deplie ? "" : " hidden"}>${lignes}
         </ul>
       </li>`;
@@ -644,7 +655,7 @@ function fermerTiroir() {
 document.getElementById("fermer-tiroir").onclick = (e) => {
   // M7 : au téléphone, ‹ depuis la page d'un projet rend la liste d'où l'on
   // vient. Le clic s'arrête ici : au document, il la refermerait (« à côté »).
-  const versLaListe = document.getElementById("page-projet").style.display === "block" && matchMedia("(max-width: 899px)").matches;
+  const versLaListe = document.getElementById("page-projet").style.display === "block" && !pageProjetDepuisLeFil && matchMedia("(max-width: 899px)").matches;
   fermerTiroir();
   if (!versLaListe) return;
   if (e && e.stopPropagation) e.stopPropagation();
@@ -714,6 +725,9 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   // US-106, M7 : un projet en attente ouvre sa page.
   const attente = e.target.closest ? e.target.closest("button[data-projet-attente]") : null;
   if (attente) return ouvrirPageProjet(attente.dataset.projetAttente);
+  // O1 (US-111) : le réglage d'un projet en cours, sans déplier ses carnets.
+  const regler = e.target.closest ? e.target.closest("button[data-regler-projet]") : null;
+  if (regler) return ouvrirPageProjet(regler.dataset.reglerProjet, { equipe: true });
   const projet = e.target.closest ? e.target.closest("button[data-deplier-projet]") : null;
   if (projet) return basculerProjet(projet.dataset.deplierProjet);
   const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;
@@ -884,28 +898,34 @@ chargerSessions();
   }
   // Le titre de la conversation (et « OBSIA » quand il n'y en a pas) ouvre la
   // liste d'un toucher, au téléphone seulement : au bureau, la liste est déjà là.
+  // O1 (US-111) : quand la conversation a un projet, son nom ouvre la page du
+  // projet, au téléphone comme au bureau ; l'onglet Conversations garde la liste.
+  const etiquette = document.getElementById("projet-courant");
+  const projetDuTitre = (el) => (el === etiquette && el.dataset && el.dataset.projet) || "";
   const parTitre = (e) => {
-    if (!enTelephone()) return;
+    const projet = projetDuTitre(e.currentTarget);
+    if (!projet && !enTelephone()) return;
     if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
     if (e.preventDefault) e.preventDefault();
     if (e.stopPropagation) e.stopPropagation();
+    if (projet) { fermerMenus(); ouvrirPageProjet(projet, { equipe: true, depuisLeFil: true }); return; }
     gestes.conversations();
   };
-  const titres = [document.getElementById("titre-app"), document.getElementById("projet-courant")].filter(Boolean);
+  const titres = [document.getElementById("titre-app"), etiquette].filter(Boolean);
   for (const el of titres) {
     el.addEventListener("click", parTitre);
     el.addEventListener("keydown", parTitre);
   }
   // Au téléphone, le titre est un bouton : on l'atteint au clavier et un
-  // lecteur d'écran le dit. Au bureau, il redevient un simple titre.
+  // lecteur d'écran le dit. Au bureau, seul le nom d'un projet en est un.
   const roleDesTitres = () => {
     for (const el of titres) {
-      if (enTelephone()) {
+      if (enTelephone() || projetDuTitre(el)) {
         el.setAttribute("role", "button");
         el.setAttribute("tabindex", "0");
         // L'étiquette reste celle de la page (« Projet : … ») : on dit le
         // geste à côté, sans la remplacer.
-        el.setAttribute("aria-description", "Ouvre les conversations");
+        el.setAttribute("aria-description", projetDuTitre(el) ? "Règle le projet" : "Ouvre les conversations");
       } else {
         el.removeAttribute("role");
         el.removeAttribute("tabindex");
@@ -918,6 +938,8 @@ chargerSessions();
     const telephone = window.matchMedia("(max-width: 899px)");
     if (telephone.addEventListener) telephone.addEventListener("change", roleDesTitres);
   }
+  // Le projet change avec la conversation (`afficherProjet`).
+  if (etiquette) new MutationObserver(roleDesTitres).observe(etiquette, { attributes: true, attributeFilter: ["data-projet"] });
   const observateur = new MutationObserver(accorder);
   observateur.observe(gauche, { attributes: true, attributeFilter: ["class"] });
   // La liste des Réglages et Apparence vivent toutes deux dans cette zone.

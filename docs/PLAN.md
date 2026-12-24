@@ -2335,3 +2335,7 @@ la retirer plutôt que de l'intégrer.
   l'équipe, sinon sur la version de départ avec la raison (`origine_version`) ·
   `test_configuration_projet`, vu rouge puis vert · `84e41ba`. L'écran attend
   la page de projet de M7.
+- 2026-12-24 · O1, écran, sur M7 (`dddf503`) · équipe réglée dans la page du
+  projet, trois accès, avis dans le fil hors équipe, nom du projet touchable
+  sur 44 px · `test_configuration_projet_page` vu rouge puis vert, deux écrans
+  de plus à la garde du téléphone · lignes de `verifier.yml` à poser par Kev.

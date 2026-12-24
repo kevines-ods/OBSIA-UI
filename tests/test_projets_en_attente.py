@@ -133,8 +133,8 @@ def verifier_la_page(srv, version):
              and [p["nom"] for p in d.get("projets", [])] == ["beta", "Idées"], d)
     m = vu.get("page-agents", {})
     pm = m.get("page") or {}
-    verifier("7. bureau : un clic sur un projet ouvre sa page — son nom, et l'agent seul demandé",
-             vu.get("clic-projet", {}).get("trouve") and pm.get("nom") == "beta" and pm.get("questions") == ["Avec quel agent ?"]
+    verifier("7. bureau : un clic sur un projet ouvre sa page — son nom, l'agent seul demandé, les réglages dessous (O1)",
+             vu.get("clic-projet", {}).get("trouve") and pm.get("nom") == "beta" and pm.get("questions") == ["Avec quel agent ?", "Réglages du projet"]
              and [a["nom"] for a in pm.get("agents", [])] == ["assistant"] and not pm.get("versions"), pm)
     verifier("7. bureau : … le nombre de versions se dit, un agent sans version aussi, sans bouton",
              "1 version" in " ".join(a["texte"] for a in pm.get("agents", [])) and pm.get("sansVersion") == ["veilleur"], pm)

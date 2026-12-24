@@ -82,6 +82,14 @@ try {
   await cliquer("#page-projet button[data-agent-du-projet='batisseur']");
   await attendre(300);
   await relever("projet-version");
+  // O1 : l'équipe du projet, puis les versions d'un de ses agents.
+  await cliquer("#page-projet button[data-equipe-du-projet]");
+  await attendreQue(n.evaluer, `!!document.querySelector("#page-projet button[data-membre]")`, 5000);
+  await attendre(300);
+  await relever("projet-equipe");
+  await cliquer("#page-projet button[data-membre='batisseur']");
+  await attendre(300);
+  await relever("projet-equipe-version");
   await n.evaluer(`fermerTiroir(); tiroirConversations(false)`);
   await attendre(300);
 
