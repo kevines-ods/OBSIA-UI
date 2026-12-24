@@ -17,7 +17,7 @@ try {
     window.fetch = (chemin, options = {}) => new Promise((rendre, casser) => {
       essai.derniereOption = options;
       if (options.signal) options.signal.addEventListener("abort", () => casser(options.signal.reason));
-      if (String(chemin).startsWith("/voix/")) essai.demandes.push({ chemin, rendre, casser });
+      if (String(chemin).startsWith("/voix/") || String(chemin).endsWith("/pieces-jointes")) essai.demandes.push({ chemin, rendre, casser });
     });
     window.Audio = class {
       constructor() { this.joue = false; essai.sons.push(this); }
@@ -133,6 +133,13 @@ try {
       start(flux) { signal.addEventListener("abort", () => flux.error(signal.reason)); } })));
     await laisserPasser();
     vu.corpsFige = e.grises();
+    // Une pièce jointe passe par le même envoi, sans cette limite : un gros
+    // fichier sur un réseau lent met plus longtemps qu'une dictée.
+    leverRefus();
+    pieceJointe = new File(["x"], "capture.png", { type: "image/png" });
+    document.getElementById("bouton-lancer").onclick();  // sans conversation, le bouton est inactif
+    await laisserPasser();
+    vu.piece = { partie: e.demandes.at(-1).chemin.endsWith("/pieces-jointes"), refus: e.refus() };
     voixEtat.delai = delai;
     return vu;
   })()`)) });

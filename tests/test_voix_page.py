@@ -150,6 +150,8 @@ def main():
         verifier("connexion figée : un son tardif ne se joue pas", c.get("sonTardif") == 0, str(c))
         verifier("connexion figée : la dictée se libère aussi", c.get("dictee") == "", str(c))
         verifier("son figé en route : les boutons se libèrent", c.get("corpsFige") == [False, False], str(c))
+        verifier("une pièce jointe n'est pas coupée par la limite de la voix",
+                 c.get("piece") == {"partie": True, "refus": ""}, str(c))
     finally:
         shutil.rmtree(coffre, ignore_errors=True)
     print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout est vert.")

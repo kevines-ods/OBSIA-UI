@@ -78,36 +78,43 @@ function retirerVoix(texte) {
 // Le refus, lui, se lève exactement comme ailleurs (`Refus` porte le message du
 // serveur, qui nomme déjà le service) — c'est ce qui fait que la voix n'a pas
 // ses propres règles d'erreur.
-//
-// L'attente est bornée (2026-12-24) : le serveur coupe un service muet, mais une
-// connexion figée entre lui et la page ne rendrait jamais rien. La marge laisse
-// au serveur le temps de dire son refus ; la limite couvre le corps, `lire`
-// compris (`json` ou `blob`).
-async function appelAudio(chemin, corps, entetes, lire) {
+async function appelAudio(chemin, corps, entetes, signal) {
+  let rep;
+  try {
+    rep = await fetch(chemin, {
+      method: "POST",
+      headers: Object.assign({ "Authorization": "Bearer " + jeton }, entetes),
+      body: corps,
+      signal,
+    });
+  } catch (e) {
+    throw new Refus(0, "OBSIA-UI ne répond pas — l'interface n'a pas pu le joindre. "
+      + "Vérifiez qu'il tourne, puis rechargez la page. (" + e.message + ")");
+  }
+  if (!rep.ok) {
+    const donnees = await rep.json().catch(() => null);
+    throw new Refus(rep.status, donnees && donnees.erreur
+      ? donnees.erreur
+      : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
+  }
+  return rep;
+}
+
+// Un appel à la voix, à l'attente bornée (2026-12-24) : le serveur coupe un
+// service muet, mais une connexion figée entre lui et la page ne rendrait jamais
+// rien. La marge laisse au serveur le temps de dire son refus ; la limite couvre
+// aussi le corps, lu ici (`lire` : `json` ou `blob`). Une pièce jointe passe par
+// `appelAudio` sans limite : un gros fichier a le droit d'être lent.
+async function appelVoix(chemin, corps, entetes, lire) {
   const limite = (voixEtat.delai ?? 30) + 15;
   const coupure = new AbortController();
   const minuterie = setTimeout(() => coupure.abort(), limite * 1000);
   try {
-    const rep = await fetch(chemin, {
-      method: "POST",
-      headers: Object.assign({ "Authorization": "Bearer " + jeton }, entetes),
-      body: corps,
-      signal: coupure.signal,
-    });
-    if (!rep.ok) {
-      const donnees = await rep.json().catch(() => null);
-      throw new Refus(rep.status, donnees && donnees.erreur
-        ? donnees.erreur
-        : `Le serveur a refusé (${rep.status}) sans dire pourquoi.`);
-    }
+    const rep = await appelAudio(chemin, corps, entetes, coupure.signal);
     return await rep[lire]();
   } catch (e) {
-    if (e instanceof Refus) throw e;
-    if (coupure.signal.aborted) {
-      throw new Refus(0, `OBSIA-UI n'a pas répondu à temps (${limite} s) : la connexion est peut-être coupée. Réessayez.`);
-    }
-    throw new Refus(0, "OBSIA-UI ne répond pas — l'interface n'a pas pu le joindre. "
-      + "Vérifiez qu'il tourne, puis rechargez la page. (" + e.message + ")");
+    if (!coupure.signal.aborted) throw e;
+    throw new Refus(0, `OBSIA-UI n'a pas répondu à temps (${limite} s) : la connexion est peut-être coupée. Réessayez.`);
   } finally {
     clearTimeout(minuterie);
   }
@@ -120,7 +127,7 @@ function envoyerDictee(blob, nom) {
     direVoix(attente);
     let donnees;
     try {
-      donnees = await appelAudio("/voix/dictee", blob, {
+      donnees = await appelVoix("/voix/dictee", blob, {
         "Content-Type": blob.type || "application/octet-stream",
         "X-Nom-Fichier": nom || "dictee.webm",
       }, "json");
@@ -216,7 +223,7 @@ async function ecouter(index) {
   bloquerEcoute(true);
   await tenter(async () => {
     direVoix(attente);
-    const son = await appelAudio(
+    const son = await appelVoix(
       "/voix/ecoute",
       JSON.stringify({ texte: typeof texteAEcouter === "function" ? texteAEcouter(tour.reponse) : tour.reponse }),
       { "Content-Type": "application/json" },
