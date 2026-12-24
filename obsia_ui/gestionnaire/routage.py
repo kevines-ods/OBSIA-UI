@@ -17,6 +17,13 @@ Routes :
   POST /chantiers/deplie          déplie ou replie un projet du menu (US-110) :
                                   {"carnet", "deplie": bool} — pour tous les
                                   appareils ; replié par défaut
+  GET  /projets/configuration?projet=…
+                                 la configuration d'un projet (O1, US-111) : son
+                                  équipe, agent par agent — version réglée, état,
+                                  version sur laquelle un carnet s'ouvrira
+  POST /projets/configuration     règle un agent de l'équipe (US-112) : {"projet",
+                                  "agent", "version"} — version vide : le retire ;
+                                  rangée au dossier de données, jamais au coffre
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement
@@ -141,6 +148,7 @@ ROUTES_GET = {
     tuple(["terminal", "sortie"]): "_get_sortie_terminal",
     tuple(["chantiers"]): "_get_chantiers",
     tuple(["chantiers", "carnet"]): "_get_carnet",
+    tuple(["projets", "configuration"]): "_get_configuration_projet",
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["favoris"]): "_get_favoris",
     tuple(["sessions"]): "_get_sessions",
@@ -171,6 +179,7 @@ ROUTES_POST = {
     tuple(["voix", "reglages"]): "_post_reglages_voix",
     tuple(["voix", "test"]): "_post_test_voix",
     tuple(["chantiers", "deplie"]): "_post_deplie",
+    tuple(["projets", "configuration"]): "_post_configuration_projet",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",

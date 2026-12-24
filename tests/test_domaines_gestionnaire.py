@@ -130,11 +130,15 @@ DOMAINES = {
     # Tranche 2b du carnet bornes : le réglage des bornes de sortie, lu et
     # écrit depuis l'écran — deux routes, rien d'autre.
     "bornes": {"_get_bornes", "_post_bornes"},
+    # O1 (US-111, US-112) : la configuration d'un projet, et la version sur
+    # laquelle un de ses carnets s'ouvre.
+    "projets": {"_get_configuration_projet", "_post_configuration_projet", "_projet_connu",
+                "_agents_declares", "_rendre_configuration", "_version_de_l_equipe", "_version_du_carnet"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
 ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "BornesMixin", "VersionsMixin",
-         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "DemandesMixin",
+         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "ProjetsMixin", "DemandesMixin",
          "RelaisMixin", "MiseAJourMixin", "TestsMixin"]
 
 racine = tempfile.mkdtemp(prefix="obsia-domaines-")
@@ -203,11 +207,12 @@ try:
     # → 161 : le rattachement d'une conversation à son carnet (M4, 2026-12-22).
     # → 162 : le projet où naît une conversation (M5, 2026-12-22).
     # → 142 : le retrait de la boucle et du rappel d'équipe (O0, 2026-12-22).
-    verifier("les 142 méthodes du gestionnaire sont toutes réparties", len(tout) == 142, len(tout))
+    # → 149 : la configuration d'un projet (O1, 2026-12-24).
+    verifier("les 149 méthodes du gestionnaire sont toutes réparties", len(tout) == 149, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
-    verifier("les treize mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
+    verifier("les quatorze mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
     verifier("le gestionnaire reste une seule classe du module",
              inspect.isclass(classe) and classe.__module__ == "obsia_ui.gestionnaire")
 
