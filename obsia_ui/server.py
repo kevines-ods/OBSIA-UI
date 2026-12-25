@@ -13,7 +13,7 @@ import sys
 import threading
 from http.server import ThreadingHTTPServer
 
-from . import (efforts as module_efforts, disposition as module_disposition,
+from . import (isolation, efforts as module_efforts, disposition as module_disposition,
                arbitre_reseau, fournisseurs as module_fournisseurs, garde_memoire, ntfy, relais as module_relais, ssh_admin as module_ssh_admin,
                deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, reserve_acp, sous_agents, terminal,
                tests_suites as module_tests, versions as module_versions)
@@ -81,6 +81,9 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         prevenir=lambda texte: ntfy.prevenir(config, texte, "interface", "garde mémoire", titre="mémoire haute"))
     reserve.garde = garde
     garde.demarrer()
+    # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
+    # qui ne sont pas ses enfants. Ceux de cette instance s'arrêtent ici.
+    isolation.arreter_les_restants(config.dossier_donnees)
     # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
     # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
     # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce

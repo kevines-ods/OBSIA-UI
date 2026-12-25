@@ -11,6 +11,9 @@ import sys
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from . import isolation
+from .providers.base import FournisseurMalConfigure
+
 
 #: Borne haute du silence d'une demande d'écriture : une heure. Un sous-agent
 #: attend, arrêté, pendant tout ce temps — au-delà, c'est une faute de frappe.
@@ -225,6 +228,12 @@ def charger() -> Config:
             "coffre parent (le dossier qui contient OBSIA/).",
             file=sys.stderr,
         )
+        sys.exit(1)
+
+    try:
+        isolation.actifs()
+    except FournisseurMalConfigure as exc:
+        print(str(exc), file=sys.stderr)
         sys.exit(1)
 
     brut = os.environ.get("OBSIA_UI_DELAI_MODELE", "").strip()

@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -225,6 +225,9 @@ class SessionsMixin:
                 t_json["agent"] = session.agent
         etat["usage_contexte"] = self._usage_du_contexte(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
+        # Isolation (2026-12-25) : sous quel utilisateur Linux l'agent tourne.
+        etat["utilisateur_linux"] = (isolation.utilisateur_affiche(session.agent)
+                                     if session.fournisseur == "acp" else "")
         # Calculé contre la version telle qu'elle est maintenant (relecture M1, n° 3).
         try:
             version = self.deps.registre_versions.obtenir(session.version_id) if session.version_id else None
@@ -863,6 +866,7 @@ class SessionsMixin:
                         effort=effort,
                         noter_effort=noter_effort,
                         format_reponse=format_reponse,
+                        agent=tour.agent or session.agent,
                     )
 
                 # Phase 23 : le tour de l'agent d'une conversation reprend sa

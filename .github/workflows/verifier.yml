@@ -438,6 +438,9 @@ jobs:
           # Les jetons des MCP passent par l'environnement du pont claude, pas par argv.
           lancer python3 tests/test_jetons_mcp_hors_ligne_de_commande.py
           lancer python3 tests/test_variables_des_agents.py
+          # Un agent isolé part sous son utilisateur Linux, par le lanceur ; réglée
+          # mais inutilisable, l'isolation refuse — jamais un repli (Chromium).
+          lancer python3 tests/test_isolation.py
           # Un corps JSON mal formé est la faute du client : 400, plafond
           # refusé avant lecture — jamais le 500 du filet.
           lancer python3 tests/test_corps_json_refuse.py

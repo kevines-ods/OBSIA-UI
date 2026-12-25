@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import agents_cli, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import agents_cli, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -211,6 +211,7 @@ def _construire_fournisseur(
     effort: str = "normal",
     noter_effort: Callable[[list[str]], None] | None = None,
     format_reponse: dict | None = None,
+    agent: str = "",
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -227,6 +228,9 @@ def _construire_fournisseur(
     passe pas aux autres — plutôt que de leur donner un rappel qu'ils ne
     sauraient pas appeler. De même pour `format_reponse` (M3) : seule l'API
     compatible OpenAI sait imposer un schéma à la réponse.
+
+    `agent` : la fiche qui parle. Pour ACP, elle décide de l'utilisateur Linux
+    (`isolation`) ; vide pour une sonde de modèles, qui ne porte aucun agent.
     """
     if fournisseur == "ollama":
         # US-80 (phase 27) : Ollama est retiré. Une conversation qui l'avait le
@@ -279,8 +283,14 @@ def _construire_fournisseur(
         # a été essayé, puis corrigé : le gain était nul, la perte entière.
         # Le chantier est un **contexte** que l'interface présente (nom, agent,
         # dossier affiché), jamais une clôture.
+        utilisateur = isolation.utilisateur_de(agent) if agent else ""
+        isolement = None
+        if utilisateur:
+            isolation.exiger(utilisateur, config.chemin_coffre)
+            isolement = isolation.Lancement(utilisateur, modele, config.chemin_coffre, config.dossier_donnees)
         return AcpProvider(
             modele,
+            isolement=isolement,
             dossier_travail=config.chemin_coffre,
             demander_permission=demander_permission,
             # Phase 21 : les MCP sont ceux de la **version** de la session,

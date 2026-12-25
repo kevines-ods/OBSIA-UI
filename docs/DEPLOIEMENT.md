@@ -213,6 +213,41 @@ vérification du même jour : la sortie d'un lanceur qui meurt (stderr **et**
 trace, « INCOMPLET »), la relance du retour arrière qui meurt, le retour
 arrière vérifié, et la garde sops de `installer-timer`.
 
+## Isoler les agents (facultatif)
+
+Chaque agent claude, vibe ou opencode peut tourner sous un utilisateur Linux à lui :
+c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo` et
+`bwrap`. La table agent → utilisateur est dans `obsia_ui/isolation.py`.
+
+1. **Installer**, depuis le compte de l'interface. À relancer pour mettre à jour
+   claude, vibe ou opencode, dont les agents isolés ont leur propre copie :
+
+        sudo bash deploiement/isolation/installer.sh <coffre> obsia-lecture
+
+2. **Connecter** les agents. Les connexions de l'interface ne servent jamais aux
+   agents isolés. opencode n'a rien à connecter pour ses modèles gratuits.
+
+        cd / && sudo -u obsia-lecture -H /opt/obsia-agents/vibe/bin/python /usr/local/libexec/obsia-ui/connecter-vibe.py
+        cd / && sudo -u obsia-lecture -H /opt/obsia-agents/bin/claude setup-token
+
+   Le jeton de claude se range dans le fichier chiffré du service, sous
+   `OBSIA_UI_JETON_CLAUDE_OBSIA_LECTURE` (le nom de l'utilisateur, en majuscules).
+3. **Régler** `OBSIA_UI_ISOLATION=obsia-lecture` dans le fichier de réglages, puis
+   redémarrer l'interface.
+
+| Ce qui manque | Ce que fait l'interface |
+|---|---|
+| l'installation, le lanceur, l'utilisateur, la connexion | l'agent ne part pas, la raison s'affiche ; jamais de repli sous le compte de l'interface |
+| l'agent dans la table | il ne démarre pas tant que l'isolation est réglée |
+| un nom connu dans `OBSIA_UI_ISOLATION` (faute de frappe) | l'interface ne démarre pas, et le dit |
+
+**Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.
+`deploiement/isolation/retirer.sh` défait l'installation.
+
+Un agent isolé ne lit pas le dossier personnel de l'interface, worktrees compris :
+donner à relire un fichier du coffre. Sa mémoire est bornée à 4 Go par agent et ne
+compte plus dans celle du service.
+
 ## Éprouvé par
 
 `tests/test_deploiement.py` — un amont local (dépôt nu), un clone de service,

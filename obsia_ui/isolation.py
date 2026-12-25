@@ -1,0 +1,268 @@
+"""Un agent, un utilisateur Linux (2026-12-25) — facultatif, sous Linux.
+
+Sans réglage, claude, vibe et opencode tournent sous le compte de l'interface.
+`OBSIA_UI_ISOLATION` nomme les utilisateurs mis en service (virgules) : un agent
+rattaché à l'un d'eux part sous cet utilisateur, et c'est le système qui borne ce
+qu'il lit et écrit.
+
+- L'interface ne lance rien elle-même : un **lanceur** installé par
+  l'administrateur de la machine (`deploiement/isolation/`), seul programme que
+  sa règle `sudo` autorise, démarre chaque agent dans son unité systemd.
+- Ce que l'agent reçoit (sa connexion, les barrières de son harness) part sur la
+  **première ligne** de l'entrée, jamais sur la ligne de commande ni dans l'unité.
+- L'arrêt passe par systemd : toute l'unité tombe, processus détachés compris.
+- Fail-closed : réglée mais inutilisable, l'isolation refuse le départ. Jamais un
+  repli sous le compte de l'interface.
+
+Bibliothèque standard uniquement.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from typing import Optional
+
+from .providers.base import FournisseurMalConfigure
+
+REGLAGE = "OBSIA_UI_ISOLATION"
+
+#: Qui tourne sous quel utilisateur. Un agent absent ne démarre pas quand
+#: l'isolation est réglée : ses droits ne seraient ceux de personne.
+UTILISATEURS = {
+    "administrateur": "obsia-admin",
+    "batisseur": "obsia-code",
+    "codeur": "obsia-code",
+    "assistant": "obsia-notes",
+    "visionnaire": "obsia-notes",
+    "depanneur-accompagne": "obsia-notes",
+    "contradicteur": "obsia-lecture",
+}
+
+#: Ce que pose `deploiement/isolation/installer.sh`.
+LANCEUR = "/usr/local/libexec/obsia-ui/lanceur"
+CONFIGURATION = "/etc/obsia-ui/isolation.json"
+RENCONTRE = "/run/obsia-agents"
+#: Comment l'interface appelle le lanceur ; `-n` : jamais de mot de passe attendu.
+APPEL = ["/usr/bin/sudo", "-n", LANCEUR]
+
+#: Les seules variables transmises à l'agent isolé, par harness. Le reste (chemins,
+#: dossier personnel, langue) est construit de l'autre côté ; la connexion de
+#: l'interface à un fournisseur ne passe jamais.
+TRANSMISES = {
+    "claude": frozenset({"CLAUDE_CODE_OAUTH_TOKEN"}),
+    "vibe": frozenset({"VIBE_ENABLE_SUBAGENTS"}),
+    "opencode": frozenset({"OPENCODE_CONFIG_CONTENT"}),
+}
+_SECRET_MCP = re.compile(r"OBSIA_MCP_SECRET_[0-9]+")
+
+DELAI_ENTREE_FERMEE = 2.0
+DELAI_ARRET = 20.0
+
+
+class RefusIsolation(FournisseurMalConfigure):
+    """L'agent ne part pas : l'isolation réglée ne peut pas être tenue."""
+
+
+def actifs() -> frozenset[str]:
+    """Les utilisateurs mis en service. Un nom inconnu refuse tout : une faute de
+    frappe laisserait un agent sous le compte de l'interface sans le dire."""
+    noms = frozenset(n.strip() for n in os.environ.get(REGLAGE, "").split(",") if n.strip())
+    inconnus = noms - set(UTILISATEURS.values())
+    if inconnus:
+        raise RefusIsolation(
+            f"{REGLAGE} nomme un utilisateur inconnu : {', '.join(sorted(inconnus))}. "
+            f"Connus : {', '.join(sorted(set(UTILISATEURS.values())))}.")
+    return noms
+
+
+def utilisateur_de(agent: str) -> str:
+    """L'utilisateur Linux de cet agent, ou vide s'il part sous le compte de
+    l'interface (isolation non réglée, ou son utilisateur pas encore en service)."""
+    en_service = actifs()
+    if not en_service:
+        return ""
+    utilisateur = UTILISATEURS.get(agent)
+    if utilisateur is None:
+        raise RefusIsolation(
+            f"L'agent « {agent} » n'est rattaché à aucun utilisateur Linux : il ne démarre pas "
+            f"tant que l'isolation est réglée ({REGLAGE}).")
+    return utilisateur if utilisateur in en_service else ""
+
+
+def utilisateur_affiche(agent: str) -> str:
+    """Pour l'écran : ne lève jamais, le refus se dit au lancement."""
+    try:
+        return utilisateur_de(agent)
+    except RefusIsolation:
+        return ""
+
+
+def exiger(utilisateur: str, coffre: str) -> None:
+    """L'installation peut-elle porter cet utilisateur, sur ce coffre ?"""
+    suite = " L'agent ne part pas sous le compte de l'interface à la place."
+    try:
+        with open(CONFIGURATION, encoding="utf-8") as f:
+            pose = json.load(f)
+        installes, coffre_pose = list(pose["utilisateurs"]), str(pose["coffre"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise RefusIsolation(
+            f"L'isolation est réglée pour « {utilisateur} », mais elle n'est pas installée "
+            f"({CONFIGURATION} : {type(exc).__name__}).{suite}") from exc
+    if not os.access(LANCEUR, os.X_OK):
+        raise RefusIsolation(f"Le lanceur des agents isolés est absent ({LANCEUR}).{suite}")
+    if utilisateur not in installes:
+        raise RefusIsolation(f"L'utilisateur « {utilisateur} » n'est pas installé.{suite}")
+    if os.path.realpath(coffre) != os.path.realpath(coffre_pose):
+        raise RefusIsolation(f"Le lanceur a été installé pour un autre coffre.{suite}")
+    if not os.path.isdir(os.path.join(RENCONTRE, utilisateur)):
+        raise RefusIsolation(f"Le dossier de rencontre de « {utilisateur} » manque sous {RENCONTRE}.{suite}")
+
+
+def nom_du_jeton_claude(utilisateur: str) -> str:
+    """La variable du service qui porte la connexion de claude de cet utilisateur.
+    `OBSIA_UI_*` : aucun agent ne la reçoit sous ce nom."""
+    return "OBSIA_UI_JETON_CLAUDE_" + utilisateur.upper().replace("-", "_")
+
+
+# ------------------------------------------------------- le dossier de travail
+
+def dossier_de_travail(utilisateur: str) -> str:
+    """Le dossier d'un sous-agent isolé : à l'interface, ouvert à son seul
+    utilisateur. Le parent porte le setgid : le groupe s'hérite."""
+    parent = os.path.join(RENCONTRE, utilisateur)
+    dossier = tempfile.mkdtemp(prefix="travail-", dir=parent)
+    os.chmod(dossier, 0o770)
+    if os.stat(dossier).st_gid != os.stat(parent).st_gid:
+        os.rmdir(dossier)
+        raise RefusIsolation(f"Le dossier de rencontre de « {utilisateur} » est mal réglé (groupe).")
+    return dossier
+
+
+def ranger(dossier: str, utilisateur: str) -> None:
+    """Jette le dossier de travail. Ce que l'agent y a créé lui appartient : le
+    ménage se fait alors sous son utilisateur."""
+    shutil.rmtree(dossier, ignore_errors=True)
+    if not os.path.isdir(dossier):
+        return
+    try:
+        subprocess.run([*APPEL, "lancer", utilisateur, "menage", os.path.basename(dossier),
+                        _identifiant("")], input=b"{}\n", capture_output=True, timeout=DELAI_ARRET)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    shutil.rmtree(dossier, ignore_errors=True)
+
+
+# -------------------------------------------------------------- le lancement
+
+def _instance(dossier_donnees: str) -> str:
+    """Deux interfaces sur la machine ne s'arrêtent pas leurs agents."""
+    return hashlib.sha256(os.path.realpath(dossier_donnees).encode()).hexdigest()[:8] if dossier_donnees else "0" * 8
+
+
+def _identifiant(dossier_donnees: str) -> str:
+    return _instance(dossier_donnees) + secrets.token_hex(8)
+
+
+class Lancement:
+    """Ce qu'il faut pour lancer **un** agent isolé, puis l'arrêter."""
+
+    def __init__(self, utilisateur: str, harness: str, dossier: str, dossier_donnees: str = "",
+                 bac: Optional[dict] = None) -> None:
+        self.utilisateur, self.harness, self.dossier = utilisateur, harness, dossier
+        self.bac = bac
+        self.identifiant = _identifiant(dossier_donnees)
+
+    @property
+    def argv(self) -> list[str]:
+        parent = os.path.join(RENCONTRE, self.utilisateur)
+        dossier = os.path.basename(self.dossier) if os.path.dirname(self.dossier) == parent else "coffre"
+        programme = self.harness + ("-bac" if self.bac else "")
+        return [*APPEL, "lancer", self.utilisateur, programme, dossier, self.identifiant]
+
+    def premiere_ligne(self, environnement: dict[str, str]) -> str:
+        """Ce qui part avant le premier message, en une ligne."""
+        permises = TRANSMISES.get(self.harness, frozenset())
+        variables = {k: v for k, v in environnement.items()
+                     if k in permises or _SECRET_MCP.fullmatch(k)}
+        if self.harness == "claude":
+            variables.pop("CLAUDE_CODE_OAUTH_TOKEN", None)  # celui de l'interface, s'il existe
+            nom = nom_du_jeton_claude(self.utilisateur)
+            jeton = os.environ.get(nom, "").strip()
+            if not jeton:
+                raise RefusIsolation(
+                    f"claude n'a pas de connexion pour « {self.utilisateur} » : {nom} est absente du "
+                    "fichier de secrets. L'agent ne part pas avec celle de l'interface.")
+            variables["CLAUDE_CODE_OAUTH_TOKEN"] = jeton
+        return json.dumps({"variables": variables, **(self.bac or {})}) + "\n"
+
+    def arreter(self, processus: subprocess.Popen) -> None:
+        """Fermer l'entrée, attendre un peu, puis arrêter l'unité entière. Le
+        lanceur tourne sous un autre compte : `kill` serait refusé."""
+        try:
+            if processus.stdin and not processus.stdin.closed:
+                processus.stdin.close()
+        except (OSError, ValueError):
+            pass
+        try:
+            processus.wait(timeout=DELAI_ENTREE_FERMEE)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            return
+        arreter_unite(self.identifiant)
+        try:
+            processus.wait(timeout=DELAI_ARRET)
+        except subprocess.TimeoutExpired:
+            print(f"isolation : l'agent {self.identifiant} ne s'est pas arrêté", file=sys.stderr)
+
+
+def arreter_unite(identifiant: str) -> bool:
+    try:
+        return subprocess.run([*APPEL, "arreter", identifiant], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=DELAI_ARRET).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def arreter_les_restants(dossier_donnees: str) -> int:
+    """Au démarrage : les agents qu'une interface tuée net a laissés. Seulement
+    ceux de **cette** instance."""
+    if not os.environ.get(REGLAGE, "").strip():
+        return 0
+    prefixe = f"obsia-agent-{_instance(dossier_donnees)}"
+    try:
+        sortie = subprocess.run(
+            ["systemctl", "list-units", "--plain", "--no-legend", "--all", f"{prefixe}*.service"],
+            capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    motif = re.compile(rf"obsia-agent-({_instance(dossier_donnees)}[0-9a-f]{{16}})\.service")
+    return sum(arreter_unite(i) for i in motif.findall(sortie))
+
+
+# ---------------------------------------------------------- la prise du relais
+
+def dossier_des_prises(utilisateur: str) -> str:
+    """Où le relais ouvre la prise d'un pont pour cet utilisateur ; vide si le
+    nom n'est pas en service ou si le dossier n'est pas celui attendu."""
+    if utilisateur not in UTILISATEURS.values():
+        return ""
+    dossier = os.path.join(RENCONTRE, utilisateur)
+    try:
+        etat = os.stat(dossier)
+    except OSError:
+        return ""
+    # À l'interface, et sans écriture pour les autres : personne d'autre n'y pose
+    # une prise à la place du relais.
+    if etat.st_uid != os.getuid() or etat.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        return ""
+    return dossier

@@ -74,7 +74,7 @@ import subprocess
 import threading
 from typing import Callable, FrozenSet, Iterator, Optional
 
-from .. import agents_cli, bac as module_bac, mcp as module_mcp, profil_de_version, sous_agents as module_sous_agents
+from .. import agents_cli, bac as module_bac, isolation, mcp as module_mcp, profil_de_version, sous_agents as module_sous_agents
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
@@ -291,6 +291,9 @@ class AcpProvider(Fournisseur):
         # lancement, `--offline` compris ; le binaire extrait ne le joint
         # plus du tout. Vide : le repli habituel (`npx -y …`).
         argv_pont: Optional[list] = None,
+        # Isolation (2026-12-25) : l'agent part sous un autre utilisateur Linux,
+        # par le lanceur. Ses murs, s'il en a, sont alors dressés de l'autre côté.
+        isolement: Optional[isolation.Lancement] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -314,6 +317,7 @@ class AcpProvider(Fournisseur):
             )
 
         self.nom = nom_agent
+        self.isolement = isolement
         #: Les noms par lesquels **ce** harness délègue de lui-même — lus dans
         #: `profil_de_version`, jamais écrits ici (T1). Vide : on ne sait pas,
         #: donc rien ne se marque.
@@ -529,6 +533,16 @@ class AcpProvider(Fournisseur):
                 if self.nom == "claude":
                     serveurs_mcp, secrets_mcp = module_mcp.masquer_pour_claude(self.serveurs_mcp)
                     env = {**env, **secrets_mcp}
+                premiere_ligne = ""
+                if self.isolement is not None:
+                    # Tout ce que l'agent reçoit part sur l'entrée : ni `ps` ni
+                    # l'unité ne le montrent. `sudo` ne reçoit rien du serveur.
+                    premiere_ligne = self.isolement.premiere_ligne(env)
+                    if (self.isolement.bac and self.nom == "opencode"
+                            and not module_sous_agents.barriere_opencode_presente(env)):
+                        raise ValueError(module_sous_agents.REFUS_BARRIERE_OPENCODE)
+                    corps = self.isolement.argv
+                    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
                 processus = subprocess.Popen(
                     corps,
                     stdin=subprocess.PIPE,
@@ -548,6 +562,12 @@ class AcpProvider(Fournisseur):
                     cwd=self.dossier_travail,
                     env=env,
                 )
+                if premiere_ligne:
+                    try:
+                        processus.stdin.write(premiere_ligne)  # type: ignore[union-attr]
+                        processus.stdin.flush()  # type: ignore[union-attr]
+                    except OSError:
+                        pass  # déjà mort : la poignée de main dira pourquoi
             except OSError as exc:
                 raise FournisseurInjoignable(
                     f"L'agent « {self.nom} » ({self._argv}) n'a pas pu être lancé : {exc}"
@@ -953,6 +973,8 @@ class AcpProvider(Fournisseur):
         self._fermeture_demandee.set()
         cnx, self._cnx = self._cnx, None
         if cnx is not None:
+            if self.isolement is not None:
+                self.isolement.arreter(cnx["processus"])
             self._arreter(cnx["processus"])
 
     @property
@@ -1150,11 +1172,11 @@ class AcpProvider(Fournisseur):
         try:
             processus.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            processus.kill()
             try:
+                processus.kill()
                 processus.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                pass
+            except (PermissionError, subprocess.TimeoutExpired):
+                pass  # un lanceur isolé n'est pas à nous : systemd l'a déjà arrêté
         for flux in (processus.stdout, processus.stderr):
             if flux:
                 try:

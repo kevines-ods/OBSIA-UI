@@ -1,0 +1,89 @@
+#!/bin/bash
+# Installe l'isolation des agents (Linux, systemd, sudo). À relancer pour mettre à
+# jour claude, vibe ou opencode, ou pour ajouter un utilisateur.
+#
+#   sudo bash deploiement/isolation/installer.sh <coffre> <utilisateur> [<utilisateur>…]
+#
+# Utilisateurs connus : obsia-admin, obsia-code, obsia-notes, obsia-lecture.
+# Se défait par retirer.sh. Ne lit et n'écrit aucun secret.
+set -euo pipefail
+
+ICI=$(cd "$(dirname "$0")" && pwd)
+LIB=/usr/local/libexec/obsia-ui
+OPT=/opt/obsia-agents
+CONF=/etc/obsia-ui/isolation.json
+RENCONTRE=/run/obsia-agents
+TMPFILES=/etc/tmpfiles.d/obsia-agents.conf
+REGLE=/etc/sudoers.d/obsia-agents
+
+arret() { echo "$1" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || arret "À lancer avec sudo."
+COMPTE=${SUDO_USER:-}
+[ -n "$COMPTE" ] && [ "$COMPTE" != root ] || arret "À lancer par sudo depuis le compte de l'interface."
+[ $# -ge 2 ] || arret "Usage : installer.sh <coffre> <utilisateur> [<utilisateur>…]"
+COFFRE=$(realpath -e "$1"); shift
+[ -d "$COFFRE" ] || arret "Coffre introuvable."
+for u in "$@"; do
+    case "$u" in obsia-admin|obsia-code|obsia-notes|obsia-lecture) ;; *) arret "Utilisateur inconnu : $u" ;; esac
+done
+for outil in bwrap systemd-run visudo node; do
+    command -v "$outil" >/dev/null || arret "Il manque : $outil"
+done
+MAISON=$(getent passwd "$COMPTE" | cut -d: -f6)
+# Les programmes tels que le compte de l'interface les voit.
+sien() { sudo -u "$COMPTE" -H bash -lc "$1"; }
+
+echo "1/5 programmes, dans $OPT"
+PONT=$(ls -dt "$MAISON"/.local/share/obsia-ui/donnees/npm-claude/_npx/*/node_modules/@agentclientprotocol/claude-agent-acp \
+              "$MAISON"/.npm/_npx/*/node_modules/@agentclientprotocol/claude-agent-acp 2>/dev/null | head -1 || true)
+VIBE=$(sien 'readlink -f "$(command -v vibe-acp)"' || true); VIBE=${VIBE%/bin/vibe-acp}
+OPENCODE=$(sien 'readlink -f "$(command -v opencode)"' || true)
+NEUF=$(mktemp -d /opt/.obsia-agents.XXXXXX); mkdir "$NEUF/bin"
+copier() { cp -r --no-dereference --preserve=mode,timestamps,links "$1" "$2"; }
+if [ -n "$PONT" ]; then
+    mkdir "$NEUF/pont-claude"; copier "${PONT%/node_modules/*}/node_modules" "$NEUF/pont-claude/"
+    for b in "$NEUF"/pont-claude/node_modules/@anthropic-ai/claude-agent-sdk-linux-*/claude; do
+        [ -x "$b" ] && ln -sf "..${b#"$NEUF"}" "$NEUF/bin/claude"
+    done
+    echo "    claude"
+fi
+if [ -n "$VIBE" ] && [ -d "$VIBE" ]; then
+    copier "$VIBE" "$NEUF/vibe"
+    grep -rlI "$VIBE" "$NEUF/vibe/bin" | xargs -r sed -i "s#$VIBE#$OPT/vibe#g"
+    echo "    vibe"
+fi
+if [ -f "$OPENCODE" ]; then cp "$OPENCODE" "$NEUF/bin/opencode"; echo "    opencode"; fi
+chown -hR root:root "$NEUF"; chmod -R a+rX,go-w "$NEUF"; chmod 755 "$NEUF"
+rm -rf "$OPT"; mv "$NEUF" "$OPT"
+
+echo "2/5 lanceur, dans $LIB"
+install -d -o root -g root -m 755 "$LIB" "$(dirname "$CONF")"
+install -o root -g root -m 755 "$ICI/lanceur" "$LIB/lanceur"
+install -o root -g root -m 644 "$ICI/depart.py" "$ICI/connecter-vibe.py" "$LIB/"
+T=$(mktemp)
+sudo -u "$COMPTE" env -C "$ICI/../.." PYTHONDONTWRITEBYTECODE=1 python3 -c \
+    'from obsia_ui import relais; print(relais.SOURCE_TRANSFEREUR.format(python="/usr/bin/python3"))' > "$T"
+install -o root -g root -m 644 "$T" "$LIB/transfereur.py"
+python3 -c 'import json, sys; print(json.dumps({"coffre": sys.argv[1], "utilisateurs": sys.argv[2:]}))' "$COFFRE" "$@" > "$T"
+install -o root -g root -m 644 "$T" "$CONF"
+
+echo "3/5 utilisateurs : $*"
+printf 'd %s 0755 root root -\n' "$RENCONTRE" > "$TMPFILES"
+for u in "$@"; do
+    id "$u" >/dev/null 2>&1 || useradd --system --user-group --create-home --home-dir "/home/$u" \
+        --shell /usr/sbin/nologin --comment "OBSIA, agents isolés" "$u"
+    chmod 700 "/home/$u"
+    # À l'interface ; traversable par ce seul utilisateur ; setgid : le groupe s'hérite.
+    printf 'd %s/%s 2710 %s %s -\n' "$RENCONTRE" "$u" "$COMPTE" "$u" >> "$TMPFILES"
+done
+
+echo "4/5 dossiers de rencontre, sous $RENCONTRE"
+systemd-tmpfiles --create "$TMPFILES"
+if command -v restorecon >/dev/null; then restorecon -RF "$OPT" "$LIB" "$(dirname "$CONF")"; fi
+
+echo "5/5 règle sudo, pour $COMPTE et ce lanceur seulement"
+printf 'Defaults!%s/lanceur !use_pty\n%s ALL=(root) NOPASSWD: %s/lanceur\n' "$LIB" "$COMPTE" "$LIB" > "$T"
+visudo -cqf "$T"
+install -o root -g root -m 440 "$T" "$REGLE"
+rm -f "$T"
+echo "Installé. Reste à connecter les agents et à régler OBSIA_UI_ISOLATION (docs/DEPLOIEMENT.md)."
