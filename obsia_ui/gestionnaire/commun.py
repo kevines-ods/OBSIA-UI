@@ -212,6 +212,7 @@ def _construire_fournisseur(
     noter_effort: Callable[[list[str]], None] | None = None,
     format_reponse: dict | None = None,
     agent: str = "",
+    sonde: bool = False,
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -230,7 +231,8 @@ def _construire_fournisseur(
     compatible OpenAI sait imposer un schéma à la réponse.
 
     `agent` : la fiche qui parle. Pour ACP, elle décide de l'utilisateur Linux
-    (`isolation`) ; vide pour une sonde de modèles, qui ne porte aucun agent.
+    (`isolation`), et un nom vide est refusé quand elle est réglée. `sonde` : une
+    recherche de modèles, qui ne porte aucun agent.
     """
     if fournisseur == "ollama":
         # US-80 (phase 27) : Ollama est retiré. Une conversation qui l'avait le
@@ -283,7 +285,7 @@ def _construire_fournisseur(
         # a été essayé, puis corrigé : le gain était nul, la perte entière.
         # Le chantier est un **contexte** que l'interface présente (nom, agent,
         # dossier affiché), jamais une clôture.
-        utilisateur = isolation.utilisateur_de(agent) if agent else ""
+        utilisateur = "" if sonde else isolation.utilisateur_de(agent)
         isolement = None
         if utilisateur:
             isolation.exiger(utilisateur, config.chemin_coffre)

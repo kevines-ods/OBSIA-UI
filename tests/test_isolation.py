@@ -20,6 +20,8 @@ import http.client
 import io
 import json
 import os
+import pwd
+import re
 import shutil
 import socket
 import stat
@@ -226,6 +228,53 @@ for nom, ligne in {"une variable hors liste": b'{"variables": {"LD_PRELOAD": "/x
     verifier(f"le départ refuse {nom}", r.returncode == 65, f"{r.returncode} {r.stderr[-200:]}")
 shutil.copy(f"{T}/garde", f"{OPT}/bin/opencode")
 
+# Le ménage efface : jamais ailleurs que dans un vrai dossier de travail.
+os.mkdir(f"{T}/ailleurs")
+precieux = poser(f"{T}/ailleurs/precieux", "x", 0o644)
+os.symlink(f"{T}/ailleurs", f"{RENCONTRE}/{U}/travail-lien")
+r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "menage", "travail-lien", BON], input=b"{}\n",
+                   capture_output=True, timeout=20)
+verifier("le ménage refuse un lien qui mène ailleurs", r.returncode == 65 and os.path.exists(precieux), r)
+os.unlink(f"{RENCONTRE}/{U}/travail-lien")
+
+# Les murs du bac isolé sont ceux du bac ordinaire, dans le même ordre.
+travail = isolation.dossier_de_travail(U)
+prise = f"{RENCONTRE}/{U}/pont-0123456789abcdef.sock"
+subprocess.run([f"{LIB}/lanceur", "lancer", U, "vibe-bac", os.path.basename(travail), BON],
+               input=json.dumps({"variables": {}, "prise": os.path.basename(prise), "etiquette": "x"}).encode() + b"\n",
+               capture_output=True, timeout=20)
+isole = [j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "bwrap"][-1]
+maison = pwd.getpwuid(os.getuid()).pw_dir
+gardes = relais.vivant, relais.socket_du_pont
+relais.vivant, relais.socket_du_pont = lambda *a: True, lambda *a, **k: prise
+ordinaire = bac.commande(["x"], COFFRE, travail, outil="acp:vibe", maison=maison, socket_rela=prise)
+relais.vivant, relais.socket_du_pont = gardes
+
+
+def murs_de(argv):
+    rendus, i = [], 1
+    while argv[i].startswith("--"):
+        n = 3 if "bind" in argv[i] else 1 if argv[i].startswith(("--unshare", "--die", "--new")) else 2
+        rendus.append(tuple(argv[i:i + n]))
+        i += n
+    return rendus
+
+
+a_lui = {OPT, LIB, f"{maison}/.vibe/.env"}
+communs = [m for m in murs_de(isole) if m[0] != "--chdir" and m[-1] not in a_lui]
+attendus = [m for m in murs_de(ordinaire) if list(m) not in bac._touches_de_maison("acp:vibe", maison=maison)]
+verifier("le bac isolé a exactement les murs du bac ordinaire", len(communs) > 15 and communs == attendus,
+         f"en trop {set(communs) - set(attendus)} ; manquants {set(attendus) - set(communs)}")
+shutil.rmtree(travail)
+
+# Lancés en root depuis un dépôt : Python n'y charge rien du dossier courant.
+for script in ("installer.sh", "retirer.sh"):
+    with open(f"{RACINE}/deploiement/isolation/{script}", encoding="utf-8") as f:
+        texte = f.read().replace("\\\n", " ")
+    en_root = [x for x in texte.splitlines() if re.search(r"python3 +-", x) and "sudo -u" not in x]
+    verifier(f"{script} : Python isolé du dossier courant", en_root and all("python3 -I " in x for x in en_root)
+             and "\ncd /\n" in texte, en_root)
+
 unite = next(j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemd-run")
 verifier("l'unité s'arrête entière, sans droit nouveau, mémoire bornée",
          {"--property=KillMode=control-group", "--property=SendSIGKILL=yes", "--property=NoNewPrivileges=yes",
@@ -246,6 +295,9 @@ os.rename(CONF + ".x", CONF)
 os.rename(f"{LIB}/lanceur", f"{LIB}/lanceur.x")
 verifier("lanceur absent : refus clair", "lanceur" in refuse(construire))
 os.rename(f"{LIB}/lanceur.x", f"{LIB}/lanceur")
+verifier("aucun agent nommé : refus, jamais le compte de l'interface", "aucun utilisateur" in refuse(lambda: construire(agent="")))
+verifier("la recherche de modèles, qui ne porte aucun agent, le dit et passe",
+         commun._construire_fournisseur(CONFIG, "acp", "vibe", sonde=True).isolement is None)
 configurer(utilisateurs=("obsia-notes",))
 verifier("utilisateur pas installé : refus clair", "pas installé" in refuse(construire))
 configurer(coffre=T)

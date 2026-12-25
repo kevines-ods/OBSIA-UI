@@ -220,7 +220,8 @@ c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo
 `bwrap`. La table agent → utilisateur est dans `obsia_ui/isolation.py`.
 
 1. **Installer**, depuis le compte de l'interface. À relancer pour mettre à jour
-   claude, vibe ou opencode, dont les agents isolés ont leur propre copie :
+   claude, vibe ou opencode, dont les agents isolés ont leur propre copie (l'interface
+   arrêtée si un agent isolé tourne ; le script le dit) :
 
         sudo bash deploiement/isolation/installer.sh <coffre> obsia-lecture
 

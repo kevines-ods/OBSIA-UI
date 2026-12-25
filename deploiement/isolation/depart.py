@@ -52,17 +52,17 @@ def premiere_ligne():
 
 
 def bac(harness, demande, compte, coffre, cible):
-    """Les murs d'`obsia_ui.bac`, avec le dossier personnel de cet utilisateur."""
+    """Les murs d'`obsia_ui.bac`, avec le dossier personnel de cet utilisateur
+    (`tests/test_isolation.py` compare les deux listes)."""
     prise, etiquette = demande.get("prise"), demande.get("etiquette", "")
     if not isinstance(prise, str) or not PRISE.fullmatch(prise) or not isinstance(etiquette, str):
         abandonner("prise du relais absente ou mal formée")
     prise = f"{RENCONTRE}/{compte.pw_name}/{prise}"
     travail, maison = os.getcwd(), compte.pw_dir
-    if os.path.dirname(travail) != f"{RENCONTRE}/{compte.pw_name}":
-        abandonner("dossier de travail inattendu")
     murs = ["/usr/bin/bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib",
             "--ro-bind", "/lib64", "/lib64", "--ro-bind-try", "/etc", "/etc", "--tmpfs", "/run",
             "--ro-bind-try", "/bin", "/bin", "--ro-bind-try", "/sbin", "/sbin",
+            "--ro-bind-try", "/usr/local/bin", "/usr/local/bin",
             "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/var/tmp",
             "--tmpfs", maison, "--unshare-pid", "--unshare-net", "--die-with-parent",
             "--ro-bind", PROGRAMMES, PROGRAMMES, "--ro-bind", LIBEXEC, LIBEXEC,
@@ -80,14 +80,19 @@ def main():
     try:
         demande = json.loads(premiere_ligne())
         variables = demande.get("variables", {})
-        assert isinstance(variables, dict) and all(isinstance(v, str) for v in variables.values())
-    except (ValueError, AttributeError, AssertionError):
+        if not all(isinstance(v, str) for v in variables.values()):
+            raise ValueError
+    except (ValueError, AttributeError):
         abandonner("première ligne mal formée")
     if [n for n in variables if n not in PERMISES[harness] and not SECRET_MCP.fullmatch(n)]:
         abandonner("variable hors de la liste permise")
     with open(CONFIGURATION, encoding="utf-8") as f:
         coffre = json.load(f)["coffre"]
     compte = pwd.getpwuid(os.getuid())
+    # Le dossier réel, liens suivis : le ménage efface, le bac y ouvre l'écriture.
+    if (programme == "menage" or programme != harness) and (
+            os.path.dirname(os.getcwd()) != f"{RENCONTRE}/{compte.pw_name}"):
+        abandonner("dossier de travail inattendu")
     env = {"PATH": f"{PROGRAMMES}/bin:/usr/local/bin:/usr/bin:/bin", "HOME": compte.pw_dir,
            "USER": compte.pw_name, "LOGNAME": compte.pw_name, "SHELL": "/bin/bash",
            "LANG": "C.UTF-8", "OBSIA_VAULT_PATH": coffre,

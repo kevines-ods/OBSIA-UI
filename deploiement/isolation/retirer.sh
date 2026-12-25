@@ -4,8 +4,10 @@
 # --utilisateurs : supprime aussi les comptes et leurs connexions (sans retour).
 set -uo pipefail
 [ "$(id -u)" = 0 ] || { echo "À lancer avec sudo." >&2; exit 1; }
+# En root, rien ne se charge du dossier d'où l'on appelle.
+cd /
 systemctl stop 'obsia-agent-*.service'
-UTILISATEURS=$(python3 -c 'import json; print(*json.load(open("/etc/obsia-ui/isolation.json"))["utilisateurs"])' 2>/dev/null)
+UTILISATEURS=$(python3 -I -c 'import json; print(*json.load(open("/etc/obsia-ui/isolation.json"))["utilisateurs"])' 2>/dev/null)
 rm -f /etc/sudoers.d/obsia-agents /etc/tmpfiles.d/obsia-agents.conf /etc/obsia-ui/isolation.json
 rm -rf /usr/local/libexec/obsia-ui /opt/obsia-agents /run/obsia-agents
 if [ "${1:-}" = --utilisateurs ]; then

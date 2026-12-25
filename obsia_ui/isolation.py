@@ -91,7 +91,7 @@ def utilisateur_de(agent: str) -> str:
     if not en_service:
         return ""
     utilisateur = UTILISATEURS.get(agent)
-    if utilisateur is None:
+    if utilisateur is None:  # un nom vide aussi : jamais un départ sans savoir pour qui
         raise RefusIsolation(
             f"L'agent « {agent} » n'est rattaché à aucun utilisateur Linux : il ne démarre pas "
             f"tant que l'isolation est réglée ({REGLAGE}).")

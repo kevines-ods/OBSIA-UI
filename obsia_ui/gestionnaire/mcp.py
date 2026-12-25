@@ -177,7 +177,7 @@ class McpMixin:
         fournisseur, nom_agent, _ = module_versions.vers_session({"outil": outil, "modele": ""})
         try:
             if fournisseur == "acp":
-                sonde = commun._construire_fournisseur(self.deps.config, "acp", nom_agent).sonder_modeles()
+                sonde = commun._construire_fournisseur(self.deps.config, "acp", nom_agent, sonde=True).sonder_modeles()
             else:
                 annonces = commun._construire_fournisseur(self.deps.config, fournisseur, "").modeles()
                 sonde = {"expose": bool(annonces), "modeles": annonces, "defaut": annonces[0] if annonces else ""}

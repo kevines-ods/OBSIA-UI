@@ -792,6 +792,8 @@ class Relais:
         # sa liste blanche : le travail distant passe par le courrier.
         if pont == "admin" and identite.partition("/")[2].startswith("sa-"):
             return ""
+        if identite and utilisateur:
+            return ""  # la prise d'un agent isolé ne porte pas d'identité
         cle = (pont, identite, utilisateur)
         with self._verrou_ponts:
             if cle in self._ponts:

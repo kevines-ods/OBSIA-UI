@@ -22,6 +22,8 @@ COMPTE=${SUDO_USER:-}
 [ -n "$COMPTE" ] && [ "$COMPTE" != root ] || arret "À lancer par sudo depuis le compte de l'interface."
 [ $# -ge 2 ] || arret "Usage : installer.sh <coffre> <utilisateur> [<utilisateur>…]"
 COFFRE=$(realpath -e "$1"); shift
+# En root, rien ne se charge du dossier d'où l'on appelle.
+cd /
 [ -d "$COFFRE" ] || arret "Coffre introuvable."
 for u in "$@"; do
     case "$u" in obsia-admin|obsia-code|obsia-notes|obsia-lecture) ;; *) arret "Utilisateur inconnu : $u" ;; esac
@@ -29,6 +31,8 @@ done
 for outil in bwrap systemd-run visudo node; do
     command -v "$outil" >/dev/null || arret "Il manque : $outil"
 done
+[ -z "$(systemctl list-units --plain --no-legend 'obsia-agent-*.service')" ] \
+    || arret "Des agents isolés tournent : arrêter l'interface, puis relancer."
 MAISON=$(getent passwd "$COMPTE" | cut -d: -f6)
 # Les programmes tels que le compte de l'interface les voit.
 sien() { sudo -u "$COMPTE" -H bash -lc "$1"; }
@@ -64,7 +68,7 @@ T=$(mktemp)
 sudo -u "$COMPTE" env -C "$ICI/../.." PYTHONDONTWRITEBYTECODE=1 python3 -c \
     'from obsia_ui import relais; print(relais.SOURCE_TRANSFEREUR.format(python="/usr/bin/python3"))' > "$T"
 install -o root -g root -m 644 "$T" "$LIB/transfereur.py"
-python3 -c 'import json, sys; print(json.dumps({"coffre": sys.argv[1], "utilisateurs": sys.argv[2:]}))' "$COFFRE" "$@" > "$T"
+python3 -I -c 'import json, sys; print(json.dumps({"coffre": sys.argv[1], "utilisateurs": sys.argv[2:]}))' "$COFFRE" "$@" > "$T"
 install -o root -g root -m 644 "$T" "$CONF"
 
 echo "3/5 utilisateurs : $*"
