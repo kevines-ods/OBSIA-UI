@@ -196,8 +196,8 @@ def main():
     finally:
         shutil.rmtree(base, ignore_errors=True)
     print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nToutes les vérifications passent.")
-    return 1 if ECHECS else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
+    sys.exit(1 if ECHECS else 0)

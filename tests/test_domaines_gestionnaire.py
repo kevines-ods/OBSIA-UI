@@ -62,6 +62,8 @@ DOMAINES = {
         "_personne_a_agi",
         # T5, lot 2 : ce que l'outil de délégation peut lancer, figé au premier tour
         "_propositions_de_sous_agent",
+        # O2 : le carnet où consigner un compte rendu, dit au réveil
+        "_carnet_a_tenir",
         # T2 du courrier : la carte d'un message annoncé, et la décision qui
         # l'envoie (annexe contrat-courrier.md)
         "_carte_de_courrier", "_post_courrier",
@@ -208,7 +210,8 @@ try:
     # → 162 : le projet où naît une conversation (M5, 2026-12-22).
     # → 142 : le retrait de la boucle et du rappel d'équipe (O0, 2026-12-22).
     # → 149 : la configuration d'un projet (O1, 2026-12-24).
-    verifier("les 149 méthodes du gestionnaire sont toutes réparties", len(tout) == 149, len(tout))
+    # → 150 : le carnet nommé au réveil (O2, 2026-12-24).
+    verifier("les 150 méthodes du gestionnaire sont toutes réparties", len(tout) == 150, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

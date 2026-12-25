@@ -44,7 +44,6 @@ os.environ["XDG_RUNTIME_DIR"] = FAUX_XDG
 DONNEES = os.path.join(FAUX_XDG, "donnees")
 CHANTIER = os.path.join(FAUX_XDG, "chantier")
 COFFRE = os.path.join(FAUX_XDG, "coffre")
-OUVERT = os.path.join(COFFRE, "EN-VRAC", "v1")
 
 from obsia_ui import bac, relais  # noqa: E402
 
@@ -125,7 +124,7 @@ def sans_registre(contenu: dict) -> dict:
 def main():
     global chemin_relais
     os.makedirs(CHANTIER)
-    os.makedirs(OUVERT)
+    os.makedirs(COFFRE, exist_ok=True)
 
     # ---------------------------------------- 1. le fichier de données
     verifier("le nom du fichier est posé une fois au module, pas dispersé",
@@ -361,7 +360,7 @@ def main():
     # --------------------------- 4. le transféreur porte le pont (bac)
     os.makedirs(CHANTIER, exist_ok=True)
     argv = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                        ouvert=OUVERT, dossier_travail=CHANTIER,
+                        dossier_travail=CHANTIER,
                         etiquete="V1 Journal", outil="acp:vibe",
                         socket_rela=r.chemin)
     texte = " ".join(argv)
@@ -407,7 +406,7 @@ print(json.dumps(r))
                     f"PORT_HORS = {str(port_sonde + 1)!r}\n" + source)
         sortie = subprocess.run(
             bac.commande(["/usr/bin/python3", sonde], racine=COFFRE,
-                         ouvert=OUVERT, dossier_travail=CHANTIER,
+                         dossier_travail=CHANTIER,
                          etiquete="Sonde S6", outil="acp:opencode",
                          socket_rela=r.chemin),
             capture_output=True, text=True,
