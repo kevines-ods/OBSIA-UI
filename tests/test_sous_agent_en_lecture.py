@@ -400,8 +400,12 @@ def main():
                         "headers": {"Authorization": "Bearer ${OBSIA_UI_TOKEN}"}},
                 "alpha": {"type": "stdio", "command": "python3", "args": []},
                 "beta-ecrivain": {"type": "stdio", "command": "python3", "args": []}}}, f)
-        with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
-            f.write(f"---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp:\n  - alpha\n  - beta-ecrivain\n---\n\nFICHE-VISIONNAIRE-42.\n")
+        # Remplacée d'un coup : un tour d'arrière-plan lit cette fiche, et la
+        # trouvait parfois vidée mais pas encore écrite (CI du 2026-12-25).
+        neuve = os.path.join(agents, "visionnaire.neuve")
+        with open(neuve, "w", encoding="utf-8") as f:
+            f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp:\n  - alpha\n  - beta-ecrivain\n---\n\nFICHE-VISIONNAIRE-42.\n")
+        os.replace(neuve, os.path.join(agents, "visionnaire.md"))
         _, v_ecrit = appel("POST", "/versions", {"nom": "rédacteur", "agent": "visionnaire", "outil": "acp:opencode", "modele": "", "catalogue": "sous-agent"})
         appel("POST", f"/versions/{v_ecrit['id']}/mcp", {"mcp": ["beta-ecrivain"]})
         lancer_tour(s["id"])
