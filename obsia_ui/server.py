@@ -13,7 +13,7 @@ import sys
 import threading
 from http.server import ThreadingHTTPServer
 
-from . import (efforts as module_efforts, disposition as module_disposition,
+from . import (isolation, efforts as module_efforts, disposition as module_disposition,
                arbitre_reseau, fournisseurs as module_fournisseurs, garde_memoire, ntfy, relais as module_relais, ssh_admin as module_ssh_admin,
                deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, reserve_acp, sous_agents, terminal,
                tests_suites as module_tests, versions as module_versions)
@@ -139,6 +139,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
 
     serveur = ThreadingHTTPServer((config.hote, config.port), Gestionnaire)
+    # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
+    # qui ne sont pas ses enfants. Le port est à nous : aucune autre interface ne
+    # sert ces données, ce qui reste est bien un reste.
+    isolation.arreter_les_restants(config.dossier_donnees)
     # Le gestionnaire lit ce qu'il lui faut sur le serveur qui l'emploie ;
     # aucune requête n'est servie à ce moment.
     serveur.dependances = dependances

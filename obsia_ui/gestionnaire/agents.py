@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import secrets
 
-from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -431,6 +431,10 @@ class AgentsMixin:
                     # version, qui part dans le bac — et donc par quel réseau.
                     "bac": au_bac,
                     "reseau": "relais" if au_bac else "direct",
+                    # Isolation (2026-12-25) : l'utilisateur Linux est celui de
+                    # la fiche du sous-agent, jamais celui de l'agent qui propose.
+                    "utilisateur_linux": ("" if sous_agents.est_direct(v)
+                                          else isolation.utilisateur_affiche(v["agent"])),
                     "lancable": ok, "raison": raison,
                 })
         except Exception:
@@ -485,6 +489,15 @@ class AgentsMixin:
             # demande la validation de T3b, pas un défaut implicite.
             serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
+            utilisateur = "" if sous_agents.est_direct(version) else isolation.utilisateur_de(version["agent"])
+            if utilisateur:
+                isolation.exiger(utilisateur, coffre_reel)
+                # Le dossier reçu vit dans la session de l'interface, fermée aux
+                # autres comptes : le sien naît dans le dossier de rencontre.
+                dossier = isolation.dossier_de_travail(utilisateur, self.deps.config.dossier_donnees)
+                if demande is not None:
+                    demande.setdefault("a_la_fin", []).append(
+                        lambda: isolation.ranger(dossier, utilisateur))
             def juge(permission: dict) -> bool:
                 """Le juge du **niveau**, le même que la boucle principale.
 
@@ -612,7 +625,7 @@ class AgentsMixin:
             # n'est pas un paquet npx : rien à précharger.
             cache_pont = ""
             argv_pont = None
-            if version.get("outil") == "acp:claude":
+            if version.get("outil") == "acp:claude" and not utilisateur:
                 cache_pont = cache_npm.chemin(self.deps.config.dossier_donnees)
                 try:
                     pont_claude = agents_cli.trouver("claude")
@@ -650,7 +663,8 @@ class AgentsMixin:
                 # vibe en bac ne peut rien joindre (le bac ne monte rien de
                 # `~/.vibe`). Plutôt que de laisser partir un échec bavard,
                 # la carte dit où la ranger — mot pour mot, sans la clé.
-                if (version.get("outil", "").strip().lower() == "acp:vibe"
+                # Isolé, vibe lit la clé de **son** utilisateur, de l'autre côté.
+                if (version.get("outil", "").strip().lower() == "acp:vibe" and not utilisateur
                         and not environnement.get("MISTRAL_API_KEY")):
                     raise ValueError(module_relais.MESSAGE_CLE_VIBE)
             # La barrière du niveau (opencode) : prudent trace le deny mesuré
@@ -670,9 +684,25 @@ class AgentsMixin:
                 contrat = sous_agents.contrat_de_poche(coffre_reel)
                 with open(os.path.join(dossier, "AGENTS.md"), "w", encoding="utf-8") as f:
                     f.write(contrat)
+                if utilisateur:
+                    os.chmod(f.name, 0o644)  # lisible de l'autre compte, quel que soit l'umask
+
+            isolement = None
+            if utilisateur:
+                murs = None
+                if au_bac:
+                    prise = module_relais.socket_du_pont_isole(
+                        module_relais.chemin_socket(self.deps.config.dossier_donnees),
+                        version.get("outil", ""), utilisateur)
+                    if not prise:
+                        raise ValueError(module_relais.REFUS_RELAIS)
+                    murs = {"prise": os.path.basename(prise), "etiquette": version.get("nom", "")}
+                isolement = isolation.Lancement(
+                    utilisateur, nom_cli, dossier, self.deps.config.dossier_donnees, bac=murs)
 
             fournisseur_sous = AcpProvider(
                 nom_cli,
+                isolement=isolement,
                 dossier_travail=dossier,
                 demander_permission=juge,
                 serveurs_mcp=serveurs,
@@ -704,7 +734,7 @@ class AgentsMixin:
                       "cache_npm": cache_pont,
                       "socket": module_relais.chemin_socket(
                           self.deps.config.dossier_donnees)}
-                     if au_bac else None),
+                     if au_bac and not utilisateur else None),
                 # Le binaire extrait du cache, pas l'interpréteur à la demande
                 argv_pont=argv_pont,
                 imposer_mode="ask" if version.get("outil") == "acp:vibe" else "",

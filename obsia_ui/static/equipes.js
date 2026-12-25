@@ -1014,10 +1014,12 @@ function mcpDeVersion(v) {
 // worktrees de l'agent, jamais le coffre (O2), réseau direct.
 function situationDuBac(v) {
   if (!v) return "";
+  // Isolation (2026-12-25) : sous quel utilisateur Linux il partira.
+  const sous = v.utilisateur_linux ? ` — sous l'utilisateur Linux ${v.utilisateur_linux}` : "";
   if (v.bac) {
-    return "Dans le bac (coffre en lecture, aucun fichier écrit, réseau par le relais)";
+    return "Dans le bac (coffre en lecture, aucun fichier écrit, réseau par le relais)" + sous;
   }
-  return "Hors bac (écrit dans les worktrees de son agent, jamais dans le coffre, réseau direct)";
+  return "Hors bac (écrit dans les worktrees de son agent, jamais dans le coffre, réseau direct)" + sous;
 }
 
 // Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version

@@ -55,6 +55,8 @@ import threading
 import time
 from typing import Optional
 
+from . import isolation
+
 #: L'adresse du transféreur **dans le bac** — le seul point de sortie que
 #: les ponts connaissent. Boucle locale du netns du bac : invisible ailleurs.
 PROXY = "127.0.0.1:3128"
@@ -398,6 +400,9 @@ _PONT_VALIDE = re.compile(r"^[a-z0-9][a-z0-9:._-]{0,59}$")
 #: un nom de fichier (condensé), et elle se lit à la socket, jamais au bac.
 DEMANDE_IDENTITE = "X-Obsia-Relais-Session"
 DEMANDE_LIBERER = "X-Obsia-Relais-Liberer"
+#: L'isolation (2026-12-25) : le pont d'un agent qui tourne sous un autre
+#: utilisateur Linux — sa prise naît dans le dossier de rencontre de celui-ci.
+DEMANDE_UTILISATEUR = "X-Obsia-Relais-Utilisateur"
 _IDENTITE_VALIDE = re.compile(r"^[A-Za-z0-9_-]{1,64}/[a-z0-9][a-z0-9:._-]{0,59}$")
 #: Relecture de #279 : chaque pont coûte une socket et un fil ; sans borne,
 #: une boucle de demandes épuiserait les descripteurs de l'interface. Tranche 2
@@ -407,9 +412,16 @@ _IDENTITE_VALIDE = re.compile(r"^[A-Za-z0-9_-]{1,64}/[a-z0-9][a-z0-9:._-]{0,59}$
 PLAFOND_PONTS = 256
 
 
-def chemin_du_pont(chemin_principal: str, pont: str, identite: str = "") -> str:
+def chemin_du_pont(chemin_principal: str, pont: str, identite: str = "",
+                   utilisateur: str = "") -> str:
     """La socket d'un pont (et d'une identité), à côté de la socket principale
-    de l'instance — un condensé, jamais l'identité en clair."""
+    de l'instance — un condensé, jamais l'identité en clair. Pour un agent isolé :
+    dans le dossier de rencontre de son utilisateur, l'instance dans le condensé."""
+    if utilisateur:
+        dossier = isolation.dossier_des_prises(utilisateur)
+        cle = f"{chemin_principal}\0{pont}"
+        return (os.path.join(dossier, f"pont-{hashlib.sha256(cle.encode('utf-8')).hexdigest()[:16]}.sock")
+                if dossier else "")
     cle = pont if not identite else f"{pont}\0{identite}"
     empreinte = hashlib.sha256(cle.encode("utf-8")).hexdigest()[:16]
     return os.path.join(os.path.dirname(chemin_principal), f"pont-{empreinte}.sock")
@@ -447,7 +459,8 @@ def masque_de_session(socket: str) -> str:
     return "" if not session or session == os.path.dirname(session) else session
 
 
-def _demande(chemin_principal: str, entete: str, pont: str, identite: str) -> str:
+def _demande(chemin_principal: str, entete: str, pont: str, identite: str,
+             utilisateur: str = "") -> str:
     """Une demande d'administration à la socket principale (interface seule)."""
     essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     essai.settimeout(3)
@@ -456,6 +469,8 @@ def _demande(chemin_principal: str, entete: str, pont: str, identite: str) -> st
         tete = f"{entete}: {pont}\r\n"
         if identite:
             tete += f"{DEMANDE_IDENTITE}: {identite}\r\n"
+        elif utilisateur:
+            tete += f"{DEMANDE_UTILISATEUR}: {utilisateur}\r\n"
         essai.sendall((tete + "\r\n").encode())
         return essai.recv(512).decode("utf-8", "replace").strip()
     except OSError:
@@ -476,6 +491,16 @@ def socket_du_pont(chemin_principal: str, pont: str, identite: str = "") -> str:
     rendu = _demande(chemin_principal, DEMANDE_PONT, pont, identite)
     attendu = chemin_du_pont(chemin_principal, pont, identite)
     return rendu if rendu == attendu and os.path.exists(rendu) else ""
+
+
+def socket_du_pont_isole(chemin_principal: str, pont: str, utilisateur: str) -> str:
+    """La socket de ce pont pour un agent qui tourne sous `utilisateur` ;
+    chaîne vide si le relais refuse."""
+    if not _PONT_VALIDE.match(pont or ""):
+        return ""
+    attendu = chemin_du_pont(chemin_principal, pont, utilisateur=utilisateur)
+    rendu = _demande(chemin_principal, DEMANDE_PONT, pont, "", utilisateur)
+    return rendu if attendu and rendu == attendu and os.path.exists(rendu) else ""
 
 
 def liberer_pont(chemin_principal: str, pont: str, identite: str = "") -> None:
@@ -754,7 +779,7 @@ class Relais:
             self._liste_mtime = mtime
         return self._liste
 
-    def ouvrir_pont(self, pont: str, identite: str = "") -> str:
+    def ouvrir_pont(self, pont: str, identite: str = "", utilisateur: str = "") -> str:
         """La socket de ce pont (et de cette identité), ouverte une fois
         (idempotent) ; chaîne vide pour un nom refusé. Tout ce qui y arrive est
         jugé sur **ce** pont et **cette** identité. Une identité compte ses
@@ -767,7 +792,9 @@ class Relais:
         # sa liste blanche : le travail distant passe par le courrier.
         if pont == "admin" and identite.partition("/")[2].startswith("sa-"):
             return ""
-        cle = (pont, identite)
+        if identite and utilisateur:
+            return ""  # la prise d'un agent isolé ne porte pas d'identité
+        cle = (pont, identite, utilisateur)
         with self._verrou_ponts:
             if cle in self._ponts:
                 if identite:
@@ -775,12 +802,15 @@ class Relais:
                 return self._ponts[cle][1]
             if len(self._ponts) >= PLAFOND_PONTS:
                 return ""
-            chemin = chemin_du_pont(self.chemin, pont, identite)
+            chemin = chemin_du_pont(self.chemin, pont, identite, utilisateur)
+            if not chemin:
+                return ""
             if os.path.lexists(chemin):
                 os.unlink(chemin)  # un restant : seul ce relais pose ces noms
             serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             serveur.bind(chemin)
-            os.chmod(chemin, 0o600)
+            # Isolé : le groupe, hérité du dossier, est celui du seul utilisateur visé.
+            os.chmod(chemin, 0o660 if utilisateur else 0o600)
             serveur.listen(16)
             serveur.settimeout(0.2)
             self._ponts[cle] = (serveur, chemin, os.stat(chemin).st_ino)
@@ -807,7 +837,7 @@ class Relais:
         par inode et ne la redemande pas."""
         if not identite:
             return
-        cle = (pont, identite)
+        cle = (pont, identite, "")
         with self._verrou_ponts:
             if cle not in self._ponts:
                 return
@@ -938,14 +968,16 @@ class Relais:
                     and (lignes[0].startswith(DEMANDE_PONT + ":")
                          or lignes[0].startswith(DEMANDE_LIBERER + ":"))):
                 demande = lignes[0].split(":", 1)[1].strip()
-                qui = ""
+                qui = sous = ""
                 if len(lignes) > 1 and lignes[1].startswith(DEMANDE_IDENTITE + ":"):
                     qui = lignes[1].split(":", 1)[1].strip()
+                elif len(lignes) > 1 and lignes[1].startswith(DEMANDE_UTILISATEUR + ":"):
+                    sous = lignes[1].split(":", 1)[1].strip()
                 if lignes[0].startswith(DEMANDE_LIBERER + ":"):
                     self.liberer(demande, qui)
                     rendu = "ok"
                 else:
-                    rendu = self.ouvrir_pont(demande, qui)
+                    rendu = self.ouvrir_pont(demande, qui, sous)
                 try:
                     client.sendall(rendu.encode() + b"\r\n")
                 except OSError:

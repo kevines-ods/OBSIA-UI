@@ -188,6 +188,10 @@ async function relireLEtat() {
   bandeau.textContent = etat.niveau === "dangereux"
     ? "Niveau Dangereux — lecture, écriture hors du coffre et commandes accordées d'office, y compris une commande qui lirait un secret. Seule la lecture d'un fichier secret nommé reste refusée. Il retombe en Prudent au redémarrage de l'interface."
     : "";
+  const ligneUtilisateur = document.getElementById("ligne-utilisateur");
+  ligneUtilisateur.hidden = !etat.utilisateur_linux;
+  ligneUtilisateur.textContent = etat.utilisateur_linux
+    ? `Agent isolé : il tourne sous l'utilisateur Linux ${etat.utilisateur_linux}.` : "";
   rendreTache(etat);
   // Le choix de version sous « Envoyer » suit l'état qui vient d'être relu.
   afficherChoixVersionCourante();

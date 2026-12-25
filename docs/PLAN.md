@@ -2151,6 +2151,24 @@ l'environnement du serveur, moins les `OBSIA_UI_*`.
 *Hors périmètre* : les fichiers qu'un agent lit avec les droits du compte
 (chantier « un utilisateur Linux par niveau de droits »).
 
+## Tranche « un agent, un utilisateur Linux : le contradicteur » (2026-12-25)
+
+Origine : des droits différents selon l'agent, tenus par le système et non par une
+consigne. Facultatif, sous Linux ; les autres agents suivront, un groupe à la fois.
+
+- [x] Réglé pour `obsia-lecture`, le contradicteur part par le lanceur, en
+  conversation et en sous-agent, dans le bac et hors du bac — `test_isolation`.
+- [x] Réglée mais pas installée, lanceur absent, agent hors table, connexion
+  manquante : refus qui le dit, jamais un départ sous le compte de l'interface.
+- [x] Un agent figé est arrêté avec toute son unité, sans erreur dans l'interface.
+- [x] L'écran et la carte disent sous quel utilisateur l'agent tourne.
+- [x] Non réglée : comportement inchangé.
+- [ ] Sur la VM : une relecture aboutit, et le système refuse au contradicteur
+  d'écrire dans le coffre.
+
+*Hors périmètre* : les autres agents ; les modèles directs, qui n'ont pas de
+processus à eux et gardent le bac.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

@@ -656,6 +656,7 @@
   .action-hors-zone { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); font-size: .88rem; }
 
   .bandeau-dangereux { padding: var(--space-2) var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.18); color: var(--error); font-weight: 600; margin-bottom: var(--space-2); }
+  .ligne-utilisateur { padding: 0 var(--space-3) var(--space-2); font-size: .78rem; color: var(--text-muted); }
   .erreur { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.08); font-size: .9rem; }
 
   .delegation-info { margin: 0 var(--space-3) var(--space-3); font-size: .82rem; color: var(--accent); }

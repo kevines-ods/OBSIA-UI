@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Le lanceur des agents isolés : seul programme autorisé par la règle sudo.
+
+  lanceur lancer  <utilisateur> <programme> <dossier> <identifiant>
+  lanceur arreter <identifiant>
+
+Il tourne en root : tout ce qui vient de l'appelant est un nom, comparé à une liste
+fermée ou à une forme stricte. Aucun chemin, aucune commande, aucune variable.
+"""
+import json
+import os
+import re
+import sys
+
+CONFIGURATION = "/etc/obsia-ui/isolation.json"
+DEPART = "/usr/local/libexec/obsia-ui/depart.py"
+RENCONTRE = "/run/obsia-agents"
+SYSTEMD_RUN = "/usr/bin/systemd-run"
+SYSTEMCTL = "/usr/bin/systemctl"
+PYTHON = "/usr/bin/python3"
+
+UTILISATEURS = {"obsia-admin", "obsia-code", "obsia-notes", "obsia-lecture"}
+PROGRAMMES = {"claude", "vibe", "opencode", "claude-bac", "vibe-bac", "opencode-bac", "menage"}
+IDENTIFIANT = re.compile(r"[0-9a-f]{24}")
+TRAVAIL = re.compile(r"travail-[A-Za-z0-9_]{4,32}")
+ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+
+
+def refuser(raison):
+    sys.stderr.write(f"lanceur : refusé, {raison}\n")
+    sys.exit(64)
+
+
+def unite(identifiant):
+    if not IDENTIFIANT.fullmatch(identifiant):
+        refuser("identifiant invalide")
+    return f"obsia-agent-{identifiant}.service"
+
+
+def lancer(utilisateur, programme, dossier, identifiant):
+    nom = unite(identifiant)
+    with open(CONFIGURATION, encoding="utf-8") as f:
+        pose = json.load(f)
+    if utilisateur not in UTILISATEURS or utilisateur not in pose["utilisateurs"]:
+        refuser("utilisateur hors liste")
+    if programme not in PROGRAMMES:
+        refuser("programme hors liste")
+    if dossier == "coffre":
+        if programme == "menage" or programme.endswith("-bac"):
+            refuser("ce programme demande un dossier de travail")
+        chemin = pose["coffre"]
+    elif TRAVAIL.fullmatch(dossier):
+        chemin = f"{RENCONTRE}/{utilisateur}/{dossier}"
+    else:
+        refuser("dossier hors liste")
+    proprietes = {
+        # L'arrêt prend toute l'unité, y compris ce qui s'est détaché ou ignore SIGTERM.
+        "KillMode": "control-group", "TimeoutStopSec": "3", "SendSIGKILL": "yes",
+        "TimeoutStopFailureMode": "kill",
+        "NoNewPrivileges": "yes", "PrivateTmp": "yes", "UMask": "0027",
+        # Un agent isolé ne compte plus dans la mémoire du service : la sienne est bornée ici.
+        "MemoryMax": "4G", "TasksMax": "1024",
+    }
+    return [SYSTEMD_RUN, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec",
+            f"--unit={nom}", f"--uid={utilisateur}", f"--gid={utilisateur}",
+            f"--working-directory={chemin}",
+            *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()),
+            "--", PYTHON, "-I", DEPART, programme]
+
+
+def main(args):
+    if len(args) == 5 and args[0] == "lancer":
+        argv = lancer(*args[1:])
+    elif len(args) == 2 and args[0] == "arreter":
+        argv = [SYSTEMCTL, "stop", unite(args[1])]
+    else:
+        refuser("ordre inconnu")
+    os.chdir("/")
+    os.execve(argv[0], argv, ENV)
+
+
+main(sys.argv[1:])
