@@ -435,6 +435,7 @@ python3 tests/test_routes_post.py   # le routage POST : chaque route connue rép
 python3 tests/test_flux_sans_jeton_url.py   # les flux s'ouvrent par le cookie de flux, jamais par le jeton dans l'URL
 python3 tests/test_mode_claude.py   # claude ouvert en mode « default », jamais « auto » : ses permissions passent par l'interface
 python3 tests/test_jetons_mcp_hors_ligne_de_commande.py   # les jetons des MCP hors de la ligne de commande de claude
+python3 tests/test_variables_des_agents.py   # un agent ne reçoit que les variables d'une liste permise
 python3 tests/test_corps_json_refuse.py  # un corps JSON mal formé rend 400, jamais 500 : longueur illisible, plafond d'un mégaoctet refusé avant lecture, JSON qui n'est pas un objet
 python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `de:` jamais lu, l'envoi en trois choses, la clôture des blocs de code, la carte de bout en bout ; T3a : filtre, budget, texte injecté, marque `lu:`
 python3 tests/test_reveil_courrier.py  # T3a du courrier : un non-lu ouvre un tour neuf, éteint par défaut, marqué une fois, même plafond que les comptes rendus

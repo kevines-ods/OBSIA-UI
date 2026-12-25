@@ -176,7 +176,7 @@ def verifier_la_barriere():
     ancien = os.environ.get("OPENCODE_CONFIG_CONTENT")
     try:
         os.environ["OPENCODE_CONFIG_CONTENT"] = json.dumps({"mcp": {"perso": {"type": "local"}}})
-        env_fusionne = environnement_de_l_agent(fo.environnement)
+        env_fusionne = environnement_de_l_agent(fo.environnement, agent="opencode")
     finally:
         if ancien is None:
             del os.environ["OPENCODE_CONFIG_CONTENT"]
