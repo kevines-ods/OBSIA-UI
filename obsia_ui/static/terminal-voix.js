@@ -653,12 +653,12 @@ function mcpNonTransmis(v) {
 // l'enum de proposer_sous_agent, exposé par GET /versions).
 // Bac selon le niveau (2026-11-16) : chaque version dit où elle vit — dans le
 // bac (coffre en lecture, un dossier en écriture, réseau par le relais) ou
-// hors bac (zones permises, réseau direct).
+// hors bac (worktrees de l'agent, réseau direct).
 function bacDeVersionPage(v) {
   if (!v || v.au_bac === null || v.au_bac === undefined) return "";
   return v.au_bac
-    ? ` <span class="aide">dans le bac (coffre en lecture, écrit dans EN-VRAC/<version>/, réseau par le relais)</span>`
-    : ` <span class="aide">hors bac (écrit dans les zones permises, réseau direct)</span>`;
+    ? ` <span class="aide">dans le bac (coffre en lecture, aucun fichier écrit, réseau par le relais)</span>`
+    : ` <span class="aide">hors bac (écrit dans les worktrees de son agent, jamais dans le coffre, réseau direct)</span>`;
 }
 
 // 2026-12-20 (Kev) : la liste montre d'abord les agents, un clic déplie leurs

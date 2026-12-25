@@ -47,7 +47,6 @@ os.environ["XDG_RUNTIME_DIR"] = FAUX_XDG
 DONNEES = os.path.join(FAUX_XDG, "donnees")
 CHANTIER = os.path.join(FAUX_XDG, "chantier")
 COFFRE = os.path.join(FAUX_XDG, "coffre")
-OUVERT = os.path.join(COFFRE, "EN-VRAC", "v1")
 
 from obsia_ui import bac, relais  # noqa: E402
 
@@ -80,13 +79,13 @@ def attendre_le_journal(nombre=1, essais=40):
 
 def main():
     os.makedirs(CHANTIER)
-    os.makedirs(OUVERT)
+    os.makedirs(COFFRE)
 
     # ------------------------------------------- 1. fail-closed sans relais
     verifier("relais absent : vivant dit non", not relais.vivant(relais.chemin_socket(DONNEES)))
     try:
         bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                     ouvert=OUVERT, dossier_travail=CHANTIER,
+                     dossier_travail=CHANTIER,
                      socket_rela=relais.chemin_socket(DONNEES))
         refuse = False
     except bac.RefusBac as exc:
@@ -110,7 +109,7 @@ def main():
 
     # ------------------------------------------------- 3. les murs et l'argv
     argv = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                        ouvert=OUVERT, dossier_travail=CHANTIER,
+                        dossier_travail=CHANTIER,
                         etiquete="V1 Journal", outil="acp:opencode",
                         socket_rela=r.chemin)
     texte = " ".join(argv)
@@ -123,7 +122,7 @@ def main():
                  for i in range(len(argv) - 2))
              and r.chemin not in argv, texte[-300:])
     sans_pont = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                             ouvert=OUVERT, dossier_travail=CHANTIER,
+                             dossier_travail=CHANTIER,
                              etiquete="V0", outil="", socket_rela=r.chemin)
     verifier("sans pont nommé : aucune socket du relais n'entre dans le bac",
              not any(sans_pont[i] == "--ro-bind" and sans_pont[i + 1].endswith(".sock")
@@ -209,7 +208,7 @@ print(json.dumps(r))
             json.dump({"acp:opencode": [f"127.0.0.1:{port_http}"]}, f)
         sortie = subprocess.run(
             bac.commande(["/usr/bin/python3", sonde], racine=COFFRE,
-                         ouvert=OUVERT, dossier_travail=CHANTIER,
+                         dossier_travail=CHANTIER,
                          etiquete="V1 Journal", outil="acp:opencode",
                          socket_rela=r.chemin),
             capture_output=True, text=True,
@@ -508,7 +507,7 @@ print(json.dumps(r))
     # ailleurs, jamais déduite d'un chemin global.
     try:
         bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                     ouvert=OUVERT, dossier_travail=CHANTIER)
+                     dossier_travail=CHANTIER)
         refuse_sans_socket = False
     except bac.RefusBac:
         refuse_sans_socket = True

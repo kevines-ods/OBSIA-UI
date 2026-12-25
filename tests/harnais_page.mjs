@@ -1697,7 +1697,7 @@ const GESTES = [
 
 // Bac selon le niveau (2026-11-16) : la carte dit, **par version**, si le
 // sous-agent part dans le bac (coffre en lecture, écrit dans son dossier du
-// bac, réseau par le relais) ou hors bac (zones permises, réseau direct).
+// bac, réseau par le relais) ou hors bac (worktrees de l'agent, réseau direct).
 async function scenarioBacSelonNiveau() {
   const versions = [
     { id: "v-prudent", nom: "prudent", niveau: "prudent", bac: true, reseau: "relais",
@@ -1727,8 +1727,8 @@ async function scenarioBacSelonNiveau() {
   };
   const resultats = [];
   for (const [id, attendu] of [
-    ["v-prudent", "Dans le bac (coffre en lecture, écrit dans EN-VRAC/&lt;version&gt;/, réseau par le relais)"],
-    ["v-editeur", "Hors bac (écrit dans les zones permises, réseau direct)"],
+    ["v-prudent", "Dans le bac (coffre en lecture, aucun fichier écrit, réseau par le relais)"],
+    ["v-editeur", "Hors bac (écrit dans les worktrees de son agent, jamais dans le coffre, réseau direct)"],
   ]) {
     const p = await ouvrirEtLaisserFaire(plan(id));
     const fil = p.htmlPanneau();

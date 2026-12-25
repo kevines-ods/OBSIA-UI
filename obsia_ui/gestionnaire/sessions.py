@@ -1378,7 +1378,9 @@ class SessionsMixin:
                 try:
                     tour = self.deps.magasin.demarrer_tour(
                         session,
-                        sous_agents.message_de_reveil(etat),
+                        sous_agents.message_de_reveil(
+                            etat, carnet=self._carnet_a_tenir(session),
+                            lecture_seule=agent.read_only),
                         seul=True,
                         reveil={
                             "carte": etat.get("id"),
@@ -1403,6 +1405,12 @@ class SessionsMixin:
         # retournent pas sur la carte, qui est publiée et relue telle quelle.
         publier({**{k: v for k, v in etat.items() if not k.startswith("_")},
                  "reveil": f"compte rendu non remis : {raison}"})
+
+    def _carnet_a_tenir(self, session) -> str:
+        """O2 — le carnet où consigner, ou `""` s'il n'est plus là (clos et rangé,
+        renommé) : le réveil n'envoie pas écrire dans un fichier disparu."""
+        chemin = os.path.join(self.deps.config.chemin_coffre, session.chantier)
+        return session.chantier if session.chantier and os.path.isfile(chemin) else ""
 
     def _personne_a_agi(self, id_session: str, carte: str | None = None) -> None:
         """La personne vient d'agir dans cette conversation.

@@ -111,8 +111,7 @@ def verifier(nom, condition, detail=""):
 
 def main():
     coffre = os.path.join(FAUX_XDG, "coffre")
-    ouvert = os.path.join(coffre, "EN-VRAC", "claude")
-    os.makedirs(ouvert)
+    os.makedirs(coffre)
     chantier = os.path.join(FAUX_XDG, "chantier")
     os.makedirs(chantier)
 
@@ -240,14 +239,12 @@ def main():
     r.demarrer()
     sock = r.chemin
 
-    murs = bac.commande(["/bin/true"], racine=coffre, ouvert=ouvert,
-                        dossier_travail=chantier, outil="acp:claude",
+    murs = bac.commande(["/bin/true"], racine=coffre, dossier_travail=chantier, outil="acp:claude",
                         etiquete="claude", socket_rela=sock, cache_npm=cache)
     verifier("murs de claude : le cache est monté en lecture seule",
              ("--ro-bind", cache, cache) in zip(murs, murs[1:], murs[2:]),
              str([murs[i] for i in range(len(murs)) if murs[i] == cache][:2]))
-    murs_open = bac.commande(["/bin/true"], racine=coffre, ouvert=ouvert,
-                             dossier_travail=chantier, outil="acp:opencode",
+    murs_open = bac.commande(["/bin/true"], racine=coffre, dossier_travail=chantier, outil="acp:opencode",
                              etiquete="opencode", socket_rela=sock,
                              cache_npm=cache)
     verifier("murs d'opencode : pas de cache npm monté",
@@ -284,8 +281,7 @@ def main():
                                                   cache_npm=cache),
                           "PATH": "/usr/bin:/bin",
                           "HOME": FAUX_XDG})
-    corps = bac.commande(["python3", sonde], racine=coffre, ouvert=ouvert,
-                         dossier_travail=chantier, outil="acp:claude",
+    corps = bac.commande(["python3", sonde], racine=coffre, dossier_travail=chantier, outil="acp:claude",
                          etiquete="claude", socket_rela=sock, cache_npm=cache)
     sortie = subprocess.run(corps, capture_output=True, text=True,
                             env=env_bac, timeout=120)
@@ -304,8 +300,7 @@ def main():
                  str(mesures[0].get("ecriture")))
 
     # le binaire extrait, lui-même, dans le bac — sans npx autour
-    corps_pont = bac.commande([pont_bin], racine=coffre, ouvert=ouvert,
-                              dossier_travail=chantier, outil="acp:claude",
+    corps_pont = bac.commande([pont_bin], racine=coffre, dossier_travail=chantier, outil="acp:claude",
                               etiquete="pont extrait", socket_rela=sock,
                               cache_npm=cache)
     sortie_pont = subprocess.run(corps_pont, capture_output=True, text=True,

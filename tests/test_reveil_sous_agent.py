@@ -553,6 +553,28 @@ def main():
              bool(faux_chaine.lances) and "refus" in faux_chaine.lances[0].instruction.lower(),
              f"{faux_chaine.lances[0].instruction[:120]!r}" if faux_chaine.lances else "")
 
+    # -- 19. O2 : le tour de réveil porte le carnet de la conversation ----------
+    carnet = "PROJETS/Démo/carnets/2026-12-24-Démo-essai.md"
+    chemin_carnet = os.path.join(coffre_de_test(), carnet)
+    os.makedirs(os.path.dirname(chemin_carnet))
+    with open(chemin_carnet, "w", encoding="utf-8") as f:
+        f.write("---\nstatut: en cours\n---\n")
+    session19 = magasin.creer("assistant", "acp", "opencode", chantier=carnet)
+    faux19 = FauxServeur(magasin)
+    reveiller(faux19, session19.id, carte(tache="dix-neuf"))
+    attendre(lambda: faux19.lances)
+    verifier("le réveil envoie consigner au carnet de la conversation",
+             bool(faux19.lances) and carnet in faux19.lances[0].instruction,
+             f"{[t.instruction[-300:] for t in faux19.lances]}")
+    attendre(lambda: magasin.tours_en_vol(session19.id) == 0)
+    os.remove(chemin_carnet)  # clos et rangé entre-temps
+    reveiller(faux19, session19.id, carte(tache="dix-neuf bis"))
+    attendre(lambda: len(faux19.lances) == 2)
+    verifier("un carnet disparu renvoie au journal, pas à un fichier absent",
+             len(faux19.lances) == 2 and carnet not in faux19.lances[1].instruction
+             and "_MAINTENANCE/journal.md" in faux19.lances[1].instruction,
+             f"{[t.instruction[-300:] for t in faux19.lances]}")
+
     # -- 10. l'accusé annonce un prochain tour ---------------------------------
     verifier("l'accusé annonce un compte rendu dans un prochain tour",
              "prochain tour" in sous_agents.ACCUSE, f"{sous_agents.ACCUSE!r}")

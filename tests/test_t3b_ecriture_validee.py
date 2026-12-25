@@ -14,7 +14,7 @@ suite prouve les critères de la tranche T3b (`docs/PLAN.md`, carnet
   3. « Refuser » laisse le fichier intact et le dit au modèle ;
   4. une demande **sans contenu** est refusée sans attendre : on ne montre pas
      d'aperçu, on n'accorde rien ;
-  5. hors zone (`PROJETS/`), aucune carte d'écriture : le refus est immédiat,
+  5. dans le coffre (`PROJETS/`, `EN-VRAC/`), aucune carte d'écriture : le refus est immédiat,
      comme en T3a ;
   6. personne ne répond : la demande **expire** (`OBSIA_UI_DELAI_ECRITURE`), le
      fichier reste intact, le tour repart en lecture seule ;
@@ -62,7 +62,7 @@ sys.path.insert(0, RACINE)
 # ENOENT hors bac, écriture dans le dossier ouvert ; vibe « ask » posé et
 # vérifié). Ici ce qui se mesure est le juge, la carte et la file — les murs
 # sont neutralisés pour que le faux pont n'ait pas à vivre dans un coffre. Le
-# juge, lui, garde sa zone : le dossier ouvert de la version.
+# juge, lui, garde sa zone : les worktrees de l'agent (O2).
 from obsia_ui import bac as _bac
 
 _bac.commande = lambda cible, **clefs: list(cible)
@@ -141,10 +141,11 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal_faux = os.path.join(racine, "journal.jsonl")
-    dossier_ecrivain = os.path.join(coffre, "EN-VRAC", "ecrivain")
+    # O2 : un sous-agent n'écrit que dans un worktree de son agent.
+    dossier_ecrivain = os.path.join(racine, "worktrees", "visionnaire-essai")
     temoin = os.path.join(dossier_ecrivain, "existant.md")
     nouveau = os.path.join(dossier_ecrivain, "nouveau.md")
-    interdit = os.path.join(coffre, "PROJETS", "interdit.md")
+    interdits = [os.path.join(coffre, zone, "interdit.md") for zone in ("PROJETS", "EN-VRAC")]
     maintenance = os.path.join(coffre, "_MAINTENANCE")
     previews = os.path.join(maintenance, "previews")
     copies = os.path.join(maintenance, "copies")
@@ -185,6 +186,7 @@ def main():
 
     os.environ.update({
         "OBSIA_UI_TOKEN": "jeton-t3b", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         "PATH": binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
         "OBSIA_UI_DELAI_REPONSE": str(DELAI_REPONSE),
@@ -274,7 +276,7 @@ def main():
         os.environ["FAKE_ACP_SOUS_CONTENU"] = CONTENU
         os.environ.update({k: str(v) for k, v in reglages.items()})
         os.environ["FAKE_ACP_APPEL"] = json.dumps(
-            {"tache": "Écris.", "chemins": ["EN-VRAC/"], "version": "écrivain"},
+            {"tache": "Écris.", "chemins": [], "version": "écrivain"},
             ensure_ascii=False)
         _, rep = appel("POST", "/sessions", {"version": v_app["id"]})
         return rep["id"]
@@ -323,9 +325,9 @@ def main():
         t, e = attendre_ecriture(s)
         verifier("une écriture en zone est proposée, pas appliquée", e is not None,
                  f"carte {carte(t).get('statut')!r} — écritures {ecritures(t)!r}")
-        verifier("l'aperçu dit le chemin", bool(e) and e.get("chemin") == "EN-VRAC/ecrivain/existant.md",
+        verifier("l'aperçu dit le chemin", bool(e) and e.get("chemin") == os.path.realpath(temoin),
                  f"{e and e.get('chemin')!r}")
-        verifier("l'aperçu dit la zone", bool(e) and e.get("zone") == "EN-VRAC",
+        verifier("l'aperçu dit la zone", bool(e) and e.get("zone") == "hors coffre",
                  f"{e and e.get('zone')!r}")
         diff = (e or {}).get("diff") or ""
         verifier("l'aperçu porte le diff proposé", "avant" in diff and "après" in diff, repr(diff))
@@ -352,7 +354,7 @@ def main():
                  bool(apercus) and apercus[-1].endswith(".md")
                  and not apercus[-1].endswith(".md.md"), f"{apercus!r}")
         journal_t3b = lire(journal_coffre) or ""
-        verifier("le journal nomme l'écriture", "EN-VRAC/ecrivain/existant.md" in journal_t3b,
+        verifier("le journal nomme l'écriture", os.path.realpath(temoin) in journal_t3b,
                  journal_t3b[-300:])
         options = [j for j in lus(journal_faux) if j.get("ecriture_option")]
         verifier("l'accord n'est jamais un laissez-passer de session",
@@ -397,12 +399,14 @@ def main():
         # ================================================================
         # Critère 5 — hors zone, pas de carte d'écriture
         # ================================================================
-        vider()
-        s = session(FAKE_ACP_SOUS_ECRIT=interdit)
-        proposer(s)
-        t = attendre(s, lambda t: carte(t).get("statut") == "termine", essais=300)
-        verifier("hors zone : aucune écriture n'est proposée", ecritures(t) == [], f"{ecritures(t)!r}")
-        verifier("hors zone : le fichier n'existe pas", lire(interdit) is None)
+        for interdit in interdits:
+            zone = os.path.basename(os.path.dirname(interdit))
+            vider()
+            s = session(FAKE_ACP_SOUS_ECRIT=interdit)
+            proposer(s)
+            t = attendre(s, lambda t: carte(t).get("statut") == "termine", essais=300)
+            verifier(f"{zone}/ : aucune écriture n'est proposée", ecritures(t) == [], f"{ecritures(t)!r}")
+            verifier(f"{zone}/ : le fichier n'existe pas", lire(interdit) is None)
 
         # ================================================================
         # Critère 6 — personne ne répond : expiration
@@ -469,7 +473,7 @@ def main():
                 chemins.append(e.get("chemin"))
                 accords += 1
         verifier("les deux demandes ont été proposées l'une après l'autre",
-                 accords == 2 and chemins == ["EN-VRAC/ecrivain/existant.md", "EN-VRAC/ecrivain/nouveau.md"],
+                 accords == 2 and chemins == [os.path.realpath(temoin), os.path.realpath(nouveau)],
                  f"{chemins!r}")
         t = attendre(s, lambda t: carte(t).get("statut") == "termine")
         verifier("les deux fichiers portent le contenu proposé",

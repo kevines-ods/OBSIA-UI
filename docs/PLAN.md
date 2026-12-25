@@ -2250,6 +2250,10 @@ la retirer plutôt que de l'intégrer.
   version de sous-agent qui avait le droit d'écrire (mauvaise entrée).
   *Bloquée par* : rien.
 - O3 — la réinitialisation programmée. *Livre* : le seuil se règle au menu ;
+  ce menu, la page du projet, range désormais ses réglages en **sous-menus
+  repliables** (demandé le 2026-12-24) : « Équipe », « Sous-agents » (la
+  version par défaut de chaque agent proposé en sous-agent ; la carte reste à
+  valider), et un pour le seuil ;
   passé le seuil, au premier commit de carnet portant « Étape en cours : »,
   une fois le tour fini, l'agent repart dans une session neuve qui ne reçoit
   que le bloc carnet ; le fil reste ; une ligne « contexte réinitialisé après
@@ -2257,7 +2261,11 @@ la retirer plutôt que de l'intégrer.
   au-dessus du seuil, commit de carnet → session neuve sans transcription,
   bloc carnet avec l'étape au mot près, ligne de coupure ; sous le seuil →
   rien ; au-dessus sans commit → rien, la jauge alerte ; jamais au milieu
-  d'un tour. *Consomme* : O1 (seuil), le bloc carnet de R1, la jauge.
+  d'un tour ; un sous-menu se déplie et se replie au toucher comme au clavier,
+  et l'équipe déjà réglée s'y retrouve ; une proposition de sous-agent sans
+  version arrive sur la version réglée, sinon ou si elle a été supprimée sur
+  la version par défaut, et la carte le dit.
+  *Consomme* : O1 (seuil), le bloc carnet de R1, la jauge.
   *Produit* : le repérage d'un commit de carnet « Étape en cours : », réutilisé
   par O4. *Focus de revue* : commit pendant un tour (ordre) ; deux commits
   rapprochés (même geste deux fois) ; carnet sans « Étape en cours » (vide) ;
@@ -2335,7 +2343,9 @@ la retirer plutôt que de l'intégrer.
   relance → commit → relance (même geste deux fois) ; CI rouge (mauvaise
   entrée) ; deux carnets du même projet qui finissent ensemble (ordre).
   *Bloquée par* : O6, O7, O8.
-- O10 — autonome, les sous-agents. *Livre* : sur son déclencheur, un
+- O10 — autonome, les sous-agents. *Livre* : le sous-menu
+  « Sous-agents » (O3, versions) règle en plus lesquels partent sans carte et
+  sur quel déclencheur (précisé le 2026-12-24) ; sur son déclencheur, un
   sous-agent par défaut du projet part sans carte, ticket tiré de la
   configuration et du carnet ; le budget se règle par une jauge de 4 à
   « illimité » ; au-delà, ou pendant une limite de fournisseur, le sous-agent
@@ -2370,3 +2380,10 @@ la retirer plutôt que de l'intégrer.
   projet, trois accès, avis dans le fil hors équipe, nom du projet touchable
   sur 44 px · `test_configuration_projet_page` vu rouge puis vert, deux écrans
   de plus à la garde du téléphone · lignes de `verifier.yml` à poser par Kev.
+- 2026-12-24 · O2 · un sous-agent n'écrit plus dans le coffre, à aucun niveau
+  (juge, murs du bac, barrière opencode du niveau Dangereux) ; consigne « tout
+  au compte rendu » ; le réveil nomme le carnet et `documents/relectures/`, ou
+  le journal · `test_constats_au_compte_rendu` vu rouge puis vert, quatre
+  mutations. Restent ouverts : les worktrees de l'agent, hors bac. Limite : hors
+  bac, une commande n'est pas jugée au chemin — validée sur la carte en
+  autonome, libre en Dangereux.

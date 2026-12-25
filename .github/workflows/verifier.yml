@@ -408,6 +408,8 @@ jobs:
           # O1 (US-111, US-112) : la configuration d’un projet, serveur et page.
           lancer python3 tests/test_configuration_projet.py
           lancer python3 tests/test_configuration_projet_page.py
+          # O2 (US-113) : les constats d’un sous-agent passent par son compte rendu.
+          lancer python3 tests/test_constats_au_compte_rendu.py
           # M6 (US-107) : « Conversations closes », serveur et page.
           lancer python3 tests/test_conversations_closes.py
           lancer python3 tests/test_carnets_du_menu_page.py
