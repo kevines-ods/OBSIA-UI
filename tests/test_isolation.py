@@ -402,9 +402,14 @@ def interface():
         "type": "http", "url": "http://127.0.0.1:8081/mcp", "headers": {}}}}), 0o644)
     os.environ["HOME"] = T
     from obsia_ui import server
-    with contextlib.redirect_stderr(io.StringIO()):
-        srv = server.construire_serveur(config.charger())
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def demarrer():
+        with contextlib.redirect_stderr(io.StringIO()):
+            serveur = server.construire_serveur(config.charger())
+        threading.Thread(target=serveur.serve_forever, daemon=True).start()
+        return serveur
+
+    srv = demarrer()
 
     def appel(methode, chemin, corps=None):
         c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=30)
@@ -502,6 +507,52 @@ def interface():
                 verifier(f"sous-agent {nom} : réseau coupé, seule la prise de son pont, rien de l'interface",
                          "--unshare-net" in murs[0] and texte.count(".sock") == 3
                          and f"--ro-bind {COFFRE} {COFFRE}" in texte and "relais.sock" not in texte, texte)
+
+        # Un tour délégué dans la conversation d'un autre : l'utilisateur de SA fiche.
+        sid, avant = session(appelant), len(lus(JOURNAL_AGENT))
+        os.environ["FAKE_ACP_REPONSE"] = ("```delegation\n" + json.dumps(
+            {"agent": "contradicteur", "fournisseur": "acp", "modele": "opencode", "instruction": "Relis."}) + "\n```")
+        appel("POST", f"/sessions/{sid}/tours", {"instruction": "Délègue."})
+        tour = attendre(sid, lambda t: t.get("agent") == "contradicteur" and t.get("termine"))
+        os.environ.pop("FAKE_ACP_REPONSE")
+        verifier("tour délégué : sous l'utilisateur de sa fiche, pas celui de la conversation",
+                 tour.get("agent") == "contradicteur" and "faux agent" in (tour.get("reponse") or "")
+                 and len(lus(JOURNAL_AGENT)) == avant + 1, str(tour)[:400])
+
+        # Arrêté, puis relancé aussitôt.
+        sid, avant = session(version(nom="relance", agent="contradicteur", outil="acp:opencode")), len(lus(JOURNAL_AGENT))
+        poser(f"{T}/pilotage.json", json.dumps({"FAKE_ACP_PANNE": "muet_tour"}), 0o644)
+        appel("POST", f"/sessions/{sid}/tours", {"instruction": "Bonjour."})
+        for _ in range(200):
+            if len(lus(JOURNAL_AGENT)) > avant:
+                break
+            time.sleep(0.05)
+        time.sleep(0.5)
+        os.unlink(f"{T}/pilotage.json")
+        appel("POST", f"/sessions/{sid}/arret", {})
+        attendre(sid, lambda t: t.get("termine"))
+        tour = dire(sid)
+        verifier("arrêté puis relancé aussitôt : une unité neuve répond, sans erreur",
+                 "faux agent" in (tour.get("reponse") or "") and not tour.get("erreur")
+                 and len(lus(JOURNAL_AGENT)) == avant + 2, str(tour)[:400])
+
+        # Ouverte avant la mise en service : au redémarrage, elle passe sous l'utilisateur.
+        srv.shutdown()
+        srv.server_close()
+        reglage = os.environ.pop(isolation.REGLAGE)
+        srv = demarrer()
+        sid = session(version(nom="ancienne", agent="contradicteur", outil="acp:opencode"))
+        avant = len(lus(JOURNAL_AGENT))
+        dire(sid)
+        sans = len(lus(JOURNAL_AGENT)) == avant
+        srv.shutdown()
+        srv.server_close()
+        os.environ[isolation.REGLAGE] = reglage
+        srv = demarrer()
+        tour = dire(sid)
+        verifier("conversation ouverte avant l'isolation : elle continue, isolée",
+                 sans and "faux agent" in (tour.get("reponse") or "") and len(lus(JOURNAL_AGENT)) == avant + 1
+                 and appel("GET", f"/sessions/{sid}")[1].get("utilisateur_linux") == U, str(tour)[:400])
     finally:
         srv.shutdown()
         srv.server_close()
