@@ -529,7 +529,7 @@ class AcpProvider(Fournisseur):
                 # 2026-12-16 : le pont claude recopie les `mcpServers` sur la
                 # ligne de commande de claude ; leurs jetons passent donc par
                 # l'environnement, que `ps` ne montre pas (`masquer_pour_claude`).
-                serveurs_mcp = self.serveurs_mcp
+                serveurs_mcp, secrets_mcp = self.serveurs_mcp, {}
                 if self.nom == "claude":
                     serveurs_mcp, secrets_mcp = module_mcp.masquer_pour_claude(self.serveurs_mcp)
                     env = {**env, **secrets_mcp}
@@ -537,6 +537,9 @@ class AcpProvider(Fournisseur):
                 if self.isolement is not None:
                     # Tout ce que l'agent reçoit part sur l'entrée : ni `ps` ni
                     # l'unité ne le montrent. `sudo` ne reçoit rien du serveur.
+                    # Rien de l'environnement du serveur : sa configuration
+                    # opencode peut porter une clé.
+                    env = {**self.environnement, **secrets_mcp}
                     premiere_ligne = self.isolement.premiere_ligne(env)
                     if (self.isolement.bac and self.nom == "opencode"
                             and not module_sous_agents.barriere_opencode_presente(env)):
@@ -1177,6 +1180,8 @@ class AcpProvider(Fournisseur):
                 processus.wait(timeout=5)
             except (PermissionError, subprocess.TimeoutExpired):
                 pass  # un lanceur isolé n'est pas à nous : systemd l'a déjà arrêté
+        if processus.poll() is None:
+            return  # vivant : fermer un flux qu'un fil lit encore attendrait sa mort
         for flux in (processus.stdout, processus.stderr):
             if flux:
                 try:

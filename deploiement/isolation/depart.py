@@ -69,6 +69,9 @@ def bac(harness, demande, compte, coffre, cible):
             "--ro-bind", prise, prise]
     if harness == "vibe":
         murs += ["--ro-bind-try", f"{maison}/.vibe/.env", f"{maison}/.vibe/.env"]
+    if harness == "opencode":
+        connexion = f"{maison}/.local/share/opencode/auth.json"
+        murs += ["--ro-bind-try", connexion, connexion]
     murs += ["--ro-bind", coffre, coffre, "--bind", travail, travail, "--chdir", travail]
     return [*murs, PYTHON, "-I", f"{LIBEXEC}/transfereur.py", prise, etiquette,
             f"acp:{harness}", "3128", *cible]

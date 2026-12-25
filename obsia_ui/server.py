@@ -81,9 +81,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         prevenir=lambda texte: ntfy.prevenir(config, texte, "interface", "garde mémoire", titre="mémoire haute"))
     reserve.garde = garde
     garde.demarrer()
-    # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
-    # qui ne sont pas ses enfants. Ceux de cette instance s'arrêtent ici.
-    isolation.arreter_les_restants(config.dossier_donnees)
     # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
     # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
     # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
@@ -142,6 +139,10 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
 
     serveur = ThreadingHTTPServer((config.hote, config.port), Gestionnaire)
+    # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
+    # qui ne sont pas ses enfants. Le port est à nous : aucune autre interface ne
+    # sert ces données, ce qui reste est bien un reste.
+    isolation.arreter_les_restants(config.dossier_donnees)
     # Le gestionnaire lit ce qu'il lui faut sur le serveur qui l'emploie ;
     # aucune requête n'est servie à ce moment.
     serveur.dependances = dependances

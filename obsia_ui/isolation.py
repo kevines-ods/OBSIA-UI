@@ -19,6 +19,7 @@ Bibliothèque standard uniquement.
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -29,6 +30,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from typing import Optional
 
 from .providers.base import FournisseurMalConfigure
@@ -135,11 +137,12 @@ def nom_du_jeton_claude(utilisateur: str) -> str:
 
 # ------------------------------------------------------- le dossier de travail
 
-def dossier_de_travail(utilisateur: str) -> str:
+def dossier_de_travail(utilisateur: str, dossier_donnees: str = "") -> str:
     """Le dossier d'un sous-agent isolé : à l'interface, ouvert à son seul
-    utilisateur. Le parent porte le setgid : le groupe s'hérite."""
+    utilisateur. Le parent porte le setgid : le groupe s'hérite. Son nom porte
+    l'instance, qui le retrouve après un arrêt brutal."""
     parent = os.path.join(RENCONTRE, utilisateur)
-    dossier = tempfile.mkdtemp(prefix="travail-", dir=parent)
+    dossier = tempfile.mkdtemp(prefix=f"travail-{_instance(dossier_donnees)}_", dir=parent)
     os.chmod(dossier, 0o770)
     if os.stat(dossier).st_gid != os.stat(parent).st_gid:
         os.rmdir(dossier)
@@ -218,11 +221,16 @@ class Lancement:
             pass
         else:
             return
-        arreter_unite(self.identifiant)
-        try:
-            processus.wait(timeout=DELAI_ARRET)
-        except subprocess.TimeoutExpired:
-            print(f"isolation : l'agent {self.identifiant} ne s'est pas arrêté", file=sys.stderr)
+        # Retenté : au premier essai, systemd peut ne pas encore connaître l'unité.
+        limite = time.monotonic() + DELAI_ARRET
+        while time.monotonic() < limite:
+            arreter_unite(self.identifiant)
+            try:
+                processus.wait(timeout=DELAI_ENTREE_FERMEE)
+                return
+            except subprocess.TimeoutExpired:
+                continue
+        print(f"isolation : l'agent {self.identifiant} ne s'est pas arrêté", file=sys.stderr)
 
 
 def arreter_unite(identifiant: str) -> bool:
@@ -234,8 +242,8 @@ def arreter_unite(identifiant: str) -> bool:
 
 
 def arreter_les_restants(dossier_donnees: str) -> int:
-    """Au démarrage : les agents qu'une interface tuée net a laissés. Seulement
-    ceux de **cette** instance."""
+    """Au démarrage : les agents qu'une interface tuée net a laissés, et leurs
+    dossiers de travail. Seulement ceux de **cette** instance."""
     if not os.environ.get(REGLAGE, "").strip():
         return 0
     prefixe = f"obsia-agent-{_instance(dossier_donnees)}"
@@ -246,7 +254,12 @@ def arreter_les_restants(dossier_donnees: str) -> int:
     except (OSError, subprocess.SubprocessError):
         return 0
     motif = re.compile(rf"obsia-agent-({_instance(dossier_donnees)}[0-9a-f]{{16}})\.service")
-    return sum(arreter_unite(i) for i in motif.findall(sortie))
+    arretes = sum(arreter_unite(i) for i in motif.findall(sortie))
+    for utilisateur in actifs():
+        for dossier in glob.glob(os.path.join(
+                RENCONTRE, utilisateur, f"travail-{_instance(dossier_donnees)}_*")):
+            ranger(dossier, utilisateur)
+    return arretes
 
 
 # ---------------------------------------------------------- la prise du relais

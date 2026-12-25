@@ -87,6 +87,14 @@ def lus(chemin):
         return []
 
 
+def lignes_de(chemin):
+    try:
+        with open(chemin, encoding="utf-8") as f:
+            return f.read().splitlines()
+    except FileNotFoundError:
+        return []
+
+
 NOTER = f"#!{sys.executable}\nimport json, os, signal, sys\n" \
         f"def noter(**d):\n    open({JOURNAL_SYSTEME!r}, 'a').write(json.dumps(d) + '\\n')\n"
 SUDO = poser(f"{T}/faux/sudo", NOTER + "noter(programme='sudo', argv=sys.argv, noms=sorted(os.environ))\n"
@@ -237,20 +245,8 @@ r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "menage", "travail-lien", BON
 verifier("le ménage refuse un lien qui mène ailleurs", r.returncode == 65 and os.path.exists(precieux), r)
 os.unlink(f"{RENCONTRE}/{U}/travail-lien")
 
-# Les murs du bac isolé sont ceux du bac ordinaire, dans le même ordre.
-travail = isolation.dossier_de_travail(U)
-prise = f"{RENCONTRE}/{U}/pont-0123456789abcdef.sock"
-subprocess.run([f"{LIB}/lanceur", "lancer", U, "vibe-bac", os.path.basename(travail), BON],
-               input=json.dumps({"variables": {}, "prise": os.path.basename(prise), "etiquette": "x"}).encode() + b"\n",
-               capture_output=True, timeout=20)
-isole = [j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "bwrap"][-1]
-maison = pwd.getpwuid(os.getuid()).pw_dir
-gardes = relais.vivant, relais.socket_du_pont
-relais.vivant, relais.socket_du_pont = lambda *a: True, lambda *a, **k: prise
-ordinaire = bac.commande(["x"], COFFRE, travail, outil="acp:vibe", maison=maison, socket_rela=prise)
-relais.vivant, relais.socket_du_pont = gardes
-
-
+# Les murs du bac isolé sont ceux du bac ordinaire, dans le même ordre ; en plus, une
+# liste exacte, droits compris.
 def murs_de(argv):
     rendus, i = [], 1
     while argv[i].startswith("--"):
@@ -260,20 +256,64 @@ def murs_de(argv):
     return rendus
 
 
-a_lui = {OPT, LIB, f"{maison}/.vibe/.env"}
-communs = [m for m in murs_de(isole) if m[0] != "--chdir" and m[-1] not in a_lui]
-attendus = [m for m in murs_de(ordinaire) if list(m) not in bac._touches_de_maison("acp:vibe", maison=maison)]
-verifier("le bac isolé a exactement les murs du bac ordinaire", len(communs) > 15 and communs == attendus,
-         f"en trop {set(communs) - set(attendus)} ; manquants {set(attendus) - set(communs)}")
-shutil.rmtree(travail)
+maison = pwd.getpwuid(os.getuid()).pw_dir
+prise = f"{RENCONTRE}/{U}/pont-0123456789abcdef.sock"
+for harness, a_lui in (("claude", ()), ("vibe", (".vibe/.env",)), ("opencode", (".local/share/opencode/auth.json",))):
+    travail = isolation.dossier_de_travail(U)
+    subprocess.run([f"{LIB}/lanceur", "lancer", U, f"{harness}-bac", os.path.basename(travail), BON],
+                   input=json.dumps({"variables": {}, "prise": os.path.basename(prise), "etiquette": "x"}).encode() + b"\n",
+                   capture_output=True, timeout=20)
+    isole = murs_de([j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "bwrap"][-1])
+    gardes = relais.vivant, relais.socket_du_pont
+    relais.vivant, relais.socket_du_pont = lambda *a: True, lambda *a, **k: prise
+    ordinaire = murs_de(bac.commande(["x"], COFFRE, travail, outil=f"acp:{harness}", maison=maison, socket_rela=prise))
+    relais.vivant, relais.socket_du_pont = gardes
+    propres = {("--ro-bind", OPT, OPT), ("--ro-bind", LIB, LIB), ("--chdir", travail),
+               *(("--ro-bind-try", f"{maison}/{x}", f"{maison}/{x}") for x in a_lui)}
+    communs = [m for m in isole if m not in propres]
+    attendus = [m for m in ordinaire if list(m) not in bac._touches_de_maison(f"acp:{harness}", maison=maison)]
+    verifier(f"bac isolé de {harness} : les murs du bac ordinaire, et rien d'autre que les siens",
+             len(communs) > 15 and communs == attendus and propres <= set(isole),
+             f"en trop {set(communs) - set(attendus)} ; manquants {(set(attendus) | propres) - set(isole)}")
+    shutil.rmtree(travail)
 
 # Lancés en root depuis un dépôt : Python n'y charge rien du dossier courant.
 for script in ("installer.sh", "retirer.sh"):
     with open(f"{RACINE}/deploiement/isolation/{script}", encoding="utf-8") as f:
         texte = f.read().replace("\\\n", " ")
     en_root = [x for x in texte.splitlines() if re.search(r"python3 +-", x) and "sudo -u" not in x]
-    verifier(f"{script} : Python isolé du dossier courant", en_root and all("python3 -I " in x for x in en_root)
+    verifier(f"{script} : Python isolé du dossier courant", all("python3 -I " in x for x in en_root)
              and "\ncd /\n" in texte, en_root)
+
+# Les vrais scripts, leurs chemins ramenés sous T, les commandes de root en doublures.
+def script_root(nom, *args, coupe=None):
+    with open(f"{RACINE}/deploiement/isolation/{nom}", encoding="utf-8") as f:
+        texte = f.read()
+    if coupe:
+        texte = texte[:texte.index(coupe)] + 'echo "$*"\n'
+    texte = re.sub(r"(?<![\w.$}])/(etc|usr/local|opt|run|home)/", rf"{T}/root/\1/", texte)
+    poser(f"{T}/root/{nom}", texte)
+    return subprocess.run(["bash", f"{T}/root/{nom}", *args], capture_output=True, text=True, timeout=20,
+                          env={"PATH": f"{T}/root/bin:/usr/bin:/bin", "SUDO_USER": "x", "HOME": T})
+
+
+for d in ("root/bin", "root/etc/obsia-ui"):
+    os.makedirs(f"{T}/{d}")
+poser(f"{T}/root/bin/id", '#!/bin/bash\n[ "$1" = -u ] && echo 0 && exit\n[ "$1" = obsia-lecture ]\n')
+for nom in ("systemctl", "getent"):
+    poser(f"{T}/root/bin/{nom}", "#!/bin/bash\n")
+poser(f"{T}/root/bin/userdel", f"#!/bin/bash\necho \"$*\" >> {T}/root/supprimes\nexit ${{ECHEC:-0}}\n")
+poser(f"{T}/root/etc/obsia-ui/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": [U]}), 0o644)
+r = script_root("installer.sh", COFFRE, "obsia-code", coupe="for outil in")
+verifier("ajouter un utilisateur garde ceux déjà installés", r.stdout.split() == ["obsia-code", U], r)
+r = script_root("retirer.sh")
+verifier("retirer garde les comptes", r.returncode == 0 and not os.path.exists(f"{T}/root/supprimes"), r)
+r = script_root("retirer.sh", "--utilisateurs")
+verifier("… et sait encore les supprimer ensuite", r.returncode == 0
+         and lignes_de(f"{T}/root/supprimes") == [f"-r {U}"], r)
+poser(f"{T}/root/bin/userdel", "#!/bin/bash\nexit 8\n")
+r = script_root("retirer.sh", "--utilisateurs")
+verifier("un compte qui résiste se dit, en erreur", r.returncode != 0 and "Retiré." not in r.stdout, r)
 
 unite = next(j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemd-run")
 verifier("l'unité s'arrête entière, sans droit nouveau, mémoire bornée",
@@ -371,6 +411,9 @@ class PasANous:
     """Un processus d'un autre compte : le signal est refusé."""
     stdin = stdout = stderr = None
 
+    def poll(self):
+        return None
+
     def wait(self, timeout=None):
         raise subprocess.TimeoutExpired("x", timeout)
 
@@ -380,6 +423,51 @@ class PasANous:
 
 AcpProvider._arreter(PasANous())
 verifier("un `kill` refusé ne casse pas l'interface", True)
+
+
+class Tenace(PasANous):
+    """Vivant malgré l'arrêt, avec un fil qui lit encore sa sortie."""
+    def __init__(self):
+        self.vrai = subprocess.Popen(["sleep", "12"], stdout=subprocess.PIPE, text=True)
+        self.stdout = self.vrai.stdout
+        threading.Thread(target=self.stdout.readline, daemon=True).start()
+        time.sleep(0.2)
+
+
+tenace, debut = Tenace(), time.monotonic()
+AcpProvider._arreter(tenace)
+verifier("un agent qu'on n'arrive pas à arrêter ne bloque pas l'interface", time.monotonic() - debut < 3)
+tenace.vrai.kill()
+
+# L'unité pas encore connue de systemd au premier « stop » : on réessaie.
+essais = []
+lent = subprocess.Popen(["sleep", "30"], stdin=subprocess.PIPE)
+garde_arret, isolation.arreter_unite = isolation.arreter_unite, (
+    lambda i: essais.append(i) or (len(essais) > 1 and (lent.kill() or True)))
+isolation.Lancement(U, "vibe", COFFRE).arreter(lent)
+isolation.arreter_unite = garde_arret
+verifier("un arrêt manqué est retenté", lent.poll() is not None and len(essais) == 2, essais)
+lent.kill()
+
+# La configuration en ligne de l'interface peut porter une clé : elle reste chez elle.
+os.environ["OPENCODE_CONFIG_CONTENT"] = json.dumps({"provider": {"x": {"options": {"apiKey": CELUI_DE_L_INTERFACE}}}})
+recu = []
+garde_ligne = isolation.Lancement.premiere_ligne
+isolation.Lancement.premiere_ligne = lambda self, env: recu.append(garde_ligne(self, env)) or recu[-1]
+g = construire(harness="opencode")
+try:
+    g._fermeture_demandee.clear()
+    threading.Thread(target=lambda: refuse(lambda: list(g.repondre("Test.", "Bonjour."))), daemon=True).start()
+    for _ in range(200):
+        if recu:
+            break
+        time.sleep(0.05)
+finally:
+    g.fermer()
+    isolation.Lancement.premiere_ligne = garde_ligne
+    del os.environ["OPENCODE_CONFIG_CONTENT"]
+verifier("la configuration opencode de l'interface n'atteint pas l'agent isolé",
+         recu and CELUI_DE_L_INTERFACE not in recu[0], len(recu))
 os.unlink(f"{T}/pilotage.json")
 shutil.copy(f"{T}/garde", f"{OPT}/bin/opencode")
 
@@ -558,6 +646,7 @@ def interface():
                 texte = " ".join(murs[0])
                 verifier(f"sous-agent {nom} : réseau coupé, seule la prise de son pont, rien de l'interface",
                          "--unshare-net" in murs[0] and texte.count(".sock") == 3
+                         and relais.chemin_du_pont(relais.chemin_socket(DONNEES), outil, utilisateur=U) in texte
                          and f"--ro-bind {COFFRE} {COFFRE}" in texte and "relais.sock" not in texte, texte)
 
         # Un tour délégué dans la conversation d'un autre : l'utilisateur de SA fiche.
@@ -588,6 +677,22 @@ def interface():
                  "faux agent" in (tour.get("reponse") or "") and not tour.get("erreur")
                  and len(lus(JOURNAL_AGENT)) == avant + 2, str(tour)[:400])
 
+        # Une seconde interface lancée par erreur : elle échoue sans toucher aux agents.
+        restes = isolation.dossier_de_travail(U, DONNEES)
+        ailleurs = isolation.dossier_de_travail(U, COFFRE)
+        arrets, garde_restants = [], isolation.arreter_les_restants
+        isolation.arreter_les_restants = lambda d: arrets.append(d)
+        os.environ["OBSIA_UI_PORT"], garde_port = str(srv.server_address[1]), os.environ.get("OBSIA_UI_PORT", "0")
+        try:
+            demarrer().server_close()
+            seconde = "partie"
+        except (OSError, RuntimeError) as exc:
+            seconde = type(exc).__name__
+        os.environ["OBSIA_UI_PORT"] = garde_port
+        isolation.arreter_les_restants = garde_restants
+        verifier("une seconde interface n'arrête pas les agents de la première", seconde != "partie" and not arrets,
+                 f"{seconde} {arrets}")
+
         # Ouverte avant la mise en service : au redémarrage, elle passe sous l'utilisateur.
         srv.shutdown()
         srv.server_close()
@@ -601,6 +706,8 @@ def interface():
         srv.server_close()
         os.environ[isolation.REGLAGE] = reglage
         srv = demarrer()
+        verifier("au démarrage, les dossiers laissés par cette interface partent, et eux seuls",
+                 not os.path.exists(restes) and os.path.exists(ailleurs))
         tour = dire(sid)
         verifier("conversation ouverte avant l'isolation : elle continue, isolée",
                  sans and "faux agent" in (tour.get("reponse") or "") and len(lus(JOURNAL_AGENT)) == avant + 1

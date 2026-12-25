@@ -7,12 +7,12 @@ set -uo pipefail
 # En root, rien ne se charge du dossier d'où l'on appelle.
 cd /
 systemctl stop 'obsia-agent-*.service'
-UTILISATEURS=$(python3 -I -c 'import json; print(*json.load(open("/etc/obsia-ui/isolation.json"))["utilisateurs"])' 2>/dev/null)
 rm -f /etc/sudoers.d/obsia-agents /etc/tmpfiles.d/obsia-agents.conf /etc/obsia-ui/isolation.json
 rm -rf /usr/local/libexec/obsia-ui /opt/obsia-agents /run/obsia-agents
 if [ "${1:-}" = --utilisateurs ]; then
-    for u in $UTILISATEURS; do
-        case "$u" in obsia-admin|obsia-code|obsia-notes|obsia-lecture) userdel -r "$u" ;; esac
+    for u in obsia-admin obsia-code obsia-notes obsia-lecture; do
+        id "$u" >/dev/null 2>&1 || continue
+        userdel -r "$u" || { echo "Le compte $u n'a pas pu être supprimé." >&2; exit 1; }
     done
 fi
 echo "Retiré."

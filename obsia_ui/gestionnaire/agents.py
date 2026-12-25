@@ -494,7 +494,7 @@ class AgentsMixin:
                 isolation.exiger(utilisateur, coffre_reel)
                 # Le dossier reçu vit dans la session de l'interface, fermée aux
                 # autres comptes : le sien naît dans le dossier de rencontre.
-                dossier = isolation.dossier_de_travail(utilisateur)
+                dossier = isolation.dossier_de_travail(utilisateur, self.deps.config.dossier_donnees)
                 if demande is not None:
                     demande.setdefault("a_la_fin", []).append(
                         lambda: isolation.ranger(dossier, utilisateur))

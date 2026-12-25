@@ -24,6 +24,9 @@ COMPTE=${SUDO_USER:-}
 COFFRE=$(realpath -e "$1"); shift
 # En root, rien ne se charge du dossier d'où l'on appelle.
 cd /
+# Ceux déjà installés le restent, même non renommés.
+DEJA=$(python3 -I -c 'import json, sys; print(*json.load(open(sys.argv[1]))["utilisateurs"])' "$CONF" 2>/dev/null || true)
+for u in $DEJA; do case " $* " in *" $u "*) ;; *) set -- "$@" "$u" ;; esac; done
 [ -d "$COFFRE" ] || arret "Coffre introuvable."
 for u in "$@"; do
     case "$u" in obsia-admin|obsia-code|obsia-notes|obsia-lecture) ;; *) arret "Utilisateur inconnu : $u" ;; esac
