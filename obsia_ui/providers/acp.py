@@ -95,12 +95,49 @@ DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120.0
 DELAI_REPONSE = 300.0
 
 
-def environnement_de_l_agent(supplement: Optional[dict] = None) -> dict[str, str]:
-    """L'environnement d'un agent lancé : celui du serveur **sans** ses propres
-    réglages (`OBSIA_UI_*`). Le jeton de l'interface y était : un agent qui
-    lisait son environnement (`printenv`) pouvait appeler l'API à la place de
-    l'utilisateur — accepter ses propres demandes, monter son niveau."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("OBSIA_UI_")}
+#: Ce que tout agent reçoit du serveur (2026-12-25) : de quoi tourner sur le
+#: système, jamais un secret. La base est celle du bac ; s'y ajoutent l'identité
+#: du compte, le bus de session (`systemctl --user`), le chemin du coffre et ce
+#: sans quoi un programme ne démarre pas sous Windows.
+ENV_COMMUNES = module_bac.ENV_GARDEES | {
+    "USER", "LOGNAME", "SHELL", "TZ", "COLORTERM", "DBUS_SESSION_BUS_ADDRESS", "OBSIA_VAULT_PATH",
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "USERNAME",
+    "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES",
+}
+
+#: Ce que chaque agent reçoit en plus : la connexion à son propre fournisseur et
+#: l'emplacement de sa configuration. Jamais celles d'un autre agent.
+ENV_PAR_AGENT: dict[str, frozenset[str]] = {
+    "claude": frozenset({"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                         "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"}),
+    "vibe": frozenset({"MISTRAL_API_KEY", "VIBE_HOME"}),
+    "opencode": frozenset({"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"}),
+}
+
+#: Le réglage qui en ajoute : des noms séparés par des virgules, `PREFIXE_*` admis.
+REGLAGE_ENV_AGENTS = "OBSIA_UI_ENV_AGENTS"
+
+
+def _ajoutee_par_reglage(nom: str) -> bool:
+    """`nom` est-il listé dans `OBSIA_UI_ENV_AGENTS` ? Un `*` seul n'ouvre rien :
+    il rétablirait la transmission de tout l'environnement."""
+    for motif in os.environ.get(REGLAGE_ENV_AGENTS, "").split(","):
+        motif = motif.strip()
+        prefixe = motif[:-1] if motif.endswith("*") else ""
+        if motif and (nom == motif or (prefixe and nom.startswith(prefixe))):
+            return True
+    return False
+
+
+def environnement_de_l_agent(supplement: Optional[dict] = None, agent: str = "") -> dict[str, str]:
+    """L'environnement d'un agent lancé : une liste **permise**, pas celui du
+    serveur moins quelques noms (2026-12-25). Le serveur porte les secrets du
+    fichier commun, sans rapport avec l'agent, qui les lisait par `printenv`.
+    Jamais un réglage de l'interface (`OBSIA_UI_*`), même listé : son jeton
+    laisserait l'agent accepter ses propres demandes et monter son niveau."""
+    permises = ENV_COMMUNES | ENV_PAR_AGENT.get(agent, frozenset())
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("OBSIA_UI_") and (k in permises or _ajoutee_par_reglage(k))}
     # Une configuration en ligne déjà présente dans le shell (OPENCODE_CONFIG_CONTENT
     # de l'opérateur) est fusionnée par clé, pas écrasée en bloc par le supplément.
     return profil_de_version.fusionner_environnement(env, supplement or {})
@@ -463,7 +500,7 @@ class AcpProvider(Fournisseur):
                 # sous-agent n'est lançable — `lancable` l'a déjà dit, et ce
                 # refroidissement-ci ne fait que tenir la même ligne.
                 corps = [self.commande, *self.arguments]
-                env = environnement_de_l_agent(self.environnement)
+                env = environnement_de_l_agent(self.environnement, agent=self.nom)
                 if self.bac is not None:
                     corps = module_bac.commande(
                         corps, racine=self.bac.get("racine", ""),

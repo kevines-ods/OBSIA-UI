@@ -27,6 +27,9 @@ import threading
 import time
 import urllib.request
 
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
+
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(ICI))
 sys.path.insert(0, ICI)

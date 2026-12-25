@@ -2137,6 +2137,20 @@ Origine : analyse de l'écosystème du 2026-12-22 ; le déployeur ne lisait pas 
 
 *Hors périmètre* : prévenir par notification d'une CI rouge sur `main`.
 
+## Tranche « une liste permise de variables pour les agents » (2026-12-25)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; un agent ACP recevait tout
+l'environnement du serveur, moins les `OBSIA_UI_*`.
+
+- [x] claude, vibe et opencode ne reçoivent que les variables du système et celles
+  de leur propre fournisseur — `test_variables_des_agents`, rouge sur l'ancien code.
+- [x] Une installation en ajoute par `OBSIA_UI_ENV_AGENTS`, sans pouvoir tout
+  rouvrir ni transmettre un réglage de l'interface — même suite.
+- [ ] Sur la VM : une conversation avec chacun des trois agents répond encore.
+
+*Hors périmètre* : les fichiers qu'un agent lit avec les droits du compte
+(chantier « un utilisateur Linux par niveau de droits »).
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
