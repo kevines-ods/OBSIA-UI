@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import bornes, client_mcp, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
+from . import acces, bornes, client_mcp, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
 from .permissions import APRES_UN_REFUS_OFFICE, HorsZone, _candidat, _secret, chemin_lisible, zones_autorisees
 from .providers.base import Morceau
 
@@ -194,6 +194,8 @@ class ContexteTerminal:
     #: coffre et ses propres worktrees) — pas celles où il lit : la garde
     #: d'après l'accord de `ecrire` s'y cale (relecture de la PR #283).
     zones_ecriture: tuple = ()
+    #: Les accès par dossier, relus à chaque outil : lire et écrire s'y tiennent aussi.
+    murs: "Callable[[], acces.Murs] | None" = None
 
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
@@ -222,12 +224,26 @@ _OPTIONS = [
 ]
 
 
+def _ferme(murs, chemin: str, ecriture: bool = False) -> str:
+    """Pourquoi les accès par dossier ferment ce chemin, ou vide."""
+    if murs is None:
+        return ""
+    try:
+        return murs().refus(chemin, ecriture)
+    except acces.AccesIllisibles as exc:
+        return str(exc)
+
+
+def _refus_du_mur(raison: str, quoi: str) -> str:
+    return _refus({"refus_office": raison}, False, quoi)
+
+
 def _absolu(chemin_coffre: str, chemin: str) -> str:
     chemin = os.path.expanduser(chemin)
     return os.path.normpath(chemin if os.path.isabs(chemin) else os.path.join(chemin_coffre, chemin))
 
 
-def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str) -> str:
+def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str, murs=None) -> str:
     """Le résultat d'un appel `lire`, tel qu'il part au modèle."""
     try:
         valeurs = json.loads(arguments or "{}")
@@ -237,6 +253,8 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
     if not isinstance(chemin, str) or not chemin.strip():
         return "Erreur : l'argument « chemin » manque."
     cible = _absolu(chemin_coffre, chemin.strip())
+    if raison := _ferme(murs, cible):
+        return _refus_du_mur(raison, f"la lecture de « {cible} »")
     demande = {
         "toolCall": {
             "kind": "read",
@@ -253,13 +271,15 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
         cible = chemin_lisible(chemin_coffre, cible)
     except HorsZone as exc:
         return f"Refusé : {exc}"
+    if raison := _ferme(murs, cible):  # une règle a pu être posée pendant la question
+        return _refus_du_mur(raison, f"la lecture de « {cible} »")
     if os.path.isdir(cible):
         return f"Erreur : « {cible} » est un dossier."
     try:
         with open(cible, encoding="utf-8", errors="replace") as fichier:
             contenu = fichier.read(LIMITE_LECTURE + 1)
     except FileNotFoundError:
-        return f"Erreur : « {cible} » n'existe pas." + _voisins(chemin_coffre, cible)
+        return f"Erreur : « {cible} » n'existe pas." + _voisins(chemin_coffre, cible, murs)
     except OSError as exc:
         return f"Erreur : « {cible} » ne se lit pas ({exc.strerror or exc})."
     if len(contenu) > LIMITE_LECTURE:
@@ -271,7 +291,7 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
 LIMITE_VOISINS = 50
 
 
-def _voisins(chemin_coffre: str, cible: str) -> str:
+def _voisins(chemin_coffre: str, cible: str, murs=None) -> str:
     """Les fichiers du dossier parent, pour qu'un petit modèle corrige un nom
     mal recopié (tiret long, accents) sans quatrième outil. Le dossier passe la
     garde des secrets et reste dans le coffre ; les éléments cachés ne sont
@@ -284,8 +304,10 @@ def _voisins(chemin_coffre: str, cible: str) -> str:
         # n'accorde pas l'inventaire de son dossier (revue #206).
         if os.path.commonpath([racine, os.path.realpath(parent)]) != racine:
             return ""
-        noms = sorted(n for n in os.listdir(parent) if not n.startswith("."))
-    except (HorsZone, OSError):
+        regles = murs() if murs is not None else None
+        noms = sorted(n for n in os.listdir(parent) if not n.startswith(".")
+                      and not (regles and regles.refus(os.path.join(parent, n))))
+    except (HorsZone, OSError, acces.AccesIllisibles):
         return ""
     if not noms:
         return ""
@@ -306,7 +328,7 @@ def _depot_de(chemin: str) -> str:
 
 
 def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str,
-           agent: str = "", zones: tuple | None = None) -> str:
+           agent: str = "", zones: tuple | None = None, murs=None) -> str:
     """Le résultat d'un appel `ecrire`. Dans le coffre — son dépôt de données —
     une écriture accordée laisse ses témoins (§7.4) : copie datée ou note de
     création, preview, journal, puis l'effet constaté. Dans un dépôt de code
@@ -328,6 +350,8 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     # l'accord, il doit être le même — un lien posé entre-temps ne détourne
     # pas l'écriture (revue #209).
     cible = _candidat(_absolu(chemin_coffre, chemin.strip()))
+    if raison := _ferme(murs, cible, ecriture=True):
+        return _refus_du_mur(raison, f"l'écriture de « {cible} »")
     if os.path.isdir(cible):
         return f"Erreur : « {cible} » est un dossier."
     racine = os.path.realpath(chemin_coffre)
@@ -353,6 +377,12 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     reel = _candidat(cible)
     if reel != cible or os.path.islink(cible):
         return f"Refusé : « {cible} » a changé de cible depuis l'accord (lien) : rien n'est écrit."
+    try:  # relues : une règle a pu être posée pendant la question
+        regles = murs() if murs is not None else None
+    except acces.AccesIllisibles as exc:
+        return _refus_du_mur(str(exc), f"l'écriture de « {cible} »")
+    if regles is not None and (raison := regles.refus(reel, ecriture=True)):
+        return _refus_du_mur(raison, f"l'écriture de « {cible} »")
     # Hors des zones de la session (coffre, worktrees), tout élément caché
     # est un secret, même accordé : au niveau Dangereux, un secret se demande,
     # et un `sitecustomize.py` accordé de bonne foi s'exécuterait plus tard
@@ -366,11 +396,17 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     if raison:
         return f"Refusé : « {cible} » : {raison}."
     temoins = dans_coffre and _depot_de(reel) in ("", racine)
+    # La copie datée et le preview d'une note réservée la rendraient lisible hors de son
+    # mur : son historique Git en tient lieu, à condition de porter la version remplacée.
+    reservee = temoins and regles is not None and regles.reserve(reel)
+    if reservee and os.path.exists(reel) and not ligne_de_tour.est_commite(racine, reel):
+        return (f"Refusé : « {cible} » est une note réservée et sa version actuelle n'est pas dans le dernier "
+                "commit du coffre : l'écraser pourrait la perdre. Dis-le à la personne.")
     avant = ecritures.empreinte(reel)
     traces = []
     try:
         os.makedirs(os.path.dirname(reel), exist_ok=True)
-        if temoins:
+        if temoins and not reservee:
             if os.path.exists(reel):
                 traces.append(os.path.join(racine, "_MAINTENANCE", "copies", ecritures.copie_datee(racine, reel)))
             else:
@@ -389,7 +425,9 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         return f"Erreur : « {cible} » ne s'écrit pas ({exc.strerror or exc})."
     if temoins:
         relatif = os.path.relpath(reel, racine)
-        ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit {relatif}")
+        # Le journal se lit par tous : il ne nomme pas une note réservée.
+        ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit "
+                                      f"{'une note réservée' if reservee else relatif}")
     if not ecritures.constate(reel, avant, ecritures.empreinte_texte(contenu)):
         return f"Erreur : l'écriture de « {cible} » n'a pas été constatée sur le disque."
     ecrit = f"Écrit : « {cible} » ({len(contenu)} caractères)"
@@ -423,7 +461,7 @@ def _tuer(processus: subprocess.Popen) -> None:
 
 
 def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
-                socket_relais: str = "") -> list[str]:
+                socket_relais: str = "", murs: "acces.Murs | None" = None) -> list[str]:
     """Le bac d'une commande du harnais (revue #212, contrat §4) :
 
     - `/proc` isolé (`--unshare-pid`) : le service, son environnement — et
@@ -447,7 +485,9 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
 
     `lectures` (N1) : des dossiers rendus visibles en lecture seule **après**
     le masquage de la maison — le dossier des worktrees y vit souvent, et une
-    zone de lecture promise doit se voir dans le bac."""
+    zone de lecture promise doit se voir dans le bac.
+
+    `murs` : les accès par dossier, posés en dernier, par-dessus tout ce qui ouvre le coffre."""
     argv = [bwrap, "--die-with-parent", "--unshare-pid", "--new-session",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
             "--tmpfs", "/tmp",
@@ -473,7 +513,10 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
         masque = module_relais.masque_des_sockets(socket_relais)
         argv += ["--unshare-net"] + (["--tmpfs", masque] if masque else []) + [
             "--ro-bind", socket_relais, socket_relais]
-    return argv + ["--bind", dossier, dossier, "--chdir", dossier]
+    argv += ["--bind", dossier, dossier]
+    if murs is not None:
+        argv += murs.resserrer([dossier]) + murs.cacher([murs.coffre])
+    return argv + ["--chdir", dossier]
 
 
 #: Le pont que le relais lit pour une commande du harnais : sa liste blanche.
@@ -514,6 +557,8 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return "Erreur : le terminal n'est pas disponible dans cette conversation."
     if _SUDO.search(commande):
         return "Refusé : jamais de sudo — une commande qui demande des droits se donne à la personne."
+    if raison := _ferme(contexte.murs, contexte.dossier):
+        return _refus_du_mur(raison, "la commande")
     demande = {
         "toolCall": {
             "kind": "execute",
@@ -534,6 +579,12 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
     verdict = demander(demande)
     if verdict is not True:
         return _refus(demande, verdict, "la commande")
+    try:  # relus après la question
+        murs = contexte.murs() if contexte.murs else None
+    except acces.AccesIllisibles as exc:
+        return _refus_du_mur(str(exc), "la commande")
+    if murs is not None and (raison := murs.refus(contexte.dossier)):
+        return _refus_du_mur(raison, "la commande")
     env = {k: v for k, v in os.environ.items() if k in _ENV_PERMIS}
     env["TERM"] = "dumb"
     # Relecture de #256 : une commande git de la liste blanche passe sans
@@ -572,7 +623,7 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
             processus = subprocess.Popen(
                 # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
                 argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
-                            socket_relais=socket_pont) + murs_admin
+                            socket_relais=socket_pont, murs=murs) + murs_admin
                 + argv_du_transfereur(socket_pont, "harnais")
                 + ["/bin/bash", "-c",
                    _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
@@ -661,12 +712,14 @@ class OutilsMcp:
     carte: list = field(default_factory=list)
 
     echecs: list = field(default_factory=list)
+    #: Pourquoi les murs des serveurs, posés à leur ouverture, ne valent plus ; vide sinon.
+    perime: Callable[[], str] = lambda: ""
 
     @classmethod
-    def ouvrir_avec(cls, ouverts: dict, decider) -> "OutilsMcp":
+    def ouvrir_avec(cls, ouverts: dict, decider, perime: Callable[[], str] = lambda: "") -> "OutilsMcp":
         """`ouverts` : nom → (ServeurMcp, client ouvert). Un serveur qui ne
         liste pas ses outils est fermé, écarté, et sa raison va dans `echecs`."""
-        boite = cls({}, {}, decider)
+        boite = cls({}, {}, decider, perime=perime)
         publies = {}
         for nom, (serveur, client) in ouverts.items():
             try:
@@ -705,6 +758,8 @@ class OutilsMcp:
         verdict = self.decider(demande, categorie)
         if verdict is not True:
             return _refus(demande, verdict, f"l'outil « {serveur} · {outil} »")
+        if raison := self.perime():  # relus après la question
+            return _refus_du_mur(raison, f"l'outil « {serveur} · {outil} »")
         try:
             resultat = self.clients[serveur].appeler(outil, valeurs)
         except client_mcp.McpInjoignable as exc:
@@ -724,10 +779,12 @@ def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",
     if appel.get("nom") == "terminal":
         return lancer(appel.get("arguments", ""), demander, terminal)
     if appel.get("nom") == "lire":
-        return lire(appel.get("arguments", ""), demander, chemin_coffre)
+        return lire(appel.get("arguments", ""), demander, chemin_coffre,
+                    murs=terminal.murs if terminal is not None else None)
     if appel.get("nom") == "ecrire":
         return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent,
-                      zones=terminal.zones_ecriture if terminal is not None else None)
+                      zones=terminal.zones_ecriture if terminal is not None else None,
+                      murs=terminal.murs if terminal is not None else None)
     if mcp is not None:
         return mcp.executer(appel.get("nom", ""), appel.get("arguments", ""))
     return f"Erreur : outil inconnu « {appel.get('nom')} »."

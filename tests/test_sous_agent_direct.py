@@ -424,6 +424,18 @@ def pipeline():
         else:
             verifier("bwrap absent : l'épreuve des commandes est sautée", True)
 
+        # ================================================ accès par dossier
+        demo = os.path.join(coffre, "PROJETS", "demo")
+        with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+            json.dump({"regles": {"PROJETS/demo": {"defaut": "cache", "obsia-admin": "ecrit",
+                                                   "inode": os.stat(demo).st_ino}}}, f)
+        plan = f"lire|{note}" + (f" ;; terminal|cat {demo}/*" if bac.disponible() else "")
+        c = deleguer("direct-autonome", plan)
+        verifier("une note réservée ne se lit pas en sous-agent, ni par le terminal",
+                 c.get("statut") == "termine" and "banane" not in c.get("compte_rendu", "")
+                 and "réservé" in c.get("compte_rendu", ""), c.get("compte_rendu", "")[:400])
+        os.unlink(os.path.join(donnees, "acces.json"))
+
         # ================================================ plafond
         # Comme le plafond de 25 ne s'atteint que sur des appels différents
         # (la garde-boucle coupe les répétitions), on demande 30 lectures

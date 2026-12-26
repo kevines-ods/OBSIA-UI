@@ -44,6 +44,14 @@ def _contenu(chemin: str, comme: str | bytes) -> str | bytes | None:
     return ecritures.lire(chemin)
 
 
+def est_commite(coffre: str, chemin: str) -> bool:
+    """Le dernier commit porte-t-il exactement ce fichier ?"""
+    racine = os.path.realpath(coffre)
+    relatif = os.path.relpath(os.path.realpath(chemin), racine)
+    return (_git(racine, "cat-file", "-e", f"HEAD:{relatif}").returncode == 0
+            and _git(racine, "diff", "--quiet", "HEAD", "--", f":(literal){relatif}").returncode == 0)
+
+
 def commiter_ecriture(coffre: str, chemins: list[str], message: str,
                       cible: str | None = None, attendu: str | bytes | None = None) -> str:
     """Commite une écriture de l'outil `ecrire` dans le dépôt de données — le
