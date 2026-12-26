@@ -141,6 +141,17 @@ def exiger(utilisateur: str, coffre: str) -> None:
                                      f"({type(exc).__name__}).{suite}") from exc
 
 
+def juger_acces(regles: dict) -> None:
+    """Le lanceur installé accepterait-il ces règles ? Lève `ValueError` avec sa raison."""
+    try:
+        r = subprocess.run([*APPEL, "juger", json.dumps(regles, ensure_ascii=False)], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=DELAI_ARRET)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(f"Le lanceur des agents isolés ne répond pas ({type(exc).__name__}).") from exc
+    if r.returncode:
+        raise ValueError(r.stderr.strip()[-400:] or f"Le lanceur a refusé ces règles (code {r.returncode}).")
+
+
 def nom_du_jeton_claude(utilisateur: str) -> str:
     """La variable du service qui porte la connexion de claude de cet utilisateur.
     `OBSIA_UI_*` : aucun agent ne la reçoit sous ce nom."""
@@ -195,8 +206,13 @@ class Lancement:
         self.utilisateur, self.harness, self.dossier = utilisateur, harness, dossier
         self.bac = bac
         self.identifiant = _identifiant(dossier_donnees)
+        self.dossier_donnees = dossier_donnees
+        self._acces()  # un refus se dit tout de suite
+
+    def _acces(self) -> dict:
+        """Relus à chaque départ : une conversation ouverte relance son agent plus tard."""
         try:
-            self.acces = acces.lire(dossier_donnees)
+            return acces.lire(self.dossier_donnees)
         except acces.AccesIllisibles as exc:
             raise RefusIsolation(f"{exc} L'agent ne part pas.") from exc
 
@@ -206,7 +222,7 @@ class Lancement:
         dossier = os.path.basename(self.dossier) if os.path.dirname(self.dossier) == parent else "coffre"
         programme = self.harness + ("-bac" if self.bac else "")
         return [*APPEL, "lancer", self.utilisateur, programme, dossier, self.identifiant,
-                json.dumps(self.acces, ensure_ascii=False)]
+                json.dumps(self._acces(), ensure_ascii=False)]
 
     def premiere_ligne(self, environnement: dict[str, str]) -> str:
         """Ce qui part avant le premier message, en une ligne."""

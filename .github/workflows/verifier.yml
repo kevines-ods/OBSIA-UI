@@ -743,6 +743,7 @@ jobs:
         # Ubuntu refuse les espaces de noms aux comptes ordinaires : les évasions que la
         # suite essaie échoueraient sans rien prouver.
         run: |
+          sudo apt-get install -yq bubblewrap > /dev/null
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
           python3 tests/test_montage_du_coffre.py
   # La suite du lanceur Python (`lancer.py`) sous Windows : elle ne peut pas

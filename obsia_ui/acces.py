@@ -4,10 +4,11 @@
 écrit dans le coffre ne change pas ses propres droits. Une règle porte sur un dossier et
 vaut pour ce qu'il contient ; la plus proche l'emporte.
 
-    {"regles": {"PERSONNELS/Homelab": {"defaut": "cache", "obsia-admin": "ecrit"}}}
+    {"regles": {"PERSONNELS/Homelab": {"defaut": "cache", "obsia-admin": "ecrit", "inode": 123}}}
 
 Un groupe est un utilisateur Linux (`isolation.UTILISATEURS`) ; `defaut` vaut pour tous
-les autres, donc aussi pour un groupe à venir. Ce module range et relit ; le lanceur, en
+les autres, donc aussi pour un groupe à venir. `inode` identifie le dossier : un autre mis
+à sa place ne passe pas pour lui. Ce module range et relit ; le lanceur, en
 root, juge chaque règle à chaque départ et refuse l'agent si l'une ne tient pas.
 """
 
@@ -17,6 +18,7 @@ import json
 import os
 import tempfile
 import threading
+from typing import Callable
 
 FICHIER = "acces.json"
 NIVEAUX = ("ecrit", "lit", "cache")
@@ -31,7 +33,7 @@ class AccesIllisibles(Exception):
 def lire(dossier_donnees: str) -> dict[str, dict[str, str]]:
     """Les règles ; aucune si le fichier n'existe pas."""
     if not dossier_donnees:
-        return {}
+        raise AccesIllisibles("Les accès aux dossiers sont introuvables : le dossier de données n'est pas réglé.")
     try:
         with open(os.path.join(dossier_donnees, FICHIER), encoding="utf-8") as f:
             donnees = json.load(f)
@@ -45,14 +47,19 @@ def lire(dossier_donnees: str) -> dict[str, dict[str, str]]:
     return regles
 
 
-def regler(dossier_donnees: str, chemin: str, niveaux: dict[str, str]) -> None:
-    """Pose la règle d'un dossier ; vide, elle la retire."""
+def regler(dossier_donnees: str, coffre: str, chemin: str, niveaux: dict[str, str],
+           juger: Callable[[dict], None]) -> None:
+    """Pose la règle d'un dossier ; vide, elle la retire. `juger` lève si la liste ne tient
+    pas : une règle refusée au départ empêcherait tous les agents isolés de partir."""
     if niveaux and ("defaut" not in niveaux or any(n not in NIVEAUX for n in niveaux.values())):
         raise ValueError(f"Attendu : un défaut, et des niveaux parmi {', '.join(NIVEAUX)}.")
     with _VERROU:
         regles = lire(dossier_donnees)
         if niveaux:
-            regles[chemin] = dict(niveaux)
+            regles[chemin] = {c: n for c, n in niveaux.items() if c != "inode"}
+            if os.path.isdir(os.path.join(coffre, chemin)):
+                regles[chemin]["inode"] = os.stat(os.path.join(coffre, chemin)).st_ino
+            juger(regles)
         else:
             regles.pop(chemin, None)
         descripteur, temporaire = tempfile.mkstemp(dir=dossier_donnees, prefix=".acces-")

@@ -53,11 +53,11 @@ def verifier(nom, condition, detail=""):
         ECHECS.append(nom)
 
 
-def refuse(geste):
+def refuse(geste, erreur=FournisseurMalConfigure):
     """Le texte du refus, ou vide si rien n'a été refusé."""
     try:
         geste()
-    except FournisseurMalConfigure as exc:
+    except erreur as exc:
         return str(exc)
     return ""
 
@@ -421,16 +421,28 @@ verifier("les secrets des MCP de claude lui parviennent sous leur nom masqué",
 from obsia_ui import acces  # noqa: E402
 verifier("sans fichier, aucune règle", acces.lire(DONNEES) == {})
 os.makedirs(f"{COFFRE}/PERSONNELS/Homelab", exist_ok=True)
-acces.regler(DONNEES, "PERSONNELS/Homelab", {"defaut": "cache", "obsia-admin": "ecrit"})
-acces.regler(DONNEES, "SAVOIRS", {"defaut": "lit"})
-acces.regler(DONNEES, "SAVOIRS", {})
+os.makedirs(f"{COFFRE}/SAVOIRS", exist_ok=True)
+
+
+def regler(chemin, niveaux):
+    acces.regler(DONNEES, COFFRE, chemin, niveaux, isolation.juger_acces)
+
+
+regler("PERSONNELS/Homelab", {"defaut": "cache", "obsia-admin": "ecrit"})
+regler("SAVOIRS", {"defaut": "lit"})
+regler("SAVOIRS", {})
 verifier("une règle se pose, une autre se retire", list(acces.lire(DONNEES)) == ["PERSONNELS/Homelab"])
-for faux in ({"defaut": "tout"}, {"obsia-admin": "ecrit"}):
-    try:
-        acces.regler(DONNEES, "SAVOIRS", faux)
-        verifier("une règle mal formée ne s'écrit pas", False, faux)
-    except ValueError:
-        verifier("une règle mal formée ne s'écrit pas", "SAVOIRS" not in acces.lire(DONNEES))
+for chemin, faux in (("SAVOIRS", {"defaut": "tout"}), ("SAVOIRS", {"obsia-admin": "ecrit"}), ("OBSIA", {"defaut": "ecrit"}),
+                     ("SAVOIRS", {"defaut": "lit", "obsia-cod": "lit"}), ("SAVOIRS/absent", {"defaut": "lit"})):
+    raison = refuse(lambda: regler(chemin, faux), ValueError)
+    verifier("une règle que le lanceur refuserait ne s'écrit pas, et la raison se dit",
+             raison and list(acces.lire(DONNEES)) == ["PERSONNELS/Homelab"], (chemin, faux, raison))
+verifier("sans dossier de données, l'agent ne part pas : ses règles seraient inconnues",
+         "dossier de données" in refuse(lambda: isolation.Lancement(U, "vibe", COFFRE)))
+ouverte = isolation.Lancement(U, "vibe", COFFRE, DONNEES)
+regler("SAVOIRS", {"defaut": "cache"})
+verifier("une conversation déjà ouverte relit les règles au départ suivant", '"SAVOIRS"' in ouverte.argv[-1], ouverte.argv)
+regler("SAVOIRS", {})
 f = construire(harness="opencode")
 list(f.repondre("Test.", "Bonjour."))
 f.fermer()
@@ -455,7 +467,7 @@ for contenu in ("{", "[]", '{"regles": []}'):
     except isolation.RefusIsolation as exc:
         verifier("accès illisibles : l'agent ne part pas, la raison nomme le fichier", "acces.json" in str(exc), exc)
     try:
-        acces.regler(DONNEES, "SAVOIRS", {"defaut": "lit"})
+        regler("SAVOIRS", {"defaut": "lit"})
         verifier("… et rien ne s'écrit par-dessus", False)
     except acces.AccesIllisibles:
         verifier("… et rien ne s'écrit par-dessus", open(f"{DONNEES}/acces.json").read() == contenu)
@@ -529,7 +541,7 @@ essais = []
 lent = subprocess.Popen(["sleep", "30"], stdin=subprocess.PIPE)
 garde_arret, isolation.arreter_unite = isolation.arreter_unite, (
     lambda i: essais.append(i) or (len(essais) > 1 and (lent.kill() or True)))
-isolation.Lancement(U, "vibe", COFFRE).arreter(lent)
+isolation.Lancement(U, "vibe", COFFRE, DONNEES).arreter(lent)
 isolation.arreter_unite = garde_arret
 verifier("un arrêt manqué est retenté", lent.poll() is not None and len(essais) == 2, essais)
 lent.kill()

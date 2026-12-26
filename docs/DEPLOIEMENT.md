@@ -259,7 +259,9 @@ de l'agent n'est pas protégé par ces murs ; l'outil `commiter` le refuse.
 dossier du coffre à un groupe d'agents (`obsia_ui/acces.py` en donne la forme ; pas encore
 d'écran). Trois niveaux : `ecrit`, `lit`, `cache`. Une règle vaut pour tout le dossier et ne
 rouvre aucun des murs ci-dessus. Elle s'applique au prochain départ d'un agent. Si son
-dossier est renommé, plus aucun agent isolé ne part, et la raison le nomme. Réserver un
+dossier est renommé ou remplacé par un autre (une restauration compte), plus aucun agent
+isolé ne part, et la raison le nomme. Arrêter les agents déjà partis avant de poser une
+règle : ils ne la connaissent pas. Réserver un
 dossier plutôt qu'un fichier : un fichier caché redevient lisible s'il est remplacé pendant
 que l'agent tourne. Les agents non isolés et les modèles directs ne sont pas concernés.
 L'interface et le lanceur installé vont ensemble : après la mise à jour qui apporte ces

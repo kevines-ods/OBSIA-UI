@@ -2,6 +2,7 @@
 """Le lanceur des agents isolés : seul programme autorisé par la règle sudo.
 
   lanceur lancer  <utilisateur> <programme> <dossier> <identifiant> <accès>
+  lanceur juger   <accès>
   lanceur arreter <identifiant>
 
 Il tourne en root : tout ce qui vient de l'appelant est un nom, comparé à une liste
@@ -97,18 +98,22 @@ def acces_juges(coffre, acces):
         refuser("règles d'accès illisibles")
     for chemin, niveaux in acces.items():
         dit = f"règle d'accès « {ascii(chemin)[1:-1] if not chemin.isprintable() else chemin} »"
-        if not chemin.isprintable() or ":" in chemin or any(m in ("", ".", "..") for m in chemin.split("/")):
+        # systemd ne monte pas un nom qui porte un guillemet, et `:` y sépare deux chemins.
+        if not chemin.isprintable() or set(chemin) & set(':"') or any(m in ("", ".", "..") for m in chemin.split("/")):
             refuser(f"{dit} : chemin invalide")
         if not isinstance(niveaux, dict) or "defaut" not in niveaux \
-                or any(n not in NIVEAUX for n in niveaux.values()):
+                or any(n not in NIVEAUX for c, n in niveaux.items() if c != "inode"):
             refuser(f"{dit} : niveau absent ou inconnu")
-        if set(niveaux) - {"defaut", *UTILISATEURS}:
+        if set(niveaux) - {"defaut", "inode", *UTILISATEURS}:
             refuser(f"{dit} : groupe inconnu")
         for c in (*parents(chemin), chemin):
             if os.path.islink(f"{coffre}/{c}"):
                 refuser(f"{dit} : « {c} » est un lien")
         if not os.path.exists(f"{coffre}/{chemin}"):
             refuser(f"{dit} : introuvable, renommé ou déplacé ; corriger la règle")
+        # Un agent parti avant la règle a pu déplacer le vrai dossier et en laisser un autre.
+        if os.path.isdir(f"{coffre}/{chemin}") and niveaux.get("inode") != os.stat(f"{coffre}/{chemin}").st_ino:
+            refuser(f"{dit} : ce n'est plus le dossier d'origine ; retrouver le vrai, puis reposer la règle")
         morceaux = chemin.split("/")
         mure = (morceaux[0] not in OUVERTS or any(f"{chemin}/".startswith(f"{f}/") for f in FERMES)
                 or any(m.casefold() in NOMS_FERMES for m in morceaux)
@@ -170,6 +175,13 @@ def unite(identifiant):
     return f"obsia-agent-{identifiant}.service"
 
 
+def lire_acces(acces):
+    try:
+        return json.loads(acces)
+    except ValueError:
+        refuser("règles d'accès illisibles")
+
+
 def lancer(utilisateur, programme, dossier, identifiant, acces):
     nom = unite(identifiant)
     with open(CONFIGURATION, encoding="utf-8") as f:
@@ -186,10 +198,7 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
         chemin = f"{RENCONTRE}/{utilisateur}/{dossier}"
     else:
         refuser("dossier hors liste")
-    try:
-        acces = json.loads(acces)
-    except ValueError:
-        refuser("règles d'accès illisibles")
+    acces = lire_acces(acces)
     proprietes = {
         # L'arrêt prend toute l'unité, y compris ce qui s'est détaché ou ignore SIGTERM.
         "KillMode": "control-group", "TimeoutStopSec": "3", "SendSIGKILL": "yes",
@@ -210,6 +219,10 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
 def main(args):
     if len(args) == 6 and args[0] == "lancer":
         argv = lancer(*args[1:])
+    elif len(args) == 2 and args[0] == "juger":
+        with open(CONFIGURATION, encoding="utf-8") as f:
+            acces_juges(json.load(f)["coffre"], lire_acces(args[1]))
+        return
     elif len(args) == 2 and args[0] == "arreter":
         argv = [SYSTEMCTL, "stop", unite(args[1])]
     else:

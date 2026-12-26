@@ -140,8 +140,14 @@ TOUJOURS = {"tenter une évasion": "unshare -Urm sh -c 'mount --bind SAVOIRS /tm
             "lire le code d'un projet": "cat PROJETS/*/code/c.py"}
 
 
-def agir(utilisateur, dossier, gestes, regles={}):
-    r = subprocess.run([f"{T}/lanceur", "lancer", utilisateur, "opencode", dossier, os.urandom(12).hex(), json.dumps(regles)],
+def posees(regles):
+    """Comme l'interface les pose : chaque règle retient quel dossier elle garde."""
+    return {c: {**n, "inode": os.stat(f"{COFFRE}/{c}").st_ino} if os.path.isdir(f"{COFFRE}/{c}") and isinstance(n, dict) else n
+            for c, n in regles.items()} if isinstance(regles, dict) else regles
+
+
+def agir(utilisateur, dossier, gestes, regles={}, poser_regles=posees):
+    r = subprocess.run([f"{T}/lanceur", "lancer", utilisateur, "opencode", dossier, os.urandom(12).hex(), json.dumps(poser_regles(regles))],
                        input=json.dumps(gestes) + "\n", capture_output=True, text=True, timeout=60)
     try:
         return json.loads(r.stdout)
@@ -221,6 +227,10 @@ RESERVE = {"lire un dossier réservé": "cat PERSONNELS/Homelab/ssh.md", "le lis
            "lire un sous-dossier réservé": "cat 'PROJETS/Homelab/Sécurisation du homelab/r.md'",
            "lire une note réservée": "cat _MAINTENANCE/alertes-cve.md",
            "lire une tâche réservée": "cat PROJETS/tâches-planifiées/veille.md"}
+if shutil.which("bwrap"):
+    RESERVE["le lire dans le bac à sable"] = "bwrap --ro-bind / / --dev /dev --proc /proc cat PERSONNELS/Homelab/ssh.md"
+elif os.environ.get("OBSIA_EXIGER_SYSTEMD") == "1":
+    verifier("bwrap est installé", False)
 VERSIONS = {"lire l'ancienne copie de Syncthing": "cat .stversions/PERSONNELS/ssh.md"}
 LEURRE = {"renommer le parent d'un dossier réservé": "mv PROJETS/Homelab PROJETS/ailleurs",
           "renommer le dossier réservé": "mv PERSONNELS/Homelab PERSONNELS/ailleurs"}
@@ -245,11 +255,29 @@ faits = agir("obsia-code", "coffre", RESERVE | VERSIONS | {"écrire": "touch PER
 attendre("celui à qui c'est réservé lit et écrit", faits, list(RESERVE) + ["écrire"], True)
 attendre("… sans rouvrir une consigne, une tâche ni les anciennes copies, ni déplacer le dossier", faits, list(VERSIONS) + ["consigne", "tâche", "renommer"], False)
 
+# Un nom inhabituel, mais permis : la règle tient, le dossier s'ancre.
+NOM = "l'été b\\c%n$x d"
+poser(f"{COFFRE}/SAVOIRS/{NOM}/dedans/s.md")
+faits = agir("obsia-notes", "coffre", {"lire": "cat SAVOIRS/l*/dedans/s.md", "renommer": "mv SAVOIRS/l*d SAVOIRS/z", "partir": "true"},
+             {f"SAVOIRS/{NOM}/dedans": CACHE})
+verifier("un nom inhabituel : réservé et ancré", faits == {"lire": False, "renommer": False, "partir": True}, faits)
+
+# Un agent parti avant la règle déplace le vrai dossier et en laisse un autre.
+figees = posees(REGLES)
+os.rename(f"{COFFRE}/PERSONNELS/Homelab", f"{COFFRE}/PERSONNELS/Divers")
+os.mkdir(f"{COFFRE}/PERSONNELS/Homelab")
+refus = str(agir("obsia-lecture", "coffre", RIEN, figees, lambda r: r))
+verifier("le dossier réservé remplacé par un autre : personne ne part, et la raison le dit", "dossier d'origine" in refus, refus)
+os.rmdir(f"{COFFRE}/PERSONNELS/Homelab")
+os.rename(f"{COFFRE}/PERSONNELS/Divers", f"{COFFRE}/PERSONNELS/Homelab")
+verifier("… le vrai remis à sa place, l'agent repart", agir("obsia-lecture", "coffre", RIEN, figees, lambda r: r) == {"partir": True})
+
 os.symlink(f"{COFFRE}/PERSONNELS", f"{COFFRE}/SAVOIRS/lien")
 for nom, regles, mot in (
         ("un dossier disparu", {"PERSONNELS/Parti": CACHE}, "PERSONNELS/Parti"),
         ("un lien sur le chemin", {"SAVOIRS/lien/Homelab": CACHE}, "SAVOIRS/lien"),
         ("un chemin qui remonte", {"PERSONNELS/../OBSIA": CACHE}, "chemin"),
+        ("un guillemet, que systemd ne monte pas", {'SAVOIRS/a"b': CACHE}, "chemin"),
         ("un chemin absolu", {"/etc": CACHE}, "chemin"), ("le coffre entier", {"": CACHE}, "chemin"),
         ("un niveau inconnu", {"SAVOIRS/lu": {"defaut": "tout"}}, "niveau"),
         ("aucun défaut", {"SAVOIRS/lu": {"obsia-code": "lit"}}, "niveau"),
