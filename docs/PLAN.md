@@ -2203,6 +2203,20 @@ un dossier fermé se renomme depuis son parent ouvert. Le lanceur monte donc le 
 
 *Hors périmètre* : les droits d'écriture des autres agents, qui ne sont pas en service.
 
+## Tranche « accès par dossier, le mur » (2026-12-26)
+
+Origine : réserver à un groupe d'agents les notes sensibles du coffre. La règle vit dans les
+données de l'interface ; le lanceur la juge et la tient.
+
+- [x] Un dossier réservé est invisible aux autres groupes et à leurs sous-agents, anciennes
+  copies de Syncthing comprises — `test_montage_du_coffre`, sous un vrai systemd.
+- [x] Une règle ne rouvre aucun mur ; mal formée ou sans son dossier, personne ne part et
+  la raison s'affiche.
+- [x] Renommer un dossier réservé, ou son parent, pour y poser un leurre est refusé.
+- [ ] Sur la machine installée : le contradicteur ne lit plus les notes réservées.
+
+*Hors périmètre* : les écrans, et ce que l'interface lit pour les modèles directs.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

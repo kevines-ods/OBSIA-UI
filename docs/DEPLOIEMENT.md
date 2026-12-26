@@ -245,7 +245,7 @@ c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo
 **Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.
 `deploiement/isolation/retirer.sh` défait l'installation.
 
-**Ce qu'un agent isolé voit du coffre** : tout en lecture seule, et son `.git` invisible,
+**Ce qu'un agent isolé voit du coffre** : tout en lecture seule, son `.git` et `.stversions` invisibles,
 car l'historique rendrait lisible une note fermée à l'agent. `obsia-lecture` et tout
 sous-agent n'y écrivent rien. Les autres écrivent dans les dossiers ouverts, sauf les
 consignes et réglages d'agents, les tâches planifiées, le courrier et `code/` (réservé à
@@ -254,6 +254,18 @@ l'interface qui le change, relancer `installer.sh`.
 Les dossiers des tâches planifiées, du courrier et des skills personnels sont créés s'ils
 manquent, sinon l'agent ne part pas. Un autre nom fermé qui n'existe pas encore au départ
 de l'agent n'est pas protégé par ces murs ; l'outil `commiter` le refuse.
+
+**Les accès par dossier** : `acces.json`, au dossier de données de l'interface, réserve un
+dossier du coffre à un groupe d'agents (`obsia_ui/acces.py` en donne la forme ; pas encore
+d'écran). Trois niveaux : `ecrit`, `lit`, `cache`. Une règle vaut pour tout le dossier et ne
+rouvre aucun des murs ci-dessus. Elle s'applique au prochain départ d'un agent. Si son
+dossier est renommé ou remplacé par un autre (une restauration compte), plus aucun agent
+isolé ne part, et la raison le nomme. Arrêter les agents déjà partis avant de poser une
+règle : ils ne la connaissent pas. Réserver un
+dossier plutôt qu'un fichier : un fichier caché redevient lisible s'il est remplacé pendant
+que l'agent tourne. Les agents non isolés et les modèles directs ne sont pas concernés.
+L'interface et le lanceur installé vont ensemble : après la mise à jour qui apporte ces
+règles, aucun agent isolé ne part avant d'avoir relancé `installer.sh`.
 
 Un agent isolé ne lit pas le dossier personnel de l'interface, worktrees compris :
 donner à relire un fichier du coffre. Sa mémoire est bornée à 4 Go par agent et ne
