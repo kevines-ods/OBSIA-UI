@@ -437,6 +437,7 @@ python3 tests/test_mode_claude.py   # claude ouvert en mode « default », jamai
 python3 tests/test_jetons_mcp_hors_ligne_de_commande.py   # les jetons des MCP hors de la ligne de commande de claude
 python3 tests/test_variables_des_agents.py   # un agent ne reçoit que les variables d'une liste permise
 python3 tests/test_isolation.py   # un agent isolé part sous son utilisateur Linux, par le lanceur ; sinon il ne part pas
+python3 tests/test_montage_du_coffre.py   # sous un vrai systemd : l'historique du coffre invisible à un agent isolé, ses chemins fermés, les évasions refusées
 python3 tests/test_commiter.py   # l'outil `commiter` d'un agent isolé : ses fichiers seuls, chemins fermés et liens refusés, crochet du dépôt respecté
 python3 tests/test_corps_json_refuse.py  # un corps JSON mal formé rend 400, jamais 500 : longueur illisible, plafond d'un mégaoctet refusé avant lecture, JSON qui n'est pas un objet
 python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `de:` jamais lu, l'envoi en trois choses, la clôture des blocs de code, la carte de bout en bout ; T3a : filtre, budget, texte injecté, marque `lu:`
