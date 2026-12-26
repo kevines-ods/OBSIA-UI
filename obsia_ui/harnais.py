@@ -400,8 +400,8 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     # mur : son historique Git en tient lieu, à condition de porter la version remplacée.
     reservee = temoins and regles is not None and regles.reserve(reel)
     if reservee and os.path.exists(reel) and not ligne_de_tour.est_commite(racine, reel):
-        return (f"Refusé : « {cible} » est une note réservée et sa version actuelle n'est dans aucun commit "
-                "du coffre : l'écraser la perdrait. Dis-le à la personne.")
+        return (f"Refusé : « {cible} » est une note réservée et sa version actuelle n'est pas dans le dernier "
+                "commit du coffre : l'écraser pourrait la perdre. Dis-le à la personne.")
     avant = ecritures.empreinte(reel)
     traces = []
     try:

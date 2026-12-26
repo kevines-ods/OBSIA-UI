@@ -2,7 +2,8 @@
 
 `acces.json`, au dossier de données de l'interface, jamais dans le coffre : un agent qui
 écrit dans le coffre ne change pas ses propres droits. Une règle porte sur un dossier et
-vaut pour ce qu'il contient ; la plus proche l'emporte.
+vaut pour ce qu'il contient ; la plus proche l'emporte, mais rien ne se rouvre sous un
+dossier caché.
 
     {"regles": {"PERSONNELS/Homelab": {"defaut": "cache", "obsia-admin": "ecrit", "inode": 123}}}
 
@@ -133,10 +134,11 @@ class Murs:
     def cacher(self, vus: list[str], ouverts: tuple[str, ...] = ()) -> list[str]:
         """Les montages bwrap à poser en dernier, sur ce que le bac montre (`vus`).
         `ouverts` : ce qu'une déclaration nomme ; seul le `.git` du coffre s'ouvre ainsi,
-        pour un écrivain qui commite."""
+        pour un écrivain qui commite, sauf si une règle le lui cache."""
         argv: list[str] = []
         for chemin in self.caches:
-            nomme = chemin in ouverts and chemin == os.path.join(self.coffre, ".git")
+            nomme = (chemin in ouverts and chemin == os.path.join(self.coffre, ".git")
+                     and self.niveaux.get(chemin) != "cache")
             visible = any(_sous(chemin, v) or _sous(v, chemin) for v in vus)
             if not visible or nomme or not os.path.exists(chemin):
                 continue

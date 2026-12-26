@@ -247,6 +247,14 @@ for chemin, attendu in (("PROJETS/reserve", "MCP non ouvert"), ("PROJETS/parti",
     t = tour(base, dans_le_coffre["id"], "Appelle range__lire_note")
     verifier(f"règle sur « {chemin} » : le serveur ne lit plus rien, l'écran le dit",
              "lire_note {" not in (t.get("reponse") or "") and attendu in " ".join(t.get("avis") or []), t.get("avis"))
+voisin = os.path.join(os.path.dirname(reserve), "voisin")
+os.makedirs(voisin)
+with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+    json.dump({"regles": {"PROJETS/voisin": {"defaut": "cache", "inode": os.stat(voisin).st_ino}}}, f)
+for essai in ("premier", "second"):
+    t = tour(base, dans_le_coffre["id"], "Appelle range__lire_note")
+    verifier(f"règle inchangée, sur un autre dossier : le serveur répond ({essai} message)",
+             'lire_note {"nom": "n"}' in (t.get("reponse") or ""), t.get("reponse"))
 os.unlink(os.path.join(donnees, "acces.json"))
 
 # Relecture de la PR 380 : une règle posée pendant que la demande attend vaut pour l'appel.
