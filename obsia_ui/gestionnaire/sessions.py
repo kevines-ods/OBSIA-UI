@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import acces, arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -978,7 +978,9 @@ class SessionsMixin:
                                 noms_agents)),
                             socket_relais=module_relais.chemin_socket(
                                 self.deps.config.dossier_donnees),
-                            acces_distant=acces_admin)
+                            acces_distant=acces_admin,
+                            murs=lambda: commun.murs_direct(
+                                self.deps.config, tour.agent or session.agent, fournisseur))
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, relais + tour.instruction,
                                               historique_direct, demander_harnais,
                                               self.deps.config.chemin_coffre,
@@ -1695,6 +1697,11 @@ class SessionsMixin:
         for nom, raison in a_regler.items():
             self.deps.magasin.ajouter_avis(session, tour, f"MCP « {nom} » non envoyé : {raison}.")
         ouverts = {}
+        try:
+            murs = commun.murs_direct(self.deps.config, tour.agent or session.agent, fournisseur)
+        except acces.AccesIllisibles as exc:
+            self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouverts — {exc}")
+            murs, valides = None, []
         for serveur in valides:
             if serveur.nom == sous_agents.NOM_OUTIL_MCP:
                 continue  # l'outil de l'interface se joint par son entrée réelle, ci-dessous
@@ -1705,6 +1712,7 @@ class SessionsMixin:
                         module_relais.chemin_socket(self.deps.config.dossier_donnees),
                         identite=arbitre_reseau.identite(session.id, tour.agent or session.agent),
                         coffre=self.deps.config.chemin_coffre,
+                        murs=murs,
                         # Le dépôt produit porte le gabarit des déclarations :
                         # jamais en écriture, même sous un coffre déclaré.
                         proteges=(os.path.join(self.deps.config.chemin_coffre, "OBSIA"),

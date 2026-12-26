@@ -10,6 +10,9 @@ Un groupe est un utilisateur Linux (`isolation.UTILISATEURS`) ; `defaut` vaut po
 les autres, donc aussi pour un groupe à venir. `inode` identifie le dossier : un autre mis
 à sa place ne passe pas pour lui. Ce module range et relit ; le lanceur, en
 root, juge chaque règle à chaque départ et refuse l'agent si l'une ne tient pas.
+
+Un modèle direct tourne sous le compte de l'interface : aucun utilisateur Linux ne le
+borne. `Murs` lui applique les mêmes règles, à ce que l'interface lit, écrit ou lance.
 """
 
 from __future__ import annotations
@@ -22,6 +25,8 @@ from typing import Callable
 
 FICHIER = "acces.json"
 NIVEAUX = ("ecrit", "lit", "cache")
+#: À la racine du coffre : l'historique et les anciennes copies rendraient une note réservée.
+INVISIBLES = (".git", ".stversions")
 
 _VERROU = threading.Lock()
 
@@ -73,3 +78,101 @@ def regler(dossier_donnees: str, coffre: str, chemin: str, niveaux: dict[str, st
             if os.path.exists(temporaire):
                 os.unlink(temporaire)
             raise
+
+
+def _sous(chemin: str, parent: str) -> bool:
+    return chemin == parent or chemin.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+class Murs:
+    """Les règles vues par un modèle direct. `niveaux` : chemin absolu → son niveau ;
+    `reserves` : les chemins cachés à au moins un groupe."""
+
+    def __init__(self, coffre: str, niveaux: dict[str, str], reserves: frozenset[str]) -> None:
+        self.coffre, self.niveaux, self._reserves = coffre, niveaux, reserves
+        self.caches = [c for c, n in niveaux.items() if n == "cache"]
+        if self.caches:
+            self.caches += [os.path.join(coffre, nom) for nom in INVISIBLES]
+
+    def refus(self, chemin: str, ecriture: bool = False) -> str:
+        """Pourquoi ce chemin est fermé, ou vide."""
+        reel = os.path.realpath(chemin)
+        if any(_sous(reel, c) for c in self.caches):
+            return "ce chemin est réservé à d'autres agents par les accès aux dossiers."
+        proche = max((c for c in self.niveaux if _sous(reel, c)), key=len, default="")
+        if ecriture and proche and self.niveaux[proche] != "ecrit":
+            return "ce chemin est en lecture seule d'après les accès aux dossiers."
+        return ""
+
+    def reserve(self, chemin: str) -> bool:
+        """Caché à quelqu'un : son contenu ne se recopie pas ailleurs dans le coffre."""
+        reel = os.path.realpath(chemin)
+        return any(_sous(reel, c) for c in self._reserves)
+
+    def bac(self, ecritures: list[str], lectures: list[str], visibles: list[str] | None = None,
+            ouverts: tuple[str, ...] = ()) -> list[str]:
+        """Les montages bwrap, à poser après ceux qui ouvrent `ecritures` puis `lectures`.
+        `visibles` : ce que le bac montre, s'il montre plus que ces deux listes ;
+        `ouverts` : les invisibles qu'une déclaration nomme."""
+        vus = [*ecritures, *lectures, *(visibles or [])]
+        argv: list[str] = []
+
+        def inscriptible(chemin: str) -> bool:
+            return any(_sous(chemin, e) for e in ecritures) and not any(_sous(chemin, d) for d in lectures)
+
+        # Un dossier monté ne se renomme pas : sans cela, déplacer le parent d'une règle
+        # sortirait la note de son mur.
+        parents = {p for c in self.niveaux for p in _parents(c, self.coffre)}
+        for chemin in sorted(parents, key=len):
+            if inscriptible(chemin):
+                argv += ["--bind", chemin, chemin]
+        for chemin in sorted((c for c, n in self.niveaux.items() if n == "lit"), key=len):
+            if inscriptible(chemin):
+                argv += ["--ro-bind", chemin, chemin]
+        for chemin in self.caches:
+            visible = any(_sous(chemin, o) or _sous(o, chemin) for o in vus)
+            nomme = chemin in ouverts and chemin not in self.niveaux
+            if not visible or nomme or not os.path.exists(chemin):
+                continue
+            if os.path.isdir(chemin):
+                argv += ["--perms", "0000", "--tmpfs", chemin, "--remount-ro", chemin]
+            else:
+                argv += ["--ro-bind", "/dev/null", chemin]
+        return argv
+
+
+def _parents(chemin: str, coffre: str) -> list[str]:
+    """Les dossiers entre le coffre et ce chemin, sans l'un ni l'autre."""
+    trouves = []
+    while (chemin := os.path.dirname(chemin)) != coffre:
+        trouves.append(chemin)
+    return trouves
+
+
+def pour_direct(dossier_donnees: str, coffre: str, utilisateur: str, distant: bool) -> Murs:
+    """Les murs d'un modèle direct, dont l'agent serait `utilisateur` s'il était isolé.
+    `distant` : ce qu'il lit part chez un fournisseur en ligne, il n'a donc jamais plus que
+    le `defaut`. Lève `AccesIllisibles` si une règle ne tient plus : tout se ferme."""
+    racine = os.path.realpath(coffre)
+    niveaux: dict[str, str] = {}
+    reserves = set()
+    for chemin, regle in lire(dossier_donnees).items():
+        absolu = os.path.join(racine, chemin)
+        try:
+            tient = (absolu != racine and _sous(absolu, racine) and os.path.realpath(absolu) == absolu
+                     and all(n in NIVEAUX for c, n in regle.items() if c != "inode"))
+            etat = os.stat(absolu)
+            if os.path.isdir(absolu):
+                tient = tient and regle.get("inode") == etat.st_ino
+            choisi = regle.get(utilisateur, regle["defaut"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            tient = False
+        if not tient:
+            raise AccesIllisibles(f"La règle d'accès « {chemin} » ne tient plus (dossier renommé, "
+                                  "remplacé ou règle mal formée) : la personne doit la corriger.")
+        if distant:
+            choisi = max(choisi, regle["defaut"], key=NIVEAUX.index)
+        niveaux[absolu] = choisi
+        if "cache" in regle.values():
+            reserves.add(absolu)
+    return Murs(racine, niveaux, frozenset(reserves))

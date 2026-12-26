@@ -35,6 +35,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import acces
+
 #: Version du protocole annoncée à l'initialisation.
 VERSION_PROTOCOLE = "2025-06-18"
 #: Attente d'une réponse, en secondes : un serveur muet est nommé, pas attendu.
@@ -80,6 +82,8 @@ class Confinement:
     #: Tranche 2 de la carte réseau : l'identité « session/agent » de la socket
     #: du pont ; vide, le pont nu d'avant.
     identite: str = ""
+    #: Les accès par dossier du modèle qui emploie le serveur.
+    murs: "acces.Murs | None" = None
 
 
 class DeclarationRefusee(Exception):
@@ -203,11 +207,13 @@ def git_imbriques(ecritures: list[str], profondeur: int = PROFONDEUR_DEPOTS) -> 
 
 
 def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
-                maison: str, coffre: str = "", proteges=(), cache: str = "") -> list[str]:
+                maison: str, coffre: str = "", proteges=(), cache: str = "",
+                murs: "acces.Murs | None" = None) -> list[str]:
     """`bwrap` + murs + transféreur. Tout en lecture seule ; `$HOME`, `/run`,
     `/tmp` **et le coffre** jetables ; puis, dans cet ordre : l'écriture
     déclarée, la lecture déclarée (une lecture sous une écriture reste en
-    lecture), les chemins protégés remis en lecture seule par-dessus ; puis
+    lecture), les chemins protégés remis en lecture seule par-dessus, les accès
+    par dossier (`murs`) ; puis
     le dossier des sockets du relais masqué (`relais.masque_des_sockets`) et
     la socket **du pont** seule montée par-dessus, en dernier. Le dossier de
     session (`relais.masque_de_session`) est masqué **avant** les zones : une
@@ -234,6 +240,8 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
                       for d in decl["ecriture"] + decl["lecture"])
         if chemin and os.path.exists(chemin) and visible:
             argv += ["--ro-bind", chemin, chemin]
+    if murs is not None:
+        argv += murs.bac(decl["ecriture"], decl["lecture"], ouverts=tuple(decl["ecriture"] + decl["lecture"]))
     masque = module_relais.masque_des_sockets(socket_pont)
     argv += ["--unshare-net"] + (["--tmpfs", masque] if masque else []) + [
         "--ro-bind", socket_pont, socket_pont]
@@ -402,7 +410,7 @@ class ClientStdio(Client):
         module_relais.declarer_pont(pont(nom), decl["reseau"])
         self._pont_declare = pont(nom)
         return argv_du_bac(bwrap, nom, decl, socket_pont, maison, coffre=coffre,
-                           proteges=proteges, cache=cache) + argv
+                           proteges=proteges, cache=cache, murs=confinement.murs) + argv
 
     def _lire(self):
         while True:

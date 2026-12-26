@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -123,18 +124,28 @@ os.makedirs(os.path.join(temp, "OBSIA", "IA", "agents"))
 os.makedirs(fiches)
 with open(os.path.join(temp, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write("---\nschema: 1\nkind: agent\nname: assistant\ndescription: test\nskills: []\n"
-            "mcp:\n  - faux\n  - vide\nread_only: false\n---\n\nAgent.\n")
+            "mcp:\n  - faux\n  - vide\n  - range\nread_only: false\n---\n\nAgent.\n")
 with open(os.path.join(fiches, "faux.md"), "w", encoding="utf-8") as f:
     f.write("---\nschema: 1\nkind: mcp\nname: faux\ndescription: Faux.\ntype: tool\n"
             "transport: stdio\npermission: normal\noutils_lecture:\n  - lire_note\n---\n\nCorps.\n")
 with open(os.path.join(fiches, "vide.md"), "w", encoding="utf-8") as f:
     f.write("---\nschema: 1\nkind: mcp\nname: vide\ndescription: Vide.\ntype: tool\n"
             "transport: stdio\npermission: normal\n---\n\nCorps.\n")
+with open(os.path.join(fiches, "range.md"), "w", encoding="utf-8") as f:
+    f.write("---\nschema: 1\nkind: mcp\nname: range\ndescription: Range.\ntype: tool\n"
+            "transport: stdio\npermission: normal\noutils_lecture:\n  - lire_note\n---\n\nCorps.\n")
+# Ce serveur-là vit dans le coffre : son dossier réservé, il ne peut plus se lire.
+reserve = os.path.join(os.path.realpath(temp), "PROJETS", "reserve")
+os.makedirs(reserve)
+shutil.copy(FAUX, reserve)
 with open(os.path.join(fiches, "mcp.example.json"), "w", encoding="utf-8") as f:
     # Le faux serveur vit dans le dépôt, souvent sous `$HOME` que le bac des
     # serveurs MCP masque : il est déclaré en lecture (2026-11-24).
     bac = {"lecture": [os.path.dirname(FAUX)]}
     json.dump({"mcpServers": {"faux": {"type": "stdio", "command": sys.executable, "args": [FAUX], "bac": bac},
+                              "range": {"type": "stdio", "command": sys.executable,
+                                        "args": [os.path.join(reserve, os.path.basename(FAUX))],
+                                        "bac": {"lecture": [os.path.realpath(temp)]}},
                               "vide": {"type": "stdio", "command": sys.executable, "args": [FAUX, "vide"],
                                        "bac": bac}}}, f)
 
@@ -162,6 +173,8 @@ registre.regler_mcp(seuls["id"], ["faux"])
 aucun = registre.creer("ni case ni MCP", "assistant", "enregistre:loc", "m", niveau="confiance")
 vide = registre.creer("MCP sans outil", "assistant", "enregistre:loc", "m", niveau="confiance")
 registre.regler_mcp(vide["id"], ["vide"])
+dans_le_coffre = registre.creer("MCP du coffre", "assistant", "enregistre:loc", "m", niveau="confiance")
+registre.regler_mcp(dans_le_coffre["id"], ["range"])
 
 
 def systeme_recu() -> str:
@@ -224,6 +237,17 @@ t = tour(base, aucun["id"], "Bonjour")
 verifier("ni case ni MCP : aucun outil envoyé", not corps_recus[0].get("tools"), f"{corps_recus[0].get('tools')}")
 verifier("… et la consigne « pas d'outils » reste",
          systeme_recu().startswith(memoire.CONSIGNE_SANS_OUTILS), systeme_recu()[:160])
+
+# Accès par dossier (2026-12-26) : les serveurs d'une conversation suivent les règles.
+t = tour(base, dans_le_coffre["id"], "Appelle range__lire_note")
+verifier("sans règle, le serveur lit le coffre", 'lire_note {"nom": "n"}' in (t.get("reponse") or ""), t.get("avis"))
+for chemin, attendu in (("PROJETS/reserve", "MCP non ouvert"), ("PROJETS/parti", "PROJETS/parti")):
+    with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+        json.dump({"regles": {chemin: {"defaut": "cache", "inode": os.stat(reserve).st_ino}}}, f)
+    t = tour(base, dans_le_coffre["id"], "Appelle range__lire_note")
+    verifier(f"règle sur « {chemin} » : le serveur ne lit plus rien, l'écran le dit",
+             "lire_note {" not in (t.get("reponse") or "") and attendu in " ".join(t.get("avis") or []), t.get("avis"))
+os.unlink(os.path.join(donnees, "acces.json"))
 
 # Relecture #235 : un serveur qui s'ouvre sans publier d'outil laisse une
 # boîte non nulle mais vide — la consigne ne doit pas promettre d'outils.
