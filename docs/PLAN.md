@@ -2178,6 +2178,8 @@ Origine : sous son utilisateur Linux, un agent qui écrit dans le coffre ne pour
   signés du nom de l'agent, par le crochet du dépôt — `test_commiter`.
 - [x] Refusés : hors des dossiers ouverts, chemin fermé, nom réservé, autre dépôt, et
   tout lien, même posé pendant l'acte.
+- [x] Refusé aussi : ce que l'agent ne peut pas lire lui-même. L'interface lit plus que lui,
+  et il lit `.git`. La réponse du crochet va au journal, pas à l'agent.
 - [x] Deux agents ensemble : deux commits, chacun ses fichiers.
 - [x] Remis au seul agent isolé qui écrit ; sans isolation, rien ne change.
 - [x] Aucun outil de l'interface ne remet plus à un agent le jeton de l'interface.

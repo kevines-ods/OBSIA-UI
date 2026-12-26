@@ -3,7 +3,9 @@
   1. un commit porte les fichiers nommés, eux seuls, et l'index du coffre suit ;
   2. chaque chemin fermé est refusé, avant toute lecture ;
   3. aucun lien n'est suivi, même posé pendant l'acte : git ne lit que le contenu ;
+     ce que l'agent ne peut pas lire lui-même n'entre pas dans git ;
   4. le crochet du dépôt juge (garde des secrets), et son refus ne laisse rien ;
+     (sa réponse, qui peut citer un fichier hors du coffre, ne revient pas à l'agent) ;
   5. deux agents ensemble, ou une branche qui bouge : rien n'est perdu ;
   6. par le serveur : la clé d'un agent n'ouvre que son outil, et le jeton de
      l'interface ne part vers aucun agent.
@@ -15,6 +17,7 @@ import http.client
 import io
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -24,7 +27,7 @@ import unicodedata
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(ICI))
 
-from obsia_ui import commiter, config, server  # noqa: E402
+from obsia_ui import commiter, config, isolation, server  # noqa: E402
 
 ECHECS = []
 
@@ -37,6 +40,9 @@ def verifier(nom, condition, detail=""):
 
 T = os.path.realpath(tempfile.mkdtemp(prefix="obsia-commiter-"))
 COFFRE, DEHORS = f"{T}/coffre", f"{T}/dehors.md"
+#: Le compte de l'agent : ni celui qui tourne ici, ni son groupe.
+AGENT = commiter.Lecteur(65533, frozenset({65533}))
+os.umask(0o022)
 
 
 def git(*args, entree=None):
@@ -51,10 +57,10 @@ def ecrire(relatif, texte="une note\n"):
     return chemin
 
 
-def essayer(chemins, message="une étape", agent="assistant"):
+def essayer(chemins, message="une étape", agent="assistant", lecteur=AGENT):
     """(ce que l'outil rend, le refus) — l'un des deux est vide."""
     try:
-        return commiter.commiter(COFFRE, chemins, message, agent), ""
+        return commiter.commiter(COFFRE, chemins, message, agent, lecteur), ""
     except commiter.Refus as exc:
         return "", str(exc)
 
@@ -148,6 +154,8 @@ verifier("un dossier est refusé", "nomme chaque fichier" in essayer(["PROJETS/a
 for quoi, chemins, message in (("liste vide", [], "m"), ("pas une liste", "SAVOIRS/a1.md", "m"),
                                ("trop de fichiers", ["SAVOIRS/a1.md"] * 51, "m"), ("message vide", ["SAVOIRS/a1.md"], "  "),
                                ("message absent", ["SAVOIRS/a1.md"], None), ("message trop long", ["SAVOIRS/a1.md"], "x" * 2001),
+                               ("message à séquence d'écran", ["SAVOIRS/a1.md"], "m\x1b[2J"),
+                               ("fausse signature", ["SAVOIRS/a1.md"], "m\n\n obsia-ui-agent: autre\n\nfin"),
                                ("secret dans le message", ["SAVOIRS/a1.md"], "clé " + "gh" + "p_" + "a" * 24)):
     verifier(f"refusé : {quoi}", essayer(chemins, message)[1] != "")
 
@@ -167,6 +175,54 @@ verifier("une note suivie devenue lisible par un lien n'est ni lue ni retirée",
 os.unlink(f"{COFFRE}/PROJETS/alpha")
 os.rename(f"{COFFRE}/PROJETS/alpha-vrai", f"{COFFRE}/PROJETS/alpha")
 verifier("aucun de ces refus n'a commité", git("rev-parse", "HEAD") == depart)
+
+
+def acl(chemin, *entrees):
+    """Pose une ACL : (genre, droits, identifiant), sans dépendre de `setfacl`."""
+    os.setxattr(chemin, "system.posix_acl_access", struct.pack("<I", 2) + b"".join(
+        struct.pack("<HHI", g, d, 0xFFFFFFFF if i is None else i) for g, d, i in entrees))
+
+
+def prive(nom, mode=0o600, entrees=()):
+    ecrire(f"SAVOIRS/{nom}", f"PRIVÉ {nom}\n")
+    os.chmod(f"{COFFRE}/SAVOIRS/{nom}", mode)
+    if entrees:
+        acl(f"{COFFRE}/SAVOIRS/{nom}", *entrees)
+    return f"SAVOIRS/{nom}"
+
+
+moi, groupe, autre = 65533, os.getgid(), 65532
+for quoi, chemin, lecteur in (
+        ("fermé à tous", prive("p1.md"), AGENT),
+        ("ouvert au seul groupe d'un autre", prive("p2.md", 0o640), AGENT),
+        ("ouvert à tous sauf à son groupe", prive("p3.md", 0o604), commiter.Lecteur(moi, frozenset({groupe}))),
+        ("ACL au masque vide", prive("p4.md", 0o600, [(1, 6, None), (2, 6, moi), (4, 0, None), (16, 0, None), (32, 0, None)]), AGENT),
+        ("ACL qui le refuse nommément", prive("p5.md", 0o644, [(1, 6, None), (2, 0, moi), (4, 4, None), (16, 4, None), (32, 4, None)]), AGENT),
+        ("ACL pour un autre utilisateur", prive("p6.md", 0o600, [(1, 6, None), (2, 4, autre), (4, 0, None), (16, 4, None), (32, 0, None)]), AGENT)):
+    fait, refus = essayer([chemin], lecteur=lecteur)
+    verifier(f"ce que l'agent ne lit pas est refusé : {quoi}", "fermé en lecture" in refus, f"{fait} {refus}")
+ecrire("SAVOIRS/clos/x.md")
+os.chmod(f"{COFFRE}/SAVOIRS/clos", 0o700)
+verifier("… comme un fichier ouvert dans un dossier fermé", "fermé en lecture" in essayer(["SAVOIRS/clos/x.md"])[1])
+verifier("aucun de ces contenus n'est entré dans un objet du dépôt",
+         git("rev-parse", "HEAD") == depart and "PRIVÉ".encode() not in subprocess.run(
+             ["git", "-C", COFFRE, "cat-file", "--batch-all-objects", "--batch"], capture_output=True).stdout)
+for quoi, chemin, lecteur in (
+        ("le sien", prive("o1.md"), commiter.Lecteur(os.getuid(), frozenset())),
+        ("par son groupe", prive("o2.md", 0o640), commiter.Lecteur(moi, frozenset({groupe}))),
+        ("par une ACL à son nom", prive("o3.md", 0o600, [(1, 6, None), (2, 6, moi), (4, 0, None), (16, 6, None), (32, 0, None)]), AGENT),
+        ("par une ACL à son groupe", prive("o4.md", 0o600, [(1, 6, None), (4, 0, None), (8, 4, moi), (16, 4, None), (32, 0, None)]), AGENT)):
+    fait, refus = essayer([chemin], lecteur=lecteur)
+    verifier(f"ce que l'agent lit se commite : {quoi}", fait, refus)
+with open(f"{COFFRE}/.gitignore", "w", encoding="utf-8") as f:
+    f.write("*.local.yml\n")
+ecrire("SAVOIRS/x.local.yml")
+verifier("un fichier ignoré par le dépôt est refusé", "ignoré" in essayer(["SAVOIRS/x.local.yml"])[1])
+git("add", "-f", "--", "SAVOIRS/x.local.yml")
+git("commit", "-qm", "suivi malgré tout", "--", "SAVOIRS/x.local.yml")
+ecrire("SAVOIRS/x.local.yml", "changé\n")
+verifier("… sauf s'il est déjà suivi", essayer(["SAVOIRS/x.local.yml"])[0] != "")
+os.unlink(f"{COFFRE}/.gitignore")
 
 vrai_git = commiter._git
 
@@ -192,17 +248,55 @@ ecrire("SAVOIRS/a1.md")
 # ---------------------------------------------------------------- 4. le crochet
 depart = git("rev-parse", "HEAD")
 crochet("pre-commit", 'git diff --cached | grep -q "+INTERDIT" && '
-        '{ echo "refusé dans $(git rev-parse --show-toplevel)/SAVOIRS/s.md" >&2; exit 1; }\nexit 0\n')
+        '{ echo "  ✗ SAVOIRS/s.md : carnet statut: LU-AILLEURS" >&2; exit 1; }\nexit 0\n')
 ecrire("SAVOIRS/s.md", "INTERDIT\n")
 ecrire("PROJETS/alpha/autre.md", "INTERDIT chez un autre\n")
-fait, refus = essayer(["SAVOIRS/s.md"])
-verifier("le crochet juge ce commit ; son refus revient sans le chemin de la machine",
-         "refusé dans SAVOIRS/s.md" in refus and COFFRE not in refus, f"{fait} {refus}")
+journal = io.StringIO()
+with contextlib.redirect_stderr(journal):
+    fait, refus = essayer(["SAVOIRS/s.md"])
+verifier("le crochet juge ce commit ; le refus nomme le fichier, le détail va au journal",
+         "le dépôt refuse" in refus and "En cause : SAVOIRS/s.md" in refus and COFFRE not in refus
+         and "LU-AILLEURS" not in refus and "LU-AILLEURS" in journal.getvalue(), f"{fait} {refus}")
 verifier("un refus ne laisse ni commit, ni index, ni atelier",
          git("rev-parse", "HEAD") == depart and not git("diff", "--cached", "--name-only")
          and not [n for n in os.listdir(f"{COFFRE}/.git") if n.startswith("obsia-ui-commiter-")])
 ecrire("SAVOIRS/s.md", "propre\n")
 verifier("le crochet ne juge que ce commit, pas les fichiers des autres", essayer(["SAVOIRS/s.md"])[0] != "")
+crochet("pre-commit", 'echo "Refusé : ce commit ajoute une valeur à forme de secret" >&2\necho "  AUTRE — SAVOIRS/s.md" >&2\nexit 1\n')
+ecrire("SAVOIRS/s.md", "encore\n")
+with contextlib.redirect_stderr(io.StringIO()):
+    refus = essayer(["SAVOIRS/s.md"])[1]
+verifier("la garde des secrets est dite ; un nom cité en cours de ligne ne compte pas",
+         "forme d'un secret" in refus and "En cause" not in refus, refus)
+crochet("pre-commit", "cp SAVOIRS/s.md SAVOIRS/glissé.md\ngit add SAVOIRS/glissé.md\n")
+depart = git("rev-parse", "HEAD")
+verifier("un crochet qui ajoute au commit le fait refuser",
+         "a changé le commit" in essayer(["SAVOIRS/s.md"])[1] and git("rev-parse", "HEAD") == depart)
+crochet("pre-commit", "exit 0\n")
+
+
+def en_panne(racine, *args, **k):
+    if args[0] == "reset" or "post-commit" in args:
+        raise subprocess.TimeoutExpired("git", 120)
+    return vrai_git(racine, *args, **k)
+
+
+commiter._git = en_panne
+with contextlib.redirect_stderr(io.StringIO()):
+    fait, refus = essayer(["SAVOIRS/s.md"])
+commiter._git = vrai_git
+verifier("une panne après le commit ne le dit pas refusé, et l'avertit",
+         fait and "n'a pas suivi" in fait and git("rev-parse", "HEAD") != depart, f"{fait} {refus}")
+git("reset", "-q")
+import fcntl  # noqa: E402
+ecrire("SAVOIRS/s.md", "pendant un verrou\n")
+commiter.ATTENTE_VERROU = 0.2
+with open(f"{COFFRE}/.git/{commiter.NOM_VERROU}", "a+") as tenu:
+    fcntl.flock(tenu, fcntl.LOCK_EX)
+    verifier("un autre écrivain qui tarde : refusé au lieu d'attendre", "autre écrivain" in essayer(["SAVOIRS/s.md"])[1])
+commiter.ATTENTE_VERROU = 30.0
+crochet("post-commit", f"flock -n .git/{commiter.NOM_VERROU} true && touch {T}/verrou-libre\n")
+verifier("la poussée se fait hors du verrou", essayer(["SAVOIRS/s.md"])[0] and os.path.exists(f"{T}/verrou-libre"))
 git("add", "--", "PROJETS/alpha/autre.md")
 verifier("un fichier déjà indexé par un autre est refusé et reste indexé",
          "déjà indexé" in essayer(["PROJETS/alpha/autre.md"])[1]
@@ -291,6 +385,12 @@ ecrire("SAVOIRS/servie.md")
 appel = {"name": "commiter", "arguments": {"chemins": ["SAVOIRS/servie.md"], "message": "par le serveur"}}
 s, r = outil(adresse["contradicteur"], "tools/call", **appel)
 verifier("un agent en lecture seule est refusé", r["result"]["isError"] and "lecture seule" in str(r), f"{r}")
+s, r = outil(adresse["assistant"], "tools/call", **appel)
+verifier("un agent qui n'est plus isolé est refusé", r["result"]["isError"] and "pas isolé" in str(r), f"{r}")
+isolation.utilisateur_affiche = lambda agent: "obsia-inconnu"
+s, r = outil(adresse["assistant"], "tools/call", **appel)
+verifier("un utilisateur absent de la machine est refusé", r["result"]["isError"] and "n'existe pas" in str(r), f"{r}")
+commiter.lecteur_de = lambda utilisateur: AGENT
 s, r = outil(adresse["assistant"], "tools/call", **appel)
 verifier("un appel commite, signé de l'agent de la clé",
          not r["result"]["isError"] and git("log", "-1", "--format=%s|%(trailers:key=OBSIA-UI-Agent,valueonly)").strip()

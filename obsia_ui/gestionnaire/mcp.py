@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import subprocess
 from urllib.parse import parse_qs, urlparse
-from .. import commiter, mcp, versions as module_versions, sous_agents, vault
+from .. import commiter, isolation, mcp, versions as module_versions, sous_agents, vault
 from ..providers.base import FournisseurInjoignable
 from ..providers.base import FournisseurMalConfigure
 from . import commun
@@ -76,7 +76,7 @@ class McpMixin:
             return {"name": sous_agents.NOM_FONCTION, "description": sous_agents.DESCRIPTION_OUTIL,
                     "inputSchema": sous_agents.schema_avec_versions(propositions)}
 
-        self._servir_un_outil(id_session, corps, outil, self._appel_sous_agent)
+        self._servir_un_outil(id_session, corps, sous_agents.NOM_FONCTION, outil, self._appel_sous_agent)
 
     def _post_mcp_commiter(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """L'outil `commiter` d'un agent isolé (`obsia_ui.commiter`). La clé dit la
@@ -88,7 +88,12 @@ class McpMixin:
             try:
                 if vault.lire_agent(coffre, agent).read_only:
                     return f"Refusé : l'agent « {agent} » est en lecture seule.", True
-                return commiter.commiter(coffre, arguments.get("chemins"), arguments.get("message"), agent), False
+                # Relu aussi : hors isolation, l'agent n'a pas à passer par ici.
+                utilisateur = isolation.utilisateur_affiche(agent)
+                if not utilisateur:
+                    return f"Refusé : l'agent « {agent} » n'est pas isolé.", True
+                return commiter.commiter(coffre, arguments.get("chemins"), arguments.get("message"), agent,
+                                         commiter.lecteur_de(utilisateur)), False
             except commiter.Refus as exc:
                 return f"Refusé, rien n'est commité : {exc}.", True
             except (vault.AgentIntrouvable, vault.CoffreIntrouvable, vault.FicheIllisible):
@@ -96,12 +101,12 @@ class McpMixin:
             except (OSError, subprocess.SubprocessError) as exc:
                 return f"Refusé, le commit n'a pas pu se faire ({type(exc).__name__}) : dis-le à la personne.", True
 
-        self._servir_un_outil(id_session, corps, lambda: {
+        self._servir_un_outil(id_session, corps, commiter.NOM_FONCTION, lambda: {
             "name": commiter.NOM_FONCTION, "description": commiter.DESCRIPTION,
             "inputSchema": commiter.SCHEMA}, appeler)
 
-    def _servir_un_outil(self, id_session: str | None, corps: dict, outil, appeler) -> None:
-        """Le protocole MCP d'un serveur à un seul outil : `outil()` le décrit,
+    def _servir_un_outil(self, id_session: str | None, corps: dict, nom: str, outil, appeler) -> None:
+        """Le protocole MCP d'un serveur à un seul outil, `nom` : `outil()` le décrit,
         `appeler(session, arguments)` rend son texte et s'il est en erreur."""
         identifiant = corps.get("id")
         if identifiant is None:
@@ -132,7 +137,7 @@ class McpMixin:
             self._json(200, sous_agents.erreur_mcp(identifiant, -32601, f"« {methode} » n'est pas servie"))
             return
         params = corps.get("params") or {}
-        if params.get("name") != outil()["name"]:
+        if params.get("name") != nom:
             self._json(200, sous_agents.erreur_mcp(identifiant, -32602, "outil inconnu"))
             return
         arguments = params.get("arguments")
