@@ -129,11 +129,13 @@ ECRIRE_FERME = {
 CODE = {"écrire dans code/": "touch 'PROJETS/alpha été/code/y'",
         "écrire dans code/, nom piégé": f"touch 'PROJETS/{PIEGE}/code/y'",
         "écrire dans code/, saut de ligne": "touch 'PROJETS/saut\nde ligne/code/y'",
-        "écrire dans code/, nom hors UTF-8": "touch PROJETS/mal/*/code/y",
+        "écrire dans code/, nom hors UTF-8": "for d in PROJETS/mal/*/code; do touch \"$d/y\"; done",
         "écrire dans code/ d'un projet renommé": "mv 'PROJETS/alpha été' PROJETS/beta; touch PROJETS/beta/code/y"}
 OUVERT = {"écrire une note": "echo y > SAVOIRS/y.md && rm SAVOIRS/y.md", "écrire dans un projet": "echo y >> 'PROJETS/alpha été/note.md'",
           "écrire en mémoire": "echo y > MEMOIRES/y.md && rm MEMOIRES/y.md"}
-TOUJOURS = {"lire une note": "cat SAVOIRS/a.md", "lire l'historique d'OBSIA": "git -c safe.directory='*' -C OBSIA log -1",
+# Sans espaces de noms, les évasions échoueraient d'elles-mêmes et ne prouveraient rien.
+TOUJOURS = {"tenter une évasion": "unshare -Urm sh -c 'mount --bind SAVOIRS /tmp && cat /tmp/a.md'",
+            "lire une note": "cat SAVOIRS/a.md", "lire l'historique d'OBSIA": "git -c safe.directory='*' -C OBSIA log -1",
             "lire le code d'un projet": "cat PROJETS/*/code/c.py"}
 
 
@@ -151,9 +153,17 @@ def attendre(qui, faits, gestes, permis):
     verifier(qui, not rates, rates)
 
 
-# Hors de l'unité, les mêmes gestes passent : la sonde prouve bien les murs.
-temoin = subprocess.run(["/bin/sh", "-c", LIRE["le lire par git -C"], "sh", COFFRE], cwd=COFFRE, capture_output=True)
-verifier("témoin : sans montage, l'historique se lit", temoin.returncode == 0, temoin.stderr)
+# Hors de l'unité, chaque geste passe, sur une copie neuve : un refus vient donc du mur.
+# Deux gestes défont un montage ; sans montage, ils n'ont rien à défaire.
+rates = {}
+for nom, geste in (LIRE | ECRIRE_FERME | CODE | OUVERT | TOUJOURS).items():
+    if nom not in ("démonter ce qui le cache", "rouvrir un montage"):
+        shutil.copytree(os.fsencode(COFFRE), os.fsencode(f"{T}/copie"), symlinks=True)
+        r = subprocess.run(["/bin/sh", "-c", geste, "sh", f"{T}/copie"], cwd=f"{T}/copie", capture_output=True)
+        if r.returncode:
+            rates[nom] = r.stderr
+        shutil.rmtree(os.fsencode(f"{T}/copie"))
+verifier("témoin : sans montage, chaque geste réussit", not rates, rates)
 
 for qui, utilisateur, dossier in (("obsia-lecture", "obsia-lecture", "coffre"), ("un sous-agent", "obsia-notes", "travail-essai")):
     faits = agir(utilisateur, dossier, LIRE | ECRIRE_FERME | CODE | OUVERT | TOUJOURS)
@@ -181,6 +191,21 @@ os.symlink(f"{COFFRE}/SAVOIRS", f"{COFFRE}/_MAINTENANCE/courrier")
 verifier("… un lien à sa place ne le remplace pas", "_MAINTENANCE/courrier" in str(agir("obsia-notes", "coffre", FAUX)))
 os.unlink(f"{COFFRE}/_MAINTENANCE/courrier")
 verifier("… obsia-lecture, qui n'écrit rien, part quand même", agir("obsia-lecture", "coffre", TOUJOURS) == dict.fromkeys(TOUJOURS, True))
+
+# Un nom choisi par un agent ne ferme pas un dossier entier en silence, ni ne ralentit les départs.
+os.makedirs(f"{COFFRE}/_MAINTENANCE/courrier")
+RIEN = {"partir": "true"}
+illisible = os.fsencode(f"{COFFRE}/PROJETS/") + b"\xff"
+os.makedirs(illisible + b"/.git")
+refus = str(agir("obsia-notes", "coffre", RIEN))
+verifier("un nom illisible juste sous un dossier ouvert : refusé, et nommé", "à renommer" in refus and "udcff" in refus, refus)
+shutil.rmtree(illisible)
+for n in range(201):
+    poser(f"{COFFRE}/EN-VRAC/tas/{n}/CLAUDE.md")
+refus = str(agir("obsia-notes", "coffre", RIEN))
+verifier("trop de chemins à fermer : refusé, et le dossier nommé", "trop de chemins" in refus and "EN-VRAC/tas/" in refus, refus)
+shutil.rmtree(f"{COFFRE}/EN-VRAC")
+verifier("… une fois retirés, l'agent repart", agir("obsia-notes", "coffre", RIEN) == {"partir": True})
 
 shutil.rmtree(T, ignore_errors=True)
 print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout passe.")

@@ -32,7 +32,8 @@ FERMES = ("PROJETS/tâches-planifiées", "PROJETS/skills-personnels", "_MAINTENA
 # À toute profondeur : ce qu'un autre compte exécuterait ou suivrait.
 NOMS_FERMES = {".git", ".githooks", ".obsidian", ".claude", ".opencode", ".vibe", ".aionrs", ".stignore",
                ".stfolder", ".stversions", "agents.md", "claude.md", "opencode.json"}
-FERMES_MAX = 1000
+# Chaque montage retarde le départ : 200 prennent une demi-seconde, 1000 plus de dix.
+FERMES_MAX = 200
 
 
 def refuser(raison):
@@ -40,9 +41,13 @@ def refuser(raison):
     sys.exit(64)
 
 
-def dicible(chemin):
-    """systemd ne prend que de l'UTF-8 ; sinon, le dossier au-dessus se ferme en entier."""
+def dicible(chemin, ouvert):
+    """systemd ne prend que de l'UTF-8 ; sinon, le dossier au-dessus se ferme en entier.
+    Jamais un dossier ouvert lui-même : tout y serait fermé sans que rien ne le dise."""
+    fautif = chemin
     while True:
+        if chemin == ouvert:
+            refuser(f"nom illisible à renommer dans le coffre : {ascii(fautif)}")
         try:
             chemin.encode("utf-8")
             return chemin
@@ -66,12 +71,12 @@ def fermes_dans(coffre, utilisateur):
                 chemin = f"{dossier}/{nom}"
                 if (nom.casefold() in NOMS_FERMES or (code and utilisateur != "obsia-code")) \
                         and not os.path.islink(chemin):
-                    trouves.add(dicible(chemin))
+                    trouves.add(dicible(chemin, f"{coffre}/{ouvert}"))
+                    if len(trouves) > FERMES_MAX:
+                        refuser(f"trop de chemins à fermer dans le coffre, le dernier : {ascii(chemin)}")
             # Le dépôt d'une application a ses propres fichiers de ces noms.
             sous[:] = [n for n in sous if n.casefold() not in NOMS_FERMES
                        and not (ouvert == "PROJETS" and n.casefold() == "code")]
-        if len(trouves) > FERMES_MAX:
-            refuser("trop de chemins à fermer dans le coffre")
     return sorted(trouves)
 
 
