@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import agents_cli, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -174,15 +174,31 @@ def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[st
                 valides.append(serveurs[nom])
     return valides, disparus, a_regler
 
-def zones_de_lecture(config: Config) -> tuple:
+def projet_de(session) -> str:
+    """Le projet d'une conversation : celui de son carnet, à défaut le nom déclaré."""
+    return chantiers.projet_du_carnet(getattr(session, "chantier", "") or "") or getattr(session, "projet", "") or ""
+
+
+def noms_des_agents(config: Config) -> list[str] | None:
+    """Les agents du coffre ; `None` s'ils ne se lisent pas : aucun worktree ne s'ouvre."""
+    try:
+        return [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+    except Exception:
+        return None
+
+
+def zones_de_lecture(config: Config, agent: str = "", projet: str = "") -> tuple:
     """Où un chemin absolu d'une lecture sans carte peut tomber (N1 du
     chantier « autonome sans cartes inutiles ») : le coffre et le dossier des
     worktrees d'agents, résolus. Le dossier de données de l'interface n'y est
     jamais : une zone qui le contiendrait est retirée plutôt que supposée sans
-    lui (relecture adverse de #266)."""
+    lui (relecture adverse de #266). Un projet qui a son dépôt remplace ce
+    dossier par les worktrees que l'agent y a."""
     donnees = os.path.realpath(config.dossier_donnees or "data")
-    zones = [os.path.realpath(z) for z in (config.chemin_coffre, config.dossier_worktrees)
-             if z and os.path.isdir(z)]
+    worktrees = [config.dossier_worktrees]
+    if permissions.a_son_depot(config.chemin_coffre, projet):
+        worktrees = permissions.worktrees_de(config.chemin_coffre, agent, "", noms_des_agents(config), projet)
+    zones = [os.path.realpath(z) for z in (config.chemin_coffre, *worktrees) if z and os.path.isdir(z)]
     return tuple(z for z in zones if donnees != z and not donnees.startswith(z + os.sep))
 
 

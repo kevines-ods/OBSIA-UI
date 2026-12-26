@@ -64,7 +64,8 @@ class Config:
     # page ne montre pas son bouton.
     terminal_actif: bool = False
     # Le dossier des worktrees (`OBSIA_UI_WORKTREES`) : un agent y écrit dans
-    # les siens, `<agent>-*`. Vide, aucun worktree n'est une zone.
+    # les siens, `<agent>-*`. Un projet qui a son dépôt suit les worktrees de ce
+    # dépôt à la place (`permissions.worktrees_de`).
     dossier_worktrees: str = ""
     # Combien de secondes on attend un morceau de réponse d'un fournisseur direct
     # avant de dire qu'il ne répond pas (phase 18). Sur une machine sans carte

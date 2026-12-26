@@ -56,7 +56,7 @@ def ecrit_dans_le_coffre(racine: str, demande: dict) -> bool:
                for chemin in permissions.chemins_demandes(demande))
 
 
-def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple:
+def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: str = "") -> tuple:
     """Ce que ce **niveau** de sous-agent accorde — avec le même juge que la
     boucle principale (décision du 2026-11-14 : le niveau remplace la case
     « peut écrire »).
@@ -111,10 +111,7 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple
     chemins = permissions.chemins_demandes(demande)
     if ecrit_dans_le_coffre(config.chemin_coffre, demande):
         return False, REFUS_COFFRE
-    try:
-        noms_agents = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
-    except Exception:
-        noms_agents = None
+    noms_agents = commun.noms_des_agents(config)
     try:
         categorie, raison = permissions.classer(
             config.chemin_coffre, nom_agent, niveau == "prudent",
@@ -122,6 +119,7 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict) -> tuple
             ecrit=permissions.porte_une_ecriture(demande),
             noms_agents=noms_agents,
             interdits=[config.dossier_donnees],
+            projet=projet,
         )
     except Exception:
         # Un juge qui lève n'accorde rien : le doute ne s'écrit pas.
@@ -489,6 +487,7 @@ class AgentsMixin:
             # demande la validation de T3b, pas un défaut implicite.
             serveurs = []
             coffre_reel = os.path.realpath(self.deps.config.chemin_coffre)
+            projet = commun.projet_de(session)
             utilisateur = "" if sous_agents.est_direct(version) else isolation.utilisateur_de(version["agent"])
             if utilisateur:
                 isolation.exiger(utilisateur, coffre_reel)
@@ -518,7 +517,7 @@ class AgentsMixin:
                 opencode au-delà de prudent), `juge_la_demande` suffit : les
                 worktrees de l'agent, jamais le coffre.
                 """
-                accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission)
+                accorde, _ = juge_la_demande(self.deps.config, version["agent"], niveau, permission, projet)
                 if not accorde:
                     return False
                 genre = ((permission.get("toolCall") or {}).get("kind")
@@ -534,7 +533,7 @@ class AgentsMixin:
                     # lit qu'où les murs du bac laisseraient lire : coffre et
                     # worktrees, comme les sous-agents dans le bac.
                     chemins = permissions.chemins_demandes(permission)
-                    zones = commun.zones_de_lecture(self.deps.config)
+                    zones = commun.zones_de_lecture(self.deps.config, version["agent"], projet)
                     if not chemins or not all(
                         any(tous_dans([c], z) for z in zones) for c in chemins
                     ):
@@ -562,7 +561,7 @@ class AgentsMixin:
                     return self.deps.pupitre.demander_ecriture(
                         demande, permission,
                         juger=lambda d: juge_la_demande(
-                            self.deps.config, version["agent"], niveau, d)[0],
+                            self.deps.config, version["agent"], niveau, d, projet)[0],
                         racine=coffre_reel,
                         agent=version["agent"],
                         delai=self.deps.config.delai_ecriture)
@@ -608,7 +607,7 @@ class AgentsMixin:
                     identite_relais=identite_sa,
                     # O2 : le dossier de travail, jeté à la fin — pas le coffre.
                     dossier=dossier,
-                    zones=commun.zones_de_lecture(self.deps.config),
+                    zones=commun.zones_de_lecture(self.deps.config, version["agent"], projet),
                     socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))
                 return (harnais.SousAgentDirect(
                             modele_sous, juge, self.deps.config.chemin_coffre, terminal,

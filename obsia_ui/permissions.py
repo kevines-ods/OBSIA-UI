@@ -39,26 +39,62 @@ def _nom_valide(nom_agent: str) -> bool:
         and not (os.altsep and os.altsep in nom_agent)
 
 
-def _worktrees_de(nom_agent: str, dossier_worktrees: str, noms_agents) -> list[str]:
-    """Les worktrees `<nom_agent>-*` — sauf ceux d'un agent dont le nom
-    prolonge celui-ci (`assistant-veille-*` n'est pas à `assistant`)."""
-    # Sans la liste des agents, le garde du nom plus long ne peut pas jouer :
-    # aucun worktree plutôt qu'un worktree d'autrui.
-    if noms_agents is None or not dossier_worktrees or not os.path.isdir(dossier_worktrees):
+def _depots_du_projet(chemin_coffre: str, projet: str) -> list[str]:
+    """Les dossiers `.git` des dépôts d'un projet : `PROJETS/<projet>/code`, et le
+    dépôt du produit, `OBSIA/`, pour le projet de ce nom."""
+    if not _nom_valide(projet):
         return []
-    plus_longs = [n for n in noms_agents if n != nom_agent and n.startswith(nom_agent + "-")]
+    candidats = [os.path.join(chemin_coffre, "PROJETS", projet, "code", ".git")]
+    if projet.casefold() == "obsia":
+        candidats.append(os.path.join(chemin_coffre, "OBSIA", ".git"))
+    return [c for c in candidats if os.path.isdir(c)]
+
+
+def a_son_depot(chemin_coffre: str, projet: str) -> bool:
+    return bool(_depots_du_projet(chemin_coffre, projet))
+
+
+def _worktrees_du_depot(dossier_git: str) -> list[str]:
+    """Les worktrees que ce dépôt enregistre et qui le désignent en retour : un dossier
+    remis à la place d'un worktree supprimé n'en est plus un."""
+    registre = os.path.join(dossier_git, "worktrees")
     trouves = []
-    for nom in sorted(os.listdir(dossier_worktrees)):
-        if not nom.startswith(nom_agent + "-"):
+    for nom in sorted(os.listdir(registre)) if os.path.isdir(registre) else []:
+        try:
+            with open(os.path.join(registre, nom, "gitdir"), encoding="utf-8") as f:
+                lien = f.read().strip()
+            with open(lien, encoding="utf-8") as f:
+                retour = f.read().strip().removeprefix("gitdir: ")
+            if os.path.isabs(lien) and os.path.realpath(retour) == os.path.realpath(os.path.join(registre, nom)):
+                trouves.append(os.path.dirname(lien))
+        except (OSError, ValueError):
             continue
-        if any(nom.startswith(autre + "-") for autre in plus_longs):
-            continue
-        trouves.append(_norme(os.path.join(dossier_worktrees, nom)))
     return trouves
 
 
+def worktrees_de(chemin_coffre: str, nom_agent: str, dossier_worktrees: str, noms_agents,
+                 projet: str = "") -> list[str]:
+    """Les worktrees `<nom_agent>-*` — sauf ceux d'un agent dont le nom
+    prolonge celui-ci (`assistant-veille-*` n'est pas à `assistant`). Un projet qui a
+    son dépôt n'ouvre que les siens, où qu'ils soient ; sinon, ceux du dossier réglé."""
+    # Sans la liste des agents, le garde du nom plus long ne peut pas jouer :
+    # aucun worktree plutôt qu'un worktree d'autrui.
+    if noms_agents is None or not _nom_valide(nom_agent):
+        return []
+    depots = _depots_du_projet(chemin_coffre, projet)
+    if depots:
+        candidats = [w for d in depots for w in _worktrees_du_depot(d)]
+    elif dossier_worktrees and os.path.isdir(dossier_worktrees):
+        candidats = [os.path.join(dossier_worktrees, n) for n in sorted(os.listdir(dossier_worktrees))]
+    else:
+        return []
+    plus_longs = tuple(n + "-" for n in noms_agents if n != nom_agent and n.startswith(nom_agent + "-"))
+    return [_norme(c) for c in candidats if os.path.basename(c).startswith(nom_agent + "-")
+            and not os.path.basename(c).startswith(plus_longs)]
+
+
 def zones_autorisees(
-    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = "", noms_agents=None
+    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = "", noms_agents=None, projet: str = ""
 ) -> list[str]:
     """Chemins absolus et résolus des zones où l'agent **écrit** (§7.3) :
 
@@ -72,7 +108,8 @@ def zones_autorisees(
       `PERSONNELS/profil-utilisateur.md` ;
     - `OBSIA/brouillon/`, et l'ancien `OBSIA/mémoire/<nom_agent>/` tant que la
       clause de transition du contrat court ;
-    - les worktrees de l'agent, `<dossier_worktrees>/<nom_agent>-*`.
+    - les worktrees de l'agent, `<nom_agent>-*`, dans le projet de la conversation
+      (`worktrees_de`).
 
     `nom_agent` est celui du **tour** (`tour.agent`), jamais celui de la
     session : un délégataire n'écrit que chez lui (phase 4, US-10).
@@ -89,7 +126,7 @@ def zones_autorisees(
         r("MEMOIRES", "courrier"),
         r("PERSONNELS", "profil-utilisateur.md"),
         r("OBSIA", "brouillon"), r("OBSIA", "mémoire", nom_agent),
-    ] + _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
+    ] + worktrees_de(chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet)
 
 
 def _dans(candidat: str, zone: str) -> bool:
@@ -108,12 +145,13 @@ def _candidat(chemin: str) -> str:
 
 
 def chemin_autorise(
-    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None,
+    projet: str = "",
 ) -> str:
     """Vérifie un chemin à écrire et le rend résolu, ou lève HorsZone.
     `realpath()` résout `../` et les liens avant la comparaison."""
     candidat = _candidat(chemin)
-    for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents):
+    for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet):
         if _dans(candidat, zone):
             return candidat
     raise HorsZone(f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit.")
@@ -295,6 +333,7 @@ def classer(
     ecrit: bool = False,
     noms_agents=None,
     interdits=(),
+    projet: str = "",
 ) -> tuple[str, str]:
     """La catégorie d'une demande et sa raison, ou `("refus", raison)` pour ce
     qu'aucun niveau n'accorde. Le niveau (`niveaux.decider`) tranche ensuite.
@@ -320,10 +359,9 @@ def classer(
                 "et rien d'invérifiable ne s'accorde."
             )
         return ("commande" if commande_nue else "autre"), ""
-    racines = [_norme(chemin_coffre)] + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
-    chez_soi = [_norme(chemin_coffre)]
-    if _nom_valide(nom_agent):
-        chez_soi += _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
+    chez_soi = [_norme(chemin_coffre)] + worktrees_de(
+        chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet)
+    racines = chez_soi + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
     pire, raison = "autre", ""
     for chemin in chemins:
         try:
@@ -338,7 +376,7 @@ def classer(
         en_zone = False
         if not lit:
             try:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
+                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents, projet)
                 en_zone = True
             except HorsZone:
                 pass
@@ -350,7 +388,7 @@ def classer(
             categorie, motif = ("lecture_coffre" if dedans else "lecture_hors_coffre"), ""
         else:
             try:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
+                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents, projet)
                 categorie, motif = "ecriture_zone", ""
             except HorsZone as exc:
                 categorie, motif = "ecriture_hors_zone", str(exc)

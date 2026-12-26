@@ -578,6 +578,8 @@ jobs:
           # T3a : les zones d'écriture d'un sous-agent sont celles du contrat
           # (§7.3) — dans le coffre mais hors zone est refusé, comme à la main.
           lancer python3 tests/test_sous_agent_zones.py
+          # Une conversation n'ouvre que les worktrees du dépôt de son projet.
+          lancer python3 tests/test_worktrees_par_projet.py
           # T2b : le compte rendu d'un sous-agent revient à l'agent par un tour
           # suivant — origine dite, aucune interruption, arrêt, plafond.
           lancer python3 tests/test_reveil_sous_agent.py
