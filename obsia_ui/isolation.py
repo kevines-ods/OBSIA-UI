@@ -33,6 +33,7 @@ import tempfile
 import time
 from typing import Optional
 
+from . import acces
 from .providers.base import FournisseurMalConfigure
 
 REGLAGE = "OBSIA_UI_ISOLATION"
@@ -169,7 +170,7 @@ def ranger(dossier: str, utilisateur: str) -> None:
         return
     try:
         subprocess.run([*APPEL, "lancer", utilisateur, "menage", os.path.basename(dossier),
-                        _identifiant("")], input=b"{}\n", capture_output=True, timeout=DELAI_ARRET)
+                        _identifiant(""), "{}"], input=b"{}\n", capture_output=True, timeout=DELAI_ARRET)
     except (OSError, subprocess.SubprocessError):
         pass
     shutil.rmtree(dossier, ignore_errors=True)
@@ -194,13 +195,18 @@ class Lancement:
         self.utilisateur, self.harness, self.dossier = utilisateur, harness, dossier
         self.bac = bac
         self.identifiant = _identifiant(dossier_donnees)
+        try:
+            self.acces = acces.lire(dossier_donnees)
+        except acces.AccesIllisibles as exc:
+            raise RefusIsolation(f"{exc} L'agent ne part pas.") from exc
 
     @property
     def argv(self) -> list[str]:
         parent = os.path.join(RENCONTRE, self.utilisateur)
         dossier = os.path.basename(self.dossier) if os.path.dirname(self.dossier) == parent else "coffre"
         programme = self.harness + ("-bac" if self.bac else "")
-        return [*APPEL, "lancer", self.utilisateur, programme, dossier, self.identifiant]
+        return [*APPEL, "lancer", self.utilisateur, programme, dossier, self.identifiant,
+                json.dumps(self.acces, ensure_ascii=False)]
 
     def premiere_ligne(self, environnement: dict[str, str]) -> str:
         """Ce qui part avant le premier message, en une ligne."""

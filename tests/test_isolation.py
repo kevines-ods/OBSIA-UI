@@ -198,17 +198,19 @@ def lanceur(*args):
 
 
 for nom, args in {
-    "root": ("lancer", "root", "vibe", "coffre", BON),
-    "un utilisateur connu mais pas installé": ("lancer", "obsia-admin", "vibe", "coffre", BON),
-    "un programme hors liste": ("lancer", U, "bash", "coffre", BON),
-    "un chemin de programme": ("lancer", U, "/bin/sh", "coffre", BON),
-    "un chemin de dossier": ("lancer", U, "vibe", "/home", BON),
-    "un dossier qui remonte": ("lancer", U, "vibe", "travail-../../x", BON),
-    "le bac sans dossier de travail": ("lancer", U, "vibe-bac", "coffre", BON),
-    "le ménage dans le coffre": ("lancer", U, "menage", "coffre", BON),
-    "un identifiant piégé": ("lancer", U, "vibe", "coffre", "x --uid=root"),
-    "un identifiant suivi d'un saut de ligne": ("lancer", U, "vibe", "coffre", BON + "\n"),
-    "un argument en trop": ("lancer", U, "vibe", "coffre", BON, "--uid=root"),
+    "root": ("lancer", "root", "vibe", "coffre", BON, "{}"),
+    "un utilisateur connu mais pas installé": ("lancer", "obsia-admin", "vibe", "coffre", BON, "{}"),
+    "un programme hors liste": ("lancer", U, "bash", "coffre", BON, "{}"),
+    "un chemin de programme": ("lancer", U, "/bin/sh", "coffre", BON, "{}"),
+    "un chemin de dossier": ("lancer", U, "vibe", "/home", BON, "{}"),
+    "un dossier qui remonte": ("lancer", U, "vibe", "travail-../../x", BON, "{}"),
+    "le bac sans dossier de travail": ("lancer", U, "vibe-bac", "coffre", BON, "{}"),
+    "le ménage dans le coffre": ("lancer", U, "menage", "coffre", BON, "{}"),
+    "un identifiant piégé": ("lancer", U, "vibe", "coffre", "x --uid=root", "{}"),
+    "un identifiant suivi d'un saut de ligne": ("lancer", U, "vibe", "coffre", BON + "\n", "{}"),
+    "un argument en trop": ("lancer", U, "vibe", "coffre", BON, "{}", "--uid=root"),
+    "un départ sans ses règles d'accès": ("lancer", U, "vibe", "coffre", BON),
+    "des règles d'accès illisibles": ("lancer", U, "vibe", "coffre", BON, "{"),
     "l'arrêt d'un autre service": ("arreter", "sshd.service"),
     "un ordre inconnu": ("redemarrer", BON),
     "aucun ordre": (),
@@ -223,7 +225,7 @@ poser(f"{T}/bin-echo", FAUX + "recu = sys.stdin.buffer.read()\nprint(len(recu), 
 shutil.copy(f"{OPT}/bin/opencode", f"{T}/garde")
 shutil.copy(f"{T}/bin-echo", f"{OPT}/bin/opencode")
 suite = b"x" * 200_000 + b"\nfin"
-r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "opencode", "coffre", BON],
+r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "opencode", "coffre", BON, "{}"],
                    input=b'{"variables": {"OPENCODE_CONFIG_CONTENT": "{}"}}\n' + suite, capture_output=True, timeout=20)
 verifier("le premier message arrive entier après la première ligne",
          r.stdout.strip() == f"{len(suite)} {suite[-4:]!r}".encode(), (r.stdout + r.stderr)[-300:])
@@ -231,7 +233,7 @@ for nom, ligne in {"une variable hors liste": b'{"variables": {"LD_PRELOAD": "/x
                    "la connexion d'un autre harness": b'{"variables": {"CLAUDE_CODE_OAUTH_TOKEN": "x"}}\n',
                    "une ligne illisible": b"pas du json\n", "une valeur qui n'est pas un texte": b'{"variables": {"A": 1}}\n',
                    "une entrée fermée trop tôt": b'{"variables"'}.items():
-    r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "opencode", "coffre", BON], input=ligne,
+    r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "opencode", "coffre", BON, "{}"], input=ligne,
                        capture_output=True, timeout=20)
     verifier(f"le départ refuse {nom}", r.returncode == 65, f"{r.returncode} {r.stderr[-200:]}")
 shutil.copy(f"{T}/garde", f"{OPT}/bin/opencode")
@@ -240,7 +242,7 @@ shutil.copy(f"{T}/garde", f"{OPT}/bin/opencode")
 os.mkdir(f"{T}/ailleurs")
 precieux = poser(f"{T}/ailleurs/precieux", "x", 0o644)
 os.symlink(f"{T}/ailleurs", f"{RENCONTRE}/{U}/travail-lien")
-r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "menage", "travail-lien", BON], input=b"{}\n",
+r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "menage", "travail-lien", BON, "{}"], input=b"{}\n",
                    capture_output=True, timeout=20)
 verifier("le ménage refuse un lien qui mène ailleurs", r.returncode == 65 and os.path.exists(precieux), r)
 os.unlink(f"{RENCONTRE}/{U}/travail-lien")
@@ -260,7 +262,7 @@ maison = pwd.getpwuid(os.getuid()).pw_dir
 prise = f"{RENCONTRE}/{U}/pont-0123456789abcdef.sock"
 for harness, a_lui in (("claude", ()), ("vibe", (".vibe/.env",)), ("opencode", (".local/share/opencode/auth.json",))):
     travail = isolation.dossier_de_travail(U)
-    subprocess.run([f"{LIB}/lanceur", "lancer", U, f"{harness}-bac", os.path.basename(travail), BON],
+    subprocess.run([f"{LIB}/lanceur", "lancer", U, f"{harness}-bac", os.path.basename(travail), BON, "{}"],
                    input=json.dumps({"variables": {}, "prise": os.path.basename(prise), "etiquette": "x"}).encode() + b"\n",
                    capture_output=True, timeout=20)
     isole = murs_de([j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "bwrap"][-1])
@@ -343,7 +345,7 @@ os.makedirs(f"{RENCONTRE}/obsia-notes/{os.path.basename(travail)}")
 vus = {}
 for cle, utilisateur, dossier in (("lecture", U, "coffre"), ("notes", "obsia-notes", "coffre"), ("code", "obsia-code", "coffre"),
                                   ("sous-agent", "obsia-notes", os.path.basename(travail))):
-    lanceur("lancer", utilisateur, "opencode", dossier, BON)
+    lanceur("lancer", utilisateur, "opencode", dossier, BON, "{}")
     vus[cle] = montages([j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemd-run"][-1])
 ferme = {("ReadOnlyPaths", f'"{COFFRE}"'), ("InaccessiblePaths", f'"{COFFRE}/.git"')}
 verifier("obsia-lecture et tout sous-agent : le coffre en lecture seule, sans son historique",
@@ -413,6 +415,51 @@ list(f.repondre("Test.", "Bonjour."))
 f.fermer()
 verifier("les secrets des MCP de claude lui parviennent sous leur nom masqué",
          "OBSIA_MCP_SECRET_1" in lus(JOURNAL_AGENT)[-1]["noms"])
+
+# Les accès par dossier : réglés dans l'interface, tenus par le lanceur (murs éprouvés
+# sous un vrai systemd dans test_montage_du_coffre).
+from obsia_ui import acces  # noqa: E402
+verifier("sans fichier, aucune règle", acces.lire(DONNEES) == {})
+os.makedirs(f"{COFFRE}/PERSONNELS/Homelab", exist_ok=True)
+acces.regler(DONNEES, "PERSONNELS/Homelab", {"defaut": "cache", "obsia-admin": "ecrit"})
+acces.regler(DONNEES, "SAVOIRS", {"defaut": "lit"})
+acces.regler(DONNEES, "SAVOIRS", {})
+verifier("une règle se pose, une autre se retire", list(acces.lire(DONNEES)) == ["PERSONNELS/Homelab"])
+for faux in ({"defaut": "tout"}, {"obsia-admin": "ecrit"}):
+    try:
+        acces.regler(DONNEES, "SAVOIRS", faux)
+        verifier("une règle mal formée ne s'écrit pas", False, faux)
+    except ValueError:
+        verifier("une règle mal formée ne s'écrit pas", "SAVOIRS" not in acces.lire(DONNEES))
+f = construire(harness="opencode")
+list(f.repondre("Test.", "Bonjour."))
+f.fermer()
+vus = [j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemd-run"][-1]
+verifier("l'agent part avec la règle en vigueur",
+         ("InaccessiblePaths", f'"{COFFRE}/PERSONNELS/Homelab"') in montages(vus), montages(vus))
+os.rmdir(f"{COFFRE}/PERSONNELS/Homelab")
+avant = len(lus(JOURNAL_AGENT))
+f = construire(harness="opencode")
+try:
+    dit = " ".join(str(m.texte) for m in f.repondre("Test.", "Bonjour."))
+except Exception as exc:  # noqa: BLE001 — c'est la raison qu'on veut lire
+    dit = str(exc)
+f.fermer()
+verifier("dossier réservé renommé : l'agent ne part pas, et la personne lit pourquoi",
+         len(lus(JOURNAL_AGENT)) == avant and "PERSONNELS/Homelab" in dit and "introuvable" in dit, dit)
+for contenu in ("{", "[]", '{"regles": []}'):
+    poser(f"{DONNEES}/acces.json", contenu, 0o644)
+    try:
+        construire(harness="opencode")
+        verifier("accès illisibles : refus", False, contenu)
+    except isolation.RefusIsolation as exc:
+        verifier("accès illisibles : l'agent ne part pas, la raison nomme le fichier", "acces.json" in str(exc), exc)
+    try:
+        acces.regler(DONNEES, "SAVOIRS", {"defaut": "lit"})
+        verifier("… et rien ne s'écrit par-dessus", False)
+    except acces.AccesIllisibles:
+        verifier("… et rien ne s'écrit par-dessus", open(f"{DONNEES}/acces.json").read() == contenu)
+os.unlink(f"{DONNEES}/acces.json")
 
 # Un agent figé : il ne lit plus son entrée et ne répond pas.
 isolation.DELAI_ENTREE_FERMEE = 0.3

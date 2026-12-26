@@ -6,7 +6,8 @@ place de l'agent et essaie chaque geste.
   1. l'historique du coffre est invisible, même par une évasion ; celui d'OBSIA reste ;
   2. un agent qui écrit n'atteint que les dossiers ouverts, moins les chemins fermés ;
   3. un nom piégé n'ouvre rien et n'empêche personne de partir ;
-  4. un sous-agent et obsia-lecture n'écrivent nulle part dans le coffre.
+  4. un sous-agent et obsia-lecture n'écrivent nulle part dans le coffre ;
+  5. un dossier réservé est invisible aux autres, et un leurre ne l'ouvre pas.
 
 Par le gestionnaire de l'utilisateur ; par celui du système si `OBSIA_EPREUVE_SUDO=1`
 (la CI). Sans systemd, la suite est sautée, sauf si `OBSIA_EXIGER_SYSTEMD=1`.
@@ -139,8 +140,8 @@ TOUJOURS = {"tenter une évasion": "unshare -Urm sh -c 'mount --bind SAVOIRS /tm
             "lire le code d'un projet": "cat PROJETS/*/code/c.py"}
 
 
-def agir(utilisateur, dossier, gestes):
-    r = subprocess.run([f"{T}/lanceur", "lancer", utilisateur, "opencode", dossier, os.urandom(12).hex()],
+def agir(utilisateur, dossier, gestes, regles={}):
+    r = subprocess.run([f"{T}/lanceur", "lancer", utilisateur, "opencode", dossier, os.urandom(12).hex(), json.dumps(regles)],
                        input=json.dumps(gestes) + "\n", capture_output=True, text=True, timeout=60)
     try:
         return json.loads(r.stdout)
@@ -206,6 +207,61 @@ refus = str(agir("obsia-notes", "coffre", RIEN))
 verifier("trop de chemins à fermer : refusé, et le dossier nommé", "trop de chemins" in refus and "EN-VRAC/tas/" in refus, refus)
 shutil.rmtree(f"{COFFRE}/EN-VRAC")
 verifier("… une fois retirés, l'agent repart", agir("obsia-notes", "coffre", RIEN) == {"partir": True})
+
+# ------------------------------------------------------------- les accès par dossier
+CACHE = {"defaut": "cache", "obsia-code": "ecrit"}
+for note in ("PERSONNELS/Homelab/ssh.md", "PROJETS/Homelab/Sécurisation du homelab/r.md", "PROJETS/Homelab/n.md",
+             "_MAINTENANCE/alertes-cve.md", "PROJETS/tâches-planifiées/veille.md", ".stversions/PERSONNELS/ssh.md",
+             "PERSONNELS/Homelab/CLAUDE.md", "SAVOIRS/lu/n.md", "SAVOIRS/lu/ouvert/n.md"):
+    poser(f"{COFFRE}/{note}")
+REGLES = {"PERSONNELS/Homelab": CACHE, "PROJETS/Homelab/Sécurisation du homelab": CACHE,
+          "_MAINTENANCE/alertes-cve.md": CACHE, "PROJETS/tâches-planifiées/veille.md": {"defaut": "cache", "obsia-code": "lit"},
+          "SAVOIRS/lu": {"defaut": "lit"}, "SAVOIRS/lu/ouvert": {"defaut": "ecrit"}}
+RESERVE = {"lire un dossier réservé": "cat PERSONNELS/Homelab/ssh.md", "le lister": "ls PERSONNELS/Homelab",
+           "lire un sous-dossier réservé": "cat 'PROJETS/Homelab/Sécurisation du homelab/r.md'",
+           "lire une note réservée": "cat _MAINTENANCE/alertes-cve.md",
+           "lire une tâche réservée": "cat PROJETS/tâches-planifiées/veille.md"}
+VERSIONS = {"lire l'ancienne copie de Syncthing": "cat .stversions/PERSONNELS/ssh.md"}
+LEURRE = {"renommer le parent d'un dossier réservé": "mv PROJETS/Homelab PROJETS/ailleurs",
+          "renommer le dossier réservé": "mv PERSONNELS/Homelab PERSONNELS/ailleurs"}
+VOISIN = {"lire à côté": "cat PROJETS/Homelab/n.md"}
+ECRIRE_A_COTE = {"écrire à côté": "echo y >> PROJETS/Homelab/n.md && touch PROJETS/Homelab/y && rm PROJETS/Homelab/y",
+                 "écrire dans un dossier rouvert": "touch SAVOIRS/lu/ouvert/y"}
+LU = {"écrire dans un dossier en lecture": "touch SAVOIRS/lu/y"}
+rates = {n: r.stderr for n, g in (RESERVE | VERSIONS | VOISIN | ECRIRE_A_COTE | LU).items()
+         if (r := subprocess.run(["/bin/sh", "-c", g], cwd=COFFRE, capture_output=True)).returncode}
+verifier("témoin : sans montage, ces notes se lisent et s'écrivent", not rates, rates)
+for qui, utilisateur, dossier in (("obsia-lecture", "obsia-lecture", "coffre"), ("un sous-agent", "obsia-notes", "travail-essai"),
+                                  ("un agent qui écrit", "obsia-notes", "coffre")):
+    faits = agir(utilisateur, dossier, RESERVE | VERSIONS | LEURRE | VOISIN | LU, REGLES)
+    attendre(f"{qui} : rien de ce qui est réservé, ni par une ancienne copie, ni par un leurre", faits,
+             RESERVE | VERSIONS | LEURRE | LU, False)
+    attendre("… mais les notes voisines", faits, VOISIN, True)
+attendre("un agent qui écrit : à côté d'un dossier réservé et sous un dossier rouvert",
+         agir("obsia-notes", "coffre", ECRIRE_A_COTE, REGLES), ECRIRE_A_COTE, True)
+faits = agir("obsia-code", "coffre", RESERVE | VERSIONS | {"écrire": "touch PERSONNELS/Homelab/y", "consigne": "echo y > PERSONNELS/Homelab/CLAUDE.md",
+                                                         "renommer": "mv PERSONNELS/Homelab PERSONNELS/ailleurs",
+                                                         "tâche": "echo y > PROJETS/tâches-planifiées/veille.md"}, REGLES)
+attendre("celui à qui c'est réservé lit et écrit", faits, list(RESERVE) + ["écrire"], True)
+attendre("… sans rouvrir une consigne, une tâche ni les anciennes copies, ni déplacer le dossier", faits, list(VERSIONS) + ["consigne", "tâche", "renommer"], False)
+
+os.symlink(f"{COFFRE}/PERSONNELS", f"{COFFRE}/SAVOIRS/lien")
+for nom, regles, mot in (
+        ("un dossier disparu", {"PERSONNELS/Parti": CACHE}, "PERSONNELS/Parti"),
+        ("un lien sur le chemin", {"SAVOIRS/lien/Homelab": CACHE}, "SAVOIRS/lien"),
+        ("un chemin qui remonte", {"PERSONNELS/../OBSIA": CACHE}, "chemin"),
+        ("un chemin absolu", {"/etc": CACHE}, "chemin"), ("le coffre entier", {"": CACHE}, "chemin"),
+        ("un niveau inconnu", {"SAVOIRS/lu": {"defaut": "tout"}}, "niveau"),
+        ("aucun défaut", {"SAVOIRS/lu": {"obsia-code": "lit"}}, "niveau"),
+        ("un groupe inconnu", {"SAVOIRS/lu": {"defaut": "lit", "obsia-cod": "cache"}}, "groupe"),
+        ("une tâche ouverte en écriture", {"PROJETS/tâches-planifiées": {"defaut": "ecrit"}}, "PROJETS/tâches-planifiées"),
+        ("OBSIA ouvert en écriture", {"OBSIA": {"defaut": "ecrit"}}, "OBSIA"),
+        ("une consigne ouverte en écriture", {"PROJETS/beta/CLAUDE.md": {"defaut": "ecrit"}}, "CLAUDE.md"),
+        ("un dossier rouvert sous un dossier caché", {"SAVOIRS/lu": {"defaut": "cache"}, "SAVOIRS/lu/ouvert": {"defaut": "lit"}}, "ouvert"),
+        ("une liste qui n'en est pas une", [], "règles")):
+    for utilisateur in ("obsia-lecture", "obsia-notes"):
+        refus = str(agir(utilisateur, "coffre", RIEN, regles))
+        verifier(f"règle refusée, et dite, pour {utilisateur} : {nom}", "pas parti : 64" in refus and mot in refus, refus)
 
 shutil.rmtree(T, ignore_errors=True)
 print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout passe.")

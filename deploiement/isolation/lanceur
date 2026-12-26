@@ -1,11 +1,12 @@
 #!/usr/bin/python3 -I
 """Le lanceur des agents isolés : seul programme autorisé par la règle sudo.
 
-  lanceur lancer  <utilisateur> <programme> <dossier> <identifiant>
+  lanceur lancer  <utilisateur> <programme> <dossier> <identifiant> <accès>
   lanceur arreter <identifiant>
 
 Il tourne en root : tout ce qui vient de l'appelant est un nom, comparé à une liste
-fermée ou à une forme stricte. Aucun chemin, aucune commande, aucune variable.
+fermée ou à une forme stricte. Aucune commande, aucune variable. Les seuls chemins sont
+ceux des règles d'accès (JSON) : relatifs au coffre, ils ne font que resserrer.
 """
 import json
 import os
@@ -34,6 +35,9 @@ NOMS_FERMES = {".git", ".githooks", ".obsidian", ".claude", ".opencode", ".vibe"
                ".stfolder", ".stversions", "agents.md", "claude.md", "opencode.json"}
 # Chaque montage retarde le départ : 200 prennent une demi-seconde, 1000 plus de dix.
 FERMES_MAX = 200
+# À la racine du coffre, pour tous : l'historique, et les anciennes copies de Syncthing.
+INVISIBLES = (".git", ".stversions")
+NIVEAUX = ("ecrit", "lit", "cache")
 
 
 def refuser(raison):
@@ -80,18 +84,84 @@ def fermes_dans(coffre, utilisateur):
     return sorted(trouves)
 
 
-def montage(coffre, utilisateur, ecrit):
-    """Tout le coffre en lecture seule, son `.git` invisible : l'historique rendrait
-    lisible une note fermée à l'agent. Puis, pour un agent qui écrit, les dossiers ouverts."""
-    regles = [("ReadOnlyPaths", coffre)]
-    if os.path.lexists(f"{coffre}/.git"):
-        regles.append(("InaccessiblePaths", f"{coffre}/.git"))
+def parents(chemin):
+    """`a/b/c` : `a`, `a/b`."""
+    morceaux = chemin.split("/")
+    return ["/".join(morceaux[:n]) for n in range(1, len(morceaux))]
+
+
+def acces_juges(coffre, acces):
+    """Les règles d'accès par dossier, ou un refus. Toutes sont jugées à chaque départ :
+    celle qui ne trouve plus son dossier ne le protège plus de personne."""
+    if not isinstance(acces, dict):
+        refuser("règles d'accès illisibles")
+    for chemin, niveaux in acces.items():
+        dit = f"règle d'accès « {ascii(chemin)[1:-1] if not chemin.isprintable() else chemin} »"
+        if not chemin.isprintable() or ":" in chemin or any(m in ("", ".", "..") for m in chemin.split("/")):
+            refuser(f"{dit} : chemin invalide")
+        if not isinstance(niveaux, dict) or "defaut" not in niveaux \
+                or any(n not in NIVEAUX for n in niveaux.values()):
+            refuser(f"{dit} : niveau absent ou inconnu")
+        if set(niveaux) - {"defaut", *UTILISATEURS}:
+            refuser(f"{dit} : groupe inconnu")
+        for c in (*parents(chemin), chemin):
+            if os.path.islink(f"{coffre}/{c}"):
+                refuser(f"{dit} : « {c} » est un lien")
+        if not os.path.exists(f"{coffre}/{chemin}"):
+            refuser(f"{dit} : introuvable, renommé ou déplacé ; corriger la règle")
+        morceaux = chemin.split("/")
+        mure = (morceaux[0] not in OUVERTS or any(f"{chemin}/".startswith(f"{f}/") for f in FERMES)
+                or any(m.casefold() in NOMS_FERMES for m in morceaux)
+                or (morceaux[0] == "PROJETS" and any(m.casefold() == "code" for m in morceaux)))
+        if mure and "ecrit" in niveaux.values():
+            refuser(f"{dit} : ce chemin ne s'ouvre pas en écriture")
+    for chemin in acces:
+        for parent in parents(chemin):
+            if parent in acces and any(niveau(acces[parent], u) == "cache" != niveau(acces[chemin], u)
+                                       for u in (*UTILISATEURS, "")):
+                refuser(f"règle d'accès « {chemin} » : rien ne se rouvre sous « {parent} », caché")
+    return acces
+
+
+def niveau(niveaux, utilisateur):
+    return niveaux.get(utilisateur, niveaux["defaut"])
+
+
+def montage(coffre, utilisateur, ecrit, acces):
+    """Tout le coffre en lecture seule, son `.git` et les anciennes copies de Syncthing
+    invisibles : ils rendraient lisible une note fermée à l'agent. Puis, pour un agent qui
+    écrit, les dossiers ouverts. Les règles d'accès resserrent ; elles n'ouvrent aucun mur."""
+    acces = acces_juges(coffre, acces)
+    vus = {coffre: "ReadOnlyPaths"}
     if ecrit:
-        regles += [("ReadWritePaths", f"{coffre}/{d}") for d in OUVERTS
-                   if os.path.isdir(f"{coffre}/{d}") and not os.path.islink(f"{coffre}/{d}")]
-        regles += [("ReadOnlyPaths", c) for c in fermes_dans(coffre, utilisateur)]
+        vus.update({f"{coffre}/{d}": "ReadWritePaths" for d in OUVERTS
+                    if os.path.isdir(f"{coffre}/{d}") and not os.path.islink(f"{coffre}/{d}")})
+    for chemin, niveaux in acces.items():
+        choisi = niveau(niveaux, utilisateur)
+        if choisi == "ecrit" and ecrit:
+            vus[f"{coffre}/{chemin}"] = "ReadWritePaths"
+        elif choisi != "ecrit":
+            vus[f"{coffre}/{chemin}"] = "InaccessiblePaths" if choisi == "cache" else "ReadOnlyPaths"
+    if ecrit:
+        for chemin in fermes_dans(coffre, utilisateur):
+            if vus.get(chemin) != "InaccessiblePaths":
+                vus[chemin] = "ReadOnlyPaths"
+    for nom in INVISIBLES:
+        if os.path.lexists(f"{coffre}/{nom}"):
+            vus[f"{coffre}/{nom}"] = "InaccessiblePaths"
+    if ecrit:
+        # Un dossier monté ne se renomme pas. Sans cela, l'agent renommerait le parent d'un
+        # dossier réservé et poserait un leurre à sa place : la règle suivrait le leurre.
+        ancres = {f"{coffre}/{c}" for chemin in acces for c in (*parents(chemin), chemin)}
+        for c in sorted(ancres - {f"{coffre}/{d}" for d in OUVERTS}):
+            proche = c
+            while proche not in vus:
+                proche = os.path.dirname(proche)
+            # `ReadWritePaths` sous un dossier déjà ouvert ne monte rien : systemd l'écarte.
+            if vus[proche] in ("ReadWritePaths", "BindPaths"):
+                vus[c] = "BindPaths"
     # Entre guillemets, comme dans un fichier d'unité : espaces, guillemets, barres.
-    return [f"--property={r}=" + '"' + c.replace("\\", "\\\\").replace('"', '\\"') + '"' for r, c in regles]
+    return [f"--property={r}=" + '"' + c.replace("\\", "\\\\").replace('"', '\\"') + '"' for c, r in vus.items()]
 
 
 def unite(identifiant):
@@ -100,7 +170,7 @@ def unite(identifiant):
     return f"obsia-agent-{identifiant}.service"
 
 
-def lancer(utilisateur, programme, dossier, identifiant):
+def lancer(utilisateur, programme, dossier, identifiant, acces):
     nom = unite(identifiant)
     with open(CONFIGURATION, encoding="utf-8") as f:
         pose = json.load(f)
@@ -116,6 +186,10 @@ def lancer(utilisateur, programme, dossier, identifiant):
         chemin = f"{RENCONTRE}/{utilisateur}/{dossier}"
     else:
         refuser("dossier hors liste")
+    try:
+        acces = json.loads(acces)
+    except ValueError:
+        refuser("règles d'accès illisibles")
     proprietes = {
         # L'arrêt prend toute l'unité, y compris ce qui s'est détaché ou ignore SIGTERM.
         "KillMode": "control-group", "TimeoutStopSec": "3", "SendSIGKILL": "yes",
@@ -129,12 +203,12 @@ def lancer(utilisateur, programme, dossier, identifiant):
             f"--working-directory={chemin}",
             *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()),
             # Un sous-agent, dans son dossier de travail, n'écrit jamais dans le coffre.
-            *montage(pose["coffre"], utilisateur, dossier == "coffre" and utilisateur != "obsia-lecture"),
+            *montage(pose["coffre"], utilisateur, dossier == "coffre" and utilisateur != "obsia-lecture", acces),
             "--", PYTHON, "-I", DEPART, programme]
 
 
 def main(args):
-    if len(args) == 5 and args[0] == "lancer":
+    if len(args) == 6 and args[0] == "lancer":
         argv = lancer(*args[1:])
     elif len(args) == 2 and args[0] == "arreter":
         argv = [SYSTEMCTL, "stop", unite(args[1])]
