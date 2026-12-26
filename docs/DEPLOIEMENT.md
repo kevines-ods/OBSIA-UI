@@ -245,6 +245,16 @@ c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo
 **Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.
 `deploiement/isolation/retirer.sh` défait l'installation.
 
+**Ce qu'un agent isolé voit du coffre** : tout en lecture seule, et son `.git` invisible,
+car l'historique rendrait lisible une note fermée à l'agent. `obsia-lecture` et tout
+sous-agent n'y écrivent rien. Les autres écrivent dans les dossiers ouverts, sauf les
+consignes et réglages d'agents, les tâches planifiées, le courrier et `code/` (réservé à
+`obsia-code`). C'est le lanceur installé qui pose ces murs : après une mise à jour de
+l'interface qui le change, relancer `installer.sh`.
+Les dossiers des tâches planifiées, du courrier et des skills personnels sont créés s'ils
+manquent, sinon l'agent ne part pas. Un autre nom fermé qui n'existe pas encore au départ
+de l'agent n'est pas protégé par ces murs ; l'outil `commiter` le refuse.
+
 Un agent isolé ne lit pas le dossier personnel de l'interface, worktrees compris :
 donner à relire un fichier du coffre. Sa mémoire est bornée à 4 Go par agent et ne
 compte plus dans celle du service.

@@ -320,6 +320,44 @@ verifier("l'unité s'arrête entière, sans droit nouveau, mémoire bornée",
          {"--property=KillMode=control-group", "--property=SendSIGKILL=yes", "--property=NoNewPrivileges=yes",
           "--property=MemoryMax=4G", f"--uid={U}", f"--gid={U}"} <= set(unite), unite)
 
+# Ce que l'agent voit du coffre ; tenu par un vrai systemd dans test_montage_du_coffre.
+def montages(argv):
+    return {tuple(a.removeprefix("--property=").split("=", 1)) for a in argv if "Paths=" in a}
+
+
+os.mkdir(f"{COFFRE}/.git")
+os.makedirs(f"{COFFRE}/PROJETS/alpha/code", exist_ok=True)
+poser(f"{COFFRE}/PROJETS/alpha/CLAUDE.md", "x", 0o644)
+configurer((U, "obsia-notes", "obsia-code"))
+with open(f"{LIB}/lanceur", encoding="utf-8") as f:
+    verifier("l'interface et le lanceur ferment les mêmes dossiers",
+             "FERMES = (" + ", ".join(f'"{d}"' for d in isolation.DOSSIERS_FERMES) + ")" in f.read())
+os.makedirs(f"{RENCONTRE}/obsia-notes", exist_ok=True)
+isolation.exiger(U, COFFRE)
+verifier("obsia-lecture ne fait rien créer dans le coffre", not os.path.exists(f"{COFFRE}/_MAINTENANCE/courrier"))
+isolation.exiger("obsia-notes", COFFRE)
+verifier("avant un agent qui écrit, l'interface crée les dossiers fermés absents",
+         all(os.path.isdir(f"{COFFRE}/{d}") for d in isolation.DOSSIERS_FERMES))
+travail = isolation.dossier_de_travail(U)
+os.makedirs(f"{RENCONTRE}/obsia-notes/{os.path.basename(travail)}")
+vus = {}
+for cle, utilisateur, dossier in (("lecture", U, "coffre"), ("notes", "obsia-notes", "coffre"), ("code", "obsia-code", "coffre"),
+                                  ("sous-agent", "obsia-notes", os.path.basename(travail))):
+    lanceur("lancer", utilisateur, "opencode", dossier, BON)
+    vus[cle] = montages([j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemd-run"][-1])
+ferme = {("ReadOnlyPaths", f'"{COFFRE}"'), ("InaccessiblePaths", f'"{COFFRE}/.git"')}
+verifier("obsia-lecture et tout sous-agent : le coffre en lecture seule, sans son historique",
+         vus["lecture"] == ferme == vus["sous-agent"], vus)
+code, consigne = (("ReadOnlyPaths", f'"{COFFRE}/PROJETS/alpha/{n}"') for n in ("code", "CLAUDE.md"))
+verifier("un agent qui écrit : les dossiers ouverts, moins `code/` et les consignes",
+         ferme | {("ReadWritePaths", f'"{COFFRE}/PROJETS"'), code, consigne} <= vus["notes"], vus["notes"])
+verifier("seul obsia-code garde `code/`, sans l'historique du coffre",
+         code not in vus["code"] and ferme | {consigne} <= vus["code"], vus["code"])
+shutil.rmtree(travail)
+shutil.rmtree(f"{COFFRE}/PROJETS/alpha")
+os.rmdir(f"{COFFRE}/.git")
+configurer()
+
 # --------------------------------------------- 4. réglée mais pas utilisable
 from obsia_ui.gestionnaire import commun  # noqa: E402
 CONFIG = config.charger()

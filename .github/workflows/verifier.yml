@@ -735,6 +735,16 @@ jobs:
           # Un saut devient un échec.
           OBSIA_EXIGER_SYSTEMD: "1"
         run: python3 tests/test_nouveau_jeton.py
+      - name: Le coffre vu par un agent isolé
+        env:
+          OBSIA_EXIGER_SYSTEMD: "1"
+          # Par le gestionnaire du système, comme le vrai lanceur.
+          OBSIA_EPREUVE_SUDO: "1"
+        # Ubuntu refuse les espaces de noms aux comptes ordinaires : les évasions que la
+        # suite essaie échoueraient sans rien prouver.
+        run: |
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          python3 tests/test_montage_du_coffre.py
   # La suite du lanceur Python (`lancer.py`) sous Windows : elle ne peut pas
   # tourner dans le job `verifier` (Linux seul), et le faux sops des tests ne
   # s'exécute pas tel quel sous Windows (pas de shebang). `py -3` : le

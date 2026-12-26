@@ -2187,6 +2187,22 @@ Origine : sous son utilisateur Linux, un agent qui écrit dans le coffre ne pour
 *Hors périmètre* : marquer un message traité, ouvrir les fichiers créés trop fermés,
 le montage du coffre selon l'utilisateur.
 
+## Tranche « le coffre vu par un agent isolé » (2026-12-26)
+
+Origine : les notes fermées à un agent restaient lisibles dans l'historique du coffre, et
+un dossier fermé se renomme depuis son parent ouvert. Le lanceur monte donc le coffre.
+
+- [x] Le `.git` du coffre est invisible à tout agent isolé ; les autres dépôts restent
+  lisibles — `test_montage_du_coffre`, sous un vrai systemd.
+- [x] `obsia-lecture` et tout sous-agent : le coffre entier en lecture seule.
+- [x] Un agent qui écrit : les dossiers ouverts, moins les chemins fermés, qui ne se
+  renomment pas ; `code/` au seul `obsia-code`.
+- [x] Un dossier fermé absent (le courrier vide) n'est pas une porte : l'interface le
+  crée, et le lanceur refuse le départ sans lui.
+- [ ] Sur la machine installée : le contradicteur ne lit plus l'historique, et relit toujours.
+
+*Hors périmètre* : les droits d'écriture des autres agents, qui ne sont pas en service.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

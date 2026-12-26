@@ -49,6 +49,10 @@ UTILISATEURS = {
     "contradicteur": "obsia-lecture",
 }
 
+#: Les dossiers du coffre fermés en écriture, les mêmes que ceux du lanceur : il refuse
+#: un agent qui écrit s'il en manque un, car un dossier absent ne se ferme pas.
+DOSSIERS_FERMES = ("PROJETS/tâches-planifiées", "PROJETS/skills-personnels", "_MAINTENANCE/courrier", "MEMOIRES/courrier")
+
 #: Ce que pose `deploiement/isolation/installer.sh`.
 LANCEUR = "/usr/local/libexec/obsia-ui/lanceur"
 CONFIGURATION = "/etc/obsia-ui/isolation.json"
@@ -127,6 +131,13 @@ def exiger(utilisateur: str, coffre: str) -> None:
         raise RefusIsolation(f"Le lanceur a été installé pour un autre coffre.{suite}")
     if not os.path.isdir(os.path.join(RENCONTRE, utilisateur)):
         raise RefusIsolation(f"Le dossier de rencontre de « {utilisateur} » manque sous {RENCONTRE}.{suite}")
+    if utilisateur != "obsia-lecture":
+        for ferme in DOSSIERS_FERMES:
+            try:
+                os.makedirs(os.path.join(coffre, ferme), exist_ok=True)
+            except OSError as exc:
+                raise RefusIsolation(f"« {ferme} » manque dans le coffre et ne se crée pas "
+                                     f"({type(exc).__name__}).{suite}") from exc
 
 
 def nom_du_jeton_claude(utilisateur: str) -> str:
