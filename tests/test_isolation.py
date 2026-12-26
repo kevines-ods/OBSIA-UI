@@ -589,6 +589,31 @@ def interface():
                  appel("GET", f"/sessions/{sid}")[1].get("utilisateur_linux") == U)
         verifier("conversation : rien n'est parti sous le compte de l'interface", not os.path.exists(SOUS_L_INTERFACE))
 
+        # L'outil `commiter` : à l'agent isolé qui écrit, à lui seul.
+        recu = f"{T}/session-new.jsonl"
+        poser(f"{T}/pilotage.json", json.dumps({"FAKE_ACP_JOURNAL": recu}), 0o644)
+        os.environ["FAKE_ACP_JOURNAL"] = recu
+
+        def serveurs(v):
+            open(recu, "w").close()
+            dire(session(v))
+            return [s for ligne in lus(recu) for s in ligne.get("mcpServers", [])]
+        ecrivain = version(nom="écrivain", agent="contradicteur", outil="acp:opencode")
+        remis = serveurs(ecrivain)
+        verifier("un agent isolé qui écrit reçoit `commiter`, sans le jeton de l'interface",
+                 [s["name"] for s in remis] == ["coffre-commiter"] and "jeton-is" not in json.dumps(remis), remis)
+        fiche = f"{agents}/contradicteur.md"
+        with open(fiche, encoding="utf-8") as f:
+            texte_fiche = f.read()
+        poser(fiche, texte_fiche.replace("read_only: false", "read_only: true"), 0o644)
+        verifier("un agent isolé en lecture seule ne le reçoit pas", serveurs(ecrivain) == [])
+        poser(fiche, texte_fiche, 0o644)
+        verifier("un agent qui n'est pas isolé ne le reçoit pas",
+                 serveurs(version(nom="non isolé", agent="assistant", outil="acp:opencode")) == [] and lus(recu))
+        os.environ.pop("FAKE_ACP_JOURNAL")
+        os.unlink(SOUS_L_INTERFACE)      # posé par ce dernier agent, à bon droit
+        os.unlink(f"{T}/pilotage.json")
+
         sid = session(version(nom="hors table", agent="personnel", outil="acp:opencode"))
         verifier("conversation : un agent hors table finit en erreur, qui le nomme",
                  "personnel" in str(dire(sid).get("erreur")) and not os.path.exists(SOUS_L_INTERFACE))

@@ -232,8 +232,8 @@ def main():
         verifier("cocher l'outil sur la version est accepté", st_mcp == 200, f"{st_mcp}")
         verifier("l'outil part dans session/new, à l'adresse de l'interface",
                  entree.get("type") == "http" and f"127.0.0.1:{etat['port']}/" in entree.get("url", ""), f"{entree}")
-        verifier("avec le jeton de l'interface, jamais le placeholder",
-                 {"name": "Authorization", "value": "Bearer jeton-b1"} in entree.get("headers", []), f"{entree}")
+        verifier("sans le jeton de l'interface, qui ouvrirait toutes les routes, ni le placeholder",
+                 entree.get("headers") == [] and "jeton-b1" not in json.dumps(entree), f"{entree}")
         c = carte(t)
         verifier("l'appel affiche une carte : tâche, chemins, version proposée",
                  c.get("tache") == "Résume la note a." and c.get("chemins") == ["notes/a.md"]

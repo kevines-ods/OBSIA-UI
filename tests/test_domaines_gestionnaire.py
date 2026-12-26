@@ -40,7 +40,7 @@ def verifier(nom, condition, detail=""):
 #: gestionnaire d'avant l'étape 5, avant que rien ne bouge.
 DOMAINES = {
     "socle": {
-        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_octets",
+        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_cle_d_un_outil", "_octets",
         "_corps_brut", "_corps_json", "_erreur_imprevue", "do_GET", "do_POST",
         "_traiter_get", "_traiter_post", "_servir_sans_jeton",
         # Le cookie de flux (2026-12-16) : les flux sans jeton dans l'URL.
@@ -101,6 +101,7 @@ DOMAINES = {
     },
     "mcp": {
         "_get_mcp", "_post_activation_mcp", "_mcp_interface", "_post_mcp_interface",
+        "_post_mcp_commiter", "_servir_un_outil",
         "_regler_mcp", "_outil_valide", "_modeles_d_un_outil", "_get_modeles_des_outils",
     },
     "terminal": {
@@ -211,7 +212,8 @@ try:
     # → 142 : le retrait de la boucle et du rappel d'équipe (O0, 2026-12-22).
     # → 149 : la configuration d'un projet (O1, 2026-12-24).
     # → 150 : le carnet nommé au réveil (O2, 2026-12-24).
-    verifier("les 150 méthodes du gestionnaire sont toutes réparties", len(tout) == 150, len(tout))
+    # → 153 : l'outil `commiter` et la clé d'un outil (I3a, 2026-12-26).
+    verifier("les 153 méthodes du gestionnaire sont toutes réparties", len(tout) == 153, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

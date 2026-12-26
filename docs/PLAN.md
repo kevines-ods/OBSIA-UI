@@ -2169,6 +2169,22 @@ consigne. Facultatif, sous Linux ; les autres agents suivront, un groupe à la f
 *Hors périmètre* : les autres agents ; les modèles directs, qui n'ont pas de
 processus à eux et gardent le bac.
 
+## Tranche « un agent isolé enregistre ses notes » (2026-12-26)
+
+Origine : sous son utilisateur Linux, un agent qui écrit dans le coffre ne pourra pas
+écrire dans `.git`. L'interface commite pour lui, à sa demande.
+
+- [x] L'outil `commiter` (des chemins, un message) commite ces fichiers, eux seuls,
+  signés du nom de l'agent, par le crochet du dépôt — `test_commiter`.
+- [x] Refusés : hors des dossiers ouverts, chemin fermé, nom réservé, autre dépôt, et
+  tout lien, même posé pendant l'acte.
+- [x] Deux agents ensemble : deux commits, chacun ses fichiers.
+- [x] Remis au seul agent isolé qui écrit ; sans isolation, rien ne change.
+- [x] Aucun outil de l'interface ne remet plus à un agent le jeton de l'interface.
+
+*Hors périmètre* : marquer un message traité, ouvrir les fichiers créés trop fermés,
+le montage du coffre selon l'utilisateur.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

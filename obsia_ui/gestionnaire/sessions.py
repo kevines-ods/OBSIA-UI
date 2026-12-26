@@ -847,6 +847,11 @@ class SessionsMixin:
                         for e in mcp.configurer(valides)
                         if not (est_delegue and e["name"] == sous_agents.NOM_OUTIL_MCP)
                     ]
+                # Sous son utilisateur Linux, un agent qui écrit n'a pas `.git` :
+                # l'interface commite pour lui. Hors isolation, rien ne change.
+                qui = tour.agent or session.agent
+                if fournisseur == "acp" and isolation.utilisateur_affiche(qui) and not agent.read_only:
+                    serveurs_mcp.append(self.deps.pupitre.entree_commiter(session.id, qui))
                 # Ce qu'un pont expose en effort se retient par (agent,
                 # modèle), à chaque session — y compris sans version.
                 noter_effort = None

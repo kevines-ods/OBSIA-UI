@@ -267,8 +267,18 @@ class SocleMixin:
 
         self._json(404, {"erreur": "route inconnue"})
 
+    def _cle_d_un_outil(self) -> bool:
+        """Un agent appelle un outil de l'interface : la clé de l'adresse suffit, et
+        n'ouvre que lui. Le jeton de l'interface ne part jamais vers un agent."""
+        morceaux = [p for p in urlparse(self.path).path.split("/") if p]
+        if len(morceaux) != 2:
+            return False
+        lire = {"mcp-interface": self.deps.pupitre.session_de,
+                "mcp-commiter": self.deps.pupitre.commiteur}.get(morceaux[0])
+        return lire is not None and lire(morceaux[1]) is not None
+
     def _traiter_post(self):
-        if not self._autorise():
+        if not self._cle_d_un_outil() and not self._autorise():
             # Un geste de la section « Mise à jour » se consigne même refusé
             # ici, avant sa garde (M4 : chaque clic au journal).
             self._noter_geste_sans_jeton(urlparse(self.path).path)
@@ -325,6 +335,10 @@ class SocleMixin:
 
         if len(morceaux) == 2 and morceaux[0] == "mcp-interface":
             self._post_mcp_interface(chemin, morceaux, corps)
+            return
+
+        if len(morceaux) == 2 and morceaux[0] == "mcp-commiter":
+            self._post_mcp_commiter(chemin, morceaux, corps)
             return
 
         # 4 : la décision, 5 : l'arrêt, 6 : la réponse à une écriture (T3b).

@@ -114,7 +114,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # drapeau d'arrêt et, dès qu'il existe, le fournisseur qui porte le tour.
     arretables: dict[str, list[dict]] = {}
     verrou_arretables = threading.Lock()
-    pupitre.jeton, pupitre.hote = config.jeton, config.hote
+    pupitre.hote = config.hote
     pupitre.delai_decision = config.delai_permission
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le

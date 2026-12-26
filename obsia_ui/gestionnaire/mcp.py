@@ -7,8 +7,9 @@ assemblée dans `Gestionnaire`. Les dépendances passent par `self.deps`.
 
 from __future__ import annotations
 
+import subprocess
 from urllib.parse import parse_qs, urlparse
-from .. import mcp, versions as module_versions, sous_agents, vault
+from .. import commiter, mcp, versions as module_versions, sous_agents, vault
 from ..providers.base import FournisseurInjoignable
 from ..providers.base import FournisseurMalConfigure
 from . import commun
@@ -63,15 +64,51 @@ class McpMixin:
 
     def _mcp_interface(self, cle: str, corps: dict) -> None:
         """Le serveur MCP de l'interface (phase 22, B1) : un seul outil,
-        `proposer_sous_agent`. Le jeton est déjà vérifié ; la clé dit la
-        conversation."""
+        `proposer_sous_agent`. La clé dit la conversation."""
+        id_session = self.deps.pupitre.session_de(cle)
+
+        def outil() -> dict:
+            # Le 2026-11-05, la mesure des trois harnais a montré que l'outil
+            # était bien exposé mais muet sur ce qu'il peut lancer : `version`
+            # était une chaîne libre. On sert donc le schéma rempli des
+            # versions **lançables**, figées à l'ouverture de la conversation.
+            propositions = self.deps.pupitre.propositions(id_session) or []
+            return {"name": sous_agents.NOM_FONCTION, "description": sous_agents.DESCRIPTION_OUTIL,
+                    "inputSchema": sous_agents.schema_avec_versions(propositions)}
+
+        self._servir_un_outil(id_session, corps, outil, self._appel_sous_agent)
+
+    def _post_mcp_commiter(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """L'outil `commiter` d'un agent isolé (`obsia_ui.commiter`). La clé dit la
+        conversation et l'agent, dont le droit d'écrire est relu à chaque appel."""
+        id_session, agent = self.deps.pupitre.commiteur(morceaux[1]) or ("", "")
+
+        def appeler(_session, arguments: dict) -> tuple[str, bool]:
+            coffre = self.deps.config.chemin_coffre
+            try:
+                if vault.lire_agent(coffre, agent).read_only:
+                    return f"Refusé : l'agent « {agent} » est en lecture seule.", True
+                return commiter.commiter(coffre, arguments.get("chemins"), arguments.get("message"), agent), False
+            except commiter.Refus as exc:
+                return f"Refusé, rien n'est commité : {exc}.", True
+            except (vault.AgentIntrouvable, vault.CoffreIntrouvable, vault.FicheIllisible):
+                return f"Refusé : la fiche de l'agent « {agent} » ne se lit pas.", True
+            except (OSError, subprocess.SubprocessError) as exc:
+                return f"Refusé, le commit n'a pas pu se faire ({type(exc).__name__}) : dis-le à la personne.", True
+
+        self._servir_un_outil(id_session, corps, lambda: {
+            "name": commiter.NOM_FONCTION, "description": commiter.DESCRIPTION,
+            "inputSchema": commiter.SCHEMA}, appeler)
+
+    def _servir_un_outil(self, id_session: str | None, corps: dict, outil, appeler) -> None:
+        """Le protocole MCP d'un serveur à un seul outil : `outil()` le décrit,
+        `appeler(session, arguments)` rend son texte et s'il est en erreur."""
         identifiant = corps.get("id")
         if identifiant is None:
             self.send_response(202)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        id_session = self.deps.pupitre.session_de(cle)
         session = self.deps.magasin.obtenir(id_session) if id_session else None
         if session is None:
             self._json(200, sous_agents.erreur_mcp(identifiant, -32001, "conversation inconnue de l'interface"))
@@ -86,16 +123,7 @@ class McpMixin:
             }))
             return
         if methode == "tools/list":
-            # Le 2026-11-05, la mesure des trois harnais a montré que l'outil
-            # était bien exposé mais muet sur ce qu'il peut lancer : `version`
-            # était une chaîne libre. On sert donc le schéma rempli des
-            # versions **lançables**, figées à l'ouverture de la conversation.
-            propositions = self.deps.pupitre.propositions(id_session) or []
-            self._json(200, sous_agents.reponse_mcp(identifiant, {"tools": [{
-                "name": sous_agents.NOM_FONCTION,
-                "description": sous_agents.DESCRIPTION_OUTIL,
-                "inputSchema": sous_agents.schema_avec_versions(propositions),
-            }]}))
+            self._json(200, sous_agents.reponse_mcp(identifiant, {"tools": [outil()]}))
             return
         if methode == "ping":
             self._json(200, sous_agents.reponse_mcp(identifiant, {}))
@@ -104,10 +132,11 @@ class McpMixin:
             self._json(200, sous_agents.erreur_mcp(identifiant, -32601, f"« {methode} » n'est pas servie"))
             return
         params = corps.get("params") or {}
-        if params.get("name") != sous_agents.NOM_FONCTION:
+        if params.get("name") != outil()["name"]:
             self._json(200, sous_agents.erreur_mcp(identifiant, -32602, "outil inconnu"))
             return
-        texte, erreur = self._appel_sous_agent(session, params.get("arguments") or {})
+        arguments = params.get("arguments")
+        texte, erreur = appeler(session, arguments if isinstance(arguments, dict) else {})
         self._json(200, sous_agents.reponse_mcp(identifiant, sous_agents.texte_mcp(texte, erreur)))
 
     def _post_mcp_interface(self, chemin: str, morceaux: list[str], corps: dict) -> None:
