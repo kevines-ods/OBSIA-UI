@@ -232,8 +232,8 @@ def main():
         verifier("cocher l'outil sur la version est accepté", st_mcp == 200, f"{st_mcp}")
         verifier("l'outil part dans session/new, à l'adresse de l'interface",
                  entree.get("type") == "http" and f"127.0.0.1:{etat['port']}/" in entree.get("url", ""), f"{entree}")
-        verifier("avec le jeton de l'interface, jamais le placeholder",
-                 {"name": "Authorization", "value": "Bearer jeton-b1"} in entree.get("headers", []), f"{entree}")
+        verifier("sans le jeton de l'interface, qui ouvrirait toutes les routes, ni le placeholder",
+                 entree.get("headers") == [] and "jeton-b1" not in json.dumps(entree), f"{entree}")
         c = carte(t)
         verifier("l'appel affiche une carte : tâche, chemins, version proposée",
                  c.get("tache") == "Résume la note a." and c.get("chemins") == ["notes/a.md"]
@@ -255,7 +255,9 @@ def main():
 
         pids_avant = pids_sous_agent()
         st_ref, _ = decider(s["id"], t, {"decision": "refuser"})
-        t = attendre(s["id"], lambda t: carte(t).get("statut") == "refusee")
+        # La réponse aussi : le refus peut arriver avant que l'agent ait fini
+        # d'écrire son accusé (CI du 2026-12-26).
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "refusee" and t.get("reponse"))
         # T2 : l'appel a déjà rendu la main (accusé) ; c'est la carte, désormais,
         # qui porte le sort de la proposition — plus la réponse de l'outil.
         verifier("refuser : la carte dit le refus, l'appel avait rendu un accusé",

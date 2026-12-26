@@ -10,7 +10,8 @@ coût du fournisseur).
 Ce que ce module tient, et rien de plus :
 
 - **qui appelle** : l'adresse transmise au pont porte une clé propre à la
-  conversation, tirée au hasard et gardée en mémoire — un redémarrage en
+  conversation, tirée au hasard et gardée en mémoire, et jamais le jeton de
+  l'interface, qui ouvrirait à l'agent toutes les routes — un redémarrage en
   change, ce qui est voulu, puisque les ponts aussi sont relancés ;
 - **l'appel ne bloque plus** (T2) : il rend un accusé et la main tout de suite ;
   la décision, la place et le travail vivent dans un fil de fond. Le compte
@@ -64,7 +65,7 @@ import uuid
 from typing import Callable, Optional
 
 from .chantiers import DOSSIER_PROJETS, projet_du_carnet
-from . import bac, bornes, ecritures as ecritures_temoin, limites, niveaux
+from . import bac, bornes, commiter, ecritures as ecritures_temoin, limites, niveaux
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
@@ -791,13 +792,13 @@ class Pupitre:
         self._verrou = threading.Lock()
         self._cles: dict[str, str] = {}  # clé → session
         self._par_session: dict[str, str] = {}
+        self._cles_commiter: dict[str, tuple[str, str]] = {}  # clé → (session, agent)
         self._file: list[dict] = []  # les demandes validées qui attendent leur tour
         self._courant: Optional[dict] = None  # celle qui a la place, ou None
         self._demandes: dict[str, dict] = {}  # id de carte → état vivant
         self._propositions: dict[str, list[dict]] = {}  # session → versions lançables au premier tour
         self.port = 0
         self.hote = "127.0.0.1"
-        self.jeton = ""
         self.ferme = False
         self.delai_decision = DELAI_DECISION
         # Dossier de données de l'interface : un compte rendu de
@@ -839,19 +840,36 @@ class Pupitre:
         with self._verrou:
             return self._cles.get(cle)
 
-    def entree_mcp(self, id_session: str) -> dict:
-        """L'entrée `mcpServers` (forme ACP) de l'outil pour cette conversation."""
+    def _adresse(self, route: str, cle: str) -> str:
         hote = self.hote if self.hote not in ("", "0.0.0.0", "::") else "127.0.0.1"
-        return {
-            "name": NOM_OUTIL_MCP,
-            "type": "http",
-            "url": f"http://{hote}:{self.port}/mcp-interface/{self.cle_de(id_session)}",
-            "headers": [{"name": "Authorization", "value": f"Bearer {self.jeton}"}],
-        }
+        return f"http://{hote}:{self.port}/{route}/{cle}"
+
+    def entree_mcp(self, id_session: str) -> dict:
+        """L'entrée `mcpServers` (forme ACP) de l'outil pour cette conversation.
+
+        Sans le jeton de l'interface : il ouvre toutes les routes, et l'agent s'en
+        servirait pour valider ses propres cartes. La clé n'ouvre que cet outil."""
+        return {"name": NOM_OUTIL_MCP, "type": "http",
+                "url": self._adresse("mcp-interface", self.cle_de(id_session)), "headers": []}
+
+    def entree_commiter(self, id_session: str, agent: str) -> dict:
+        """L'entrée de l'outil `commiter`. La clé dit aussi l'agent : c'est elle qui
+        signe le commit, jamais ce que l'agent déclare."""
+        with self._verrou:
+            cle = next((c for c, qui in self._cles_commiter.items() if qui == (id_session, agent)), None)
+            if cle is None:
+                cle = secrets.token_urlsafe(18)
+                self._cles_commiter[cle] = (id_session, agent)
+        return {"name": commiter.NOM_SERVEUR, "type": "http",
+                "url": self._adresse("mcp-commiter", cle), "headers": []}
+
+    def commiteur(self, cle: str) -> Optional[tuple[str, str]]:
+        with self._verrou:
+            return self._cles_commiter.get(cle)
 
     def entree_harnais_mcp(self, id_session: str) -> dict:
         """La même entrée, pour le harnais des modèles directs
-        (`client_mcp.ouvrir`) : mêmes URL et jeton, `headers` en dict —
+        (`client_mcp.ouvrir`) : même URL, `headers` en dict —
         le harnais lit `{"nom": "valeur"}`, l'ACP une liste de `{name, value}`.
         L'outil est le même, seul l'habillage du protocole diffère."""
         entree = self.entree_mcp(id_session)

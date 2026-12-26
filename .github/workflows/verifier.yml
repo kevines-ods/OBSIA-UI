@@ -441,6 +441,9 @@ jobs:
           # Un agent isolé part sous son utilisateur Linux, par le lanceur ; réglée
           # mais inutilisable, l'isolation refuse — jamais un repli (Chromium).
           lancer python3 tests/test_isolation.py
+          # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
+          # liens refusés, un commit par agent, aucun jeton de l'interface remis.
+          lancer python3 tests/test_commiter.py
           # Un corps JSON mal formé est la faute du client : 400, plafond
           # refusé avant lecture — jamais le 500 du filet.
           lancer python3 tests/test_corps_json_refuse.py
