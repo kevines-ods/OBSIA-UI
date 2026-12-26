@@ -255,7 +255,9 @@ def main():
 
         pids_avant = pids_sous_agent()
         st_ref, _ = decider(s["id"], t, {"decision": "refuser"})
-        t = attendre(s["id"], lambda t: carte(t).get("statut") == "refusee")
+        # La réponse aussi : le refus peut arriver avant que l'agent ait fini
+        # d'écrire son accusé (CI du 2026-12-26).
+        t = attendre(s["id"], lambda t: carte(t).get("statut") == "refusee" and t.get("reponse"))
         # T2 : l'appel a déjà rendu la main (accusé) ; c'est la carte, désormais,
         # qui porte le sort de la proposition — plus la réponse de l'outil.
         verifier("refuser : la carte dit le refus, l'appel avait rendu un accusé",
