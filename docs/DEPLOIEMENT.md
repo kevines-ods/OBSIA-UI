@@ -266,6 +266,7 @@ dossier plutôt qu'un fichier : un fichier caché redevient lisible s'il est rem
 que l'agent tourne. Les agents non isolés ne sont pas concernés.
 Les modèles directs le sont : l'interface tient les mêmes règles pour `lire`, `ecrire`,
 `terminal` et les serveurs MCP qu'elle lance, à l'appel suivant, isolation réglée ou non.
+Un serveur MCP déjà ouvert quand une règle change refuse jusqu'au message suivant.
 Un modèle direct **en ligne** n'a jamais plus que le `defaut`, même pour l'agent d'un groupe
 autorisé : ce qu'il lit quitte la machine. Une note réservée s'écrit sans copie datée ni
 preview, qui la rendraient lisible ; elle doit donc être commitée avant d'être remplacée.

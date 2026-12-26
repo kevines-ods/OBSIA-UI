@@ -304,9 +304,10 @@ def _voisins(chemin_coffre: str, cible: str, murs=None) -> str:
         # n'accorde pas l'inventaire de son dossier (revue #206).
         if os.path.commonpath([racine, os.path.realpath(parent)]) != racine:
             return ""
-        noms = sorted(n for n in os.listdir(parent)
-                      if not n.startswith(".") and not _ferme(murs, os.path.join(parent, n)))
-    except (HorsZone, OSError):
+        regles = murs() if murs is not None else None
+        noms = sorted(n for n in os.listdir(parent) if not n.startswith(".")
+                      and not (regles and regles.refus(os.path.join(parent, n))))
+    except (HorsZone, OSError, acces.AccesIllisibles):
         return ""
     if not noms:
         return ""
@@ -399,8 +400,8 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     # mur : son historique Git en tient lieu, à condition de porter la version remplacée.
     reservee = temoins and regles is not None and regles.reserve(reel)
     if reservee and os.path.exists(reel) and not ligne_de_tour.est_commite(racine, reel):
-        return (f"Refusé : « {cible} » est une note réservée et sa version actuelle n'est pas commitée : "
-                "l'écraser la perdrait. Dis-le à la personne.")
+        return (f"Refusé : « {cible} » est une note réservée et sa version actuelle n'est dans aucun commit "
+                "du coffre : l'écraser la perdrait. Dis-le à la personne.")
     avant = ecritures.empreinte(reel)
     traces = []
     try:
@@ -424,7 +425,9 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         return f"Erreur : « {cible} » ne s'écrit pas ({exc.strerror or exc})."
     if temoins:
         relatif = os.path.relpath(reel, racine)
-        ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit {relatif}")
+        # Le journal se lit par tous : il ne nomme pas une note réservée.
+        ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit "
+                                      f"{'une note réservée' if reservee else relatif}")
     if not ecritures.constate(reel, avant, ecritures.empreinte_texte(contenu)):
         return f"Erreur : l'écriture de « {cible} » n'a pas été constatée sur le disque."
     ecrit = f"Écrit : « {cible} » ({len(contenu)} caractères)"
@@ -512,7 +515,7 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
             "--ro-bind", socket_relais, socket_relais]
     argv += ["--bind", dossier, dossier]
     if murs is not None:
-        argv += murs.bac([os.path.realpath(dossier)], [], visibles=[murs.coffre])
+        argv += murs.resserrer([dossier]) + murs.cacher([murs.coffre])
     return argv + ["--chdir", dossier]
 
 
@@ -709,12 +712,14 @@ class OutilsMcp:
     carte: list = field(default_factory=list)
 
     echecs: list = field(default_factory=list)
+    #: Pourquoi les murs des serveurs, posés à leur ouverture, ne valent plus ; vide sinon.
+    perime: Callable[[], str] = lambda: ""
 
     @classmethod
-    def ouvrir_avec(cls, ouverts: dict, decider) -> "OutilsMcp":
+    def ouvrir_avec(cls, ouverts: dict, decider, perime: Callable[[], str] = lambda: "") -> "OutilsMcp":
         """`ouverts` : nom → (ServeurMcp, client ouvert). Un serveur qui ne
         liste pas ses outils est fermé, écarté, et sa raison va dans `echecs`."""
-        boite = cls({}, {}, decider)
+        boite = cls({}, {}, decider, perime=perime)
         publies = {}
         for nom, (serveur, client) in ouverts.items():
             try:
@@ -753,6 +758,8 @@ class OutilsMcp:
         verdict = self.decider(demande, categorie)
         if verdict is not True:
             return _refus(demande, verdict, f"l'outil « {serveur} · {outil} »")
+        if raison := self.perime():  # relus après la question
+            return _refus_du_mur(raison, f"l'outil « {serveur} · {outil} »")
         try:
             resultat = self.clients[serveur].appeler(outil, valeurs)
         except client_mcp.McpInjoignable as exc:

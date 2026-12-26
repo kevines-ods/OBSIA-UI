@@ -197,12 +197,13 @@ for ligne in sys.stdin:
 '''
 
 
-def sonder(regles, bac):
+def sonder(regles, bac, *plus):
     lancement = {"command": "/usr/bin/python3", "args": ["-c", SONDE], "bac": bac}
     with client_mcp.ouvrir("sonde", lancement, confinement=client_mcp.Confinement(
             le_relais.chemin, coffre=COFFRE, murs=regles())) as client:
         return json.loads(client.appeler("sonde", {
-            "lire": [plan, os.path.join(COFFRE, FICHE), os.path.join(COFFRE, "PROJETS/Homelab/ouvert.md")],
+            "lire": [plan, os.path.join(COFFRE, FICHE), os.path.join(COFFRE, "PROJETS/Homelab/ouvert.md"),
+                     *(os.path.join(COFFRE, p) for p in plus)],
             "renommer": [os.path.join(COFFRE, "PROJETS/Homelab"), os.path.join(COFFRE, "PROJETS/pris")],
             "git": os.path.join(COFFRE, ".git")}))
 
@@ -219,6 +220,66 @@ verifier("un `.git` déclaré nommément reste ouvert : un écrivain commite", i
 r = sonder(NOTES, {"lecture": [os.path.join(COFFRE, SERRURE)]})
 verifier("MCP qui déclare le dossier réservé lui-même : fermé", TEMOIN not in json.dumps(r), r)
 verifier("MCP de l'administrateur local : il lit", TEMOIN in sonder(ADMIN, tout)[plan])
+
+# Relecture de la PR 380 : les montages des règles ne rouvrent rien d'autre, et une règle
+# au-dessus de ce qui s'ouvre en écriture compte aussi.
+ESSAI_ECRITURE = r"""
+import json, sys
+for ligne in sys.stdin:
+    m = json.loads(ligne)
+    if "id" not in m: continue
+    r = {}
+    if m["method"] == "tools/call":
+        t = {}
+        for c in m["params"]["arguments"]["ecrire"]:
+            try: open(c, "a").close(); t[c] = "ouvert"
+            except OSError as e: t[c] = type(e).__name__
+        r = {"content": [{"type": "text", "text": json.dumps(t)}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+"""
+
+
+def ecrire_par_mcp(regles, bac, proteges, *relatifs):
+    cibles = [os.path.join(COFFRE, r) for r in relatifs]
+    with client_mcp.ouvrir("ecrit", {"command": "/usr/bin/python3", "args": ["-c", ESSAI_ECRITURE], "bac": bac},
+                           confinement=client_mcp.Confinement(le_relais.chemin, coffre=COFFRE, murs=regles(),
+                                                              proteges=proteges)) as client:
+        rendu = json.loads(client.appeler("ecrit", {"ecrire": cibles}))
+    return [rendu[c] for c in cibles]
+
+
+poser("PROJETS/Homelab/code/.git/config", "")
+poser("PROJETS/Homelab/code/a.py", "")
+poser("PROJETS/Homelab/lu/a.md", "")
+poser("PROJETS/Homelab/protege.md", "")
+r = ecrire_par_mcp(NOTES, {"ecriture": [os.path.join(COFFRE, "PROJETS")], "lecture": [os.path.join(COFFRE, "PROJETS/Homelab/lu")]},
+                   (os.path.join(COFFRE, "PROJETS/Homelab/protege.md"),), "PROJETS/Homelab/code/.git/config",
+                   "PROJETS/Homelab/lu/a.md", "PROJETS/Homelab/protege.md", "PROJETS/Homelab/ouvert.md", "PROJETS/Homelab/code/a.py")
+verifier("MCP : ancrer le parent d'une règle ne rouvre ni un `.git/config`, ni une lecture, ni un chemin protégé",
+         r[:3] == ["OSError"] * 3 and r[3:] == ["ouvert"] * 2, r)
+inode = os.stat(os.path.join(COFFRE, "PROJETS/Homelab")).st_ino
+code = os.path.join(COFFRE, "PROJETS/Homelab/code")
+regler({"PROJETS/Homelab": {"defaut": "lit", "inode": inode}})
+r = appeler("terminal", NOTES, dossier=code, commande="echo x > intrus.md; echo fin")
+verifier("terminal : le dossier de travail sous une règle en lecture ne s'écrit pas",
+         "fin" in r and not os.path.exists(os.path.join(code, "intrus.md")), r)
+regler({"PROJETS/Homelab": {"defaut": "lit", "obsia-admin": "ecrit", "inode": inode},
+        "PROJETS/Homelab/code/sous": {"defaut": "ecrit", "inode": os.stat(os.path.dirname(poser(
+            "PROJETS/Homelab/code/sous/n.md", ""))).st_ino}})
+r = appeler("terminal", NOTES, dossier=code, commande="echo x > intrus.md; echo x > sous/permis.md; echo fin")
+verifier("terminal : … sauf où une règle plus proche le permet",
+         "fin" in r and not os.path.exists(os.path.join(code, "intrus.md")) and os.path.exists(os.path.join(code, "sous/permis.md")), r)
+r = ecrire_par_mcp(NOTES, {"ecriture": [code]}, (), "PROJETS/Homelab/code/a.py", "PROJETS/Homelab/code/sous/n.md")
+verifier("… un serveur MCP non plus", r == ["OSError", "ouvert"], r)
+r = appeler("terminal", ADMIN, dossier=code, commande="echo x > admin.md; mv admin.md admin2.md; cat admin2.md")
+verifier("… qui a le droit d'écrire écrit", os.path.exists(os.path.join(code, "admin2.md")), r)
+regler()
+os.makedirs(os.path.join(COFFRE, ".stversions"))
+poser(".stversions/plan.md", TEMOIN)
+r = sonder(NOTES, {"lecture": [os.path.join(COFFRE, ".stversions")]}, ".stversions/plan.md")
+verifier("seul `.git` s'ouvre nommément, pas les anciennes copies", TEMOIN not in json.dumps(r), r)
+journal = open(os.path.join(COFFRE, "_MAINTENANCE/journal.md")).read()
+verifier("le journal ne nomme pas une note réservée", FICHE not in journal and "réservée" in journal, journal)
 
 # --- 7. la règle posée pendant la question -------------------------------------
 regler({})

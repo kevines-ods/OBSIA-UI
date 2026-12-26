@@ -212,8 +212,8 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
     """`bwrap` + murs + transféreur. Tout en lecture seule ; `$HOME`, `/run`,
     `/tmp` **et le coffre** jetables ; puis, dans cet ordre : l'écriture
     déclarée, la lecture déclarée (une lecture sous une écriture reste en
-    lecture), les chemins protégés remis en lecture seule par-dessus, les accès
-    par dossier (`murs`) ; puis
+    lecture), les chemins protégés remis en lecture seule par-dessus, ce
+    que les accès par dossier cachent (`murs`) ; puis
     le dossier des sockets du relais masqué (`relais.masque_des_sockets`) et
     la socket **du pont** seule montée par-dessus, en dernier. Le dossier de
     session (`relais.masque_de_session`) est masqué **avant** les zones : une
@@ -233,6 +233,8 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
         argv += ["--bind", cache, cache]
     for chemin in decl["ecriture"]:
         argv += ["--bind", chemin, chemin]
+    if murs is not None:
+        argv += murs.resserrer(decl["ecriture"])
     for chemin in decl["lecture"]:
         argv += ["--ro-bind-try", chemin, chemin]
     for chemin in proteges:
@@ -241,7 +243,8 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
         if chemin and os.path.exists(chemin) and visible:
             argv += ["--ro-bind", chemin, chemin]
     if murs is not None:
-        argv += murs.bac(decl["ecriture"], decl["lecture"], ouverts=tuple(decl["ecriture"] + decl["lecture"]))
+        declares = decl["ecriture"] + decl["lecture"]
+        argv += murs.cacher(declares, ouverts=tuple(declares))
     masque = module_relais.masque_des_sockets(socket_pont)
     argv += ["--unshare-net"] + (["--tmpfs", masque] if masque else []) + [
         "--ro-bind", socket_pont, socket_pont]

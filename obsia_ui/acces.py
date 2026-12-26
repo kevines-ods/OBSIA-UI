@@ -99,39 +99,45 @@ class Murs:
         reel = os.path.realpath(chemin)
         if any(_sous(reel, c) for c in self.caches):
             return "ce chemin est réservé à d'autres agents par les accès aux dossiers."
-        proche = max((c for c in self.niveaux if _sous(reel, c)), key=len, default="")
-        if ecriture and proche and self.niveaux[proche] != "ecrit":
+        if ecriture and self._niveau(reel) != "ecrit":
             return "ce chemin est en lecture seule d'après les accès aux dossiers."
         return ""
+
+    def _niveau(self, chemin: str) -> str:
+        """Celui de la règle la plus proche ; sans règle, rien n'est resserré."""
+        proche = max((c for c in self.niveaux if _sous(chemin, c)), key=len, default="")
+        return self.niveaux.get(proche, "ecrit")
 
     def reserve(self, chemin: str) -> bool:
         """Caché à quelqu'un : son contenu ne se recopie pas ailleurs dans le coffre."""
         reel = os.path.realpath(chemin)
         return any(_sous(reel, c) for c in self._reserves)
 
-    def bac(self, ecritures: list[str], lectures: list[str], visibles: list[str] | None = None,
-            ouverts: tuple[str, ...] = ()) -> list[str]:
-        """Les montages bwrap, à poser après ceux qui ouvrent `ecritures` puis `lectures`.
-        `visibles` : ce que le bac montre, s'il montre plus que ces deux listes ;
-        `ouverts` : les invisibles qu'une déclaration nomme."""
-        vus = [*ecritures, *lectures, *(visibles or [])]
-        argv: list[str] = []
-
-        def inscriptible(chemin: str) -> bool:
-            return any(_sous(chemin, e) for e in ecritures) and not any(_sous(chemin, d) for d in lectures)
-
+    def resserrer(self, ecritures: list[str]) -> list[str]:
+        """Les montages bwrap à poser juste après ceux qui ouvrent `ecritures`, **avant** toute
+        lecture seule : remonter un dossier rouvrirait ce qui est déjà fermé dessous."""
+        ouverts = [os.path.realpath(e) for e in ecritures]
         # Un dossier monté ne se renomme pas : sans cela, déplacer le parent d'une règle
         # sortirait la note de son mur.
-        parents = {p for c in self.niveaux for p in _parents(c, self.coffre)}
-        for chemin in sorted(parents, key=len):
-            if inscriptible(chemin):
-                argv += ["--bind", chemin, chemin]
-        for chemin in sorted((c for c, n in self.niveaux.items() if n == "lit"), key=len):
-            if inscriptible(chemin):
+        chemins = {p for c in self.niveaux for p in (c, *_parents(c, self.coffre))}
+        argv: list[str] = []
+        for chemin in sorted({c for c in chemins if any(_sous(c, e) for e in ouverts)} | set(ouverts), key=len):
+            choisi = self._niveau(chemin)
+            if choisi == "lit":
                 argv += ["--ro-bind", chemin, chemin]
+            # Un fichier monté ne se remplace plus : seulement s'il se rouvre sous une lecture.
+            elif choisi == "ecrit" and (os.path.isdir(chemin) or self._niveau(os.path.dirname(chemin)) == "lit"):
+                argv += ["--bind", chemin, chemin]
+        return argv
+
+    def cacher(self, vus: list[str], ouverts: tuple[str, ...] = ()) -> list[str]:
+        """Les montages bwrap à poser en dernier, sur ce que le bac montre (`vus`).
+        `ouverts` : ce qu'une déclaration nomme ; seul le `.git` du coffre s'ouvre ainsi,
+        pour un écrivain qui commite."""
+        argv: list[str] = []
         for chemin in self.caches:
-            visible = any(_sous(chemin, o) or _sous(o, chemin) for o in vus)
-            nomme = chemin in ouverts and chemin not in self.niveaux
+            nomme = chemin in ouverts and chemin == os.path.join(self.coffre, ".git")
+            visible = any(_sous(chemin, v) or _sous(v, chemin) for v in vus)
             if not visible or nomme or not os.path.exists(chemin):
                 continue
             if os.path.isdir(chemin):

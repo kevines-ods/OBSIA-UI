@@ -1760,7 +1760,16 @@ class SessionsMixin:
             return self._demander_permission(session, tour, demande, categorie_imposee=categorie,
                                              fournisseur=fournisseur)
 
-        boite = harnais.OutilsMcp.ouvrir_avec(ouverts, decider)
+        def perime() -> str:
+            try:
+                actuels = commun.murs_direct(self.deps.config, tour.agent or session.agent, fournisseur)
+            except acces.AccesIllisibles as exc:
+                return str(exc)
+            return "" if murs is None or actuels.niveaux == murs.niveaux else (
+                "les accès aux dossiers ont changé depuis l'ouverture des serveurs MCP : "
+                "ils se rouvriront au prochain message.")
+
+        boite = harnais.OutilsMcp.ouvrir_avec(ouverts, decider, perime)
         for echec in boite.echecs:
             self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {echec}")
         if not boite.clients:

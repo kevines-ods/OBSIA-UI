@@ -249,6 +249,26 @@ for chemin, attendu in (("PROJETS/reserve", "MCP non ouvert"), ("PROJETS/parti",
              "lire_note {" not in (t.get("reponse") or "") and attendu in " ".join(t.get("avis") or []), t.get("avis"))
 os.unlink(os.path.join(donnees, "acces.json"))
 
+# Relecture de la PR 380 : une règle posée pendant que la demande attend vaut pour l'appel.
+prudente = registre.creer("MCP du coffre, prudent", "assistant", "enregistre:loc", "m", niveau="prudent")
+registre.regler_mcp(prudente["id"], ["range"])
+
+
+def reserver_puis_accorder(id_session, dernier):
+    p = dernier.get("permission") or {}
+    if p.get("statut") != "en_attente":
+        return False
+    with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+        json.dump({"regles": {"PROJETS/reserve": {"defaut": "cache", "inode": os.stat(reserve).st_ino}}}, f)
+    requete("POST", f"{base}/sessions/{id_session}/permission", {"id": p["id"], "accepte": True})
+    return True
+
+
+t = tour(base, prudente["id"], "Appelle range__lire_note", pendant=attendre_puis(reserver_puis_accorder))
+verifier("règle posée pendant la question : le serveur déjà ouvert n'est pas appelé",
+         "lire_note {" not in (t.get("reponse") or "") and "ont changé" in (t.get("reponse") or ""), t.get("reponse"))
+os.unlink(os.path.join(donnees, "acces.json"))
+
 # Relecture #235 : un serveur qui s'ouvre sans publier d'outil laisse une
 # boîte non nulle mais vide — la consigne ne doit pas promettre d'outils.
 corps_recus.clear()
