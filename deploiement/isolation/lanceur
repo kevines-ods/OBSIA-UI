@@ -25,10 +25,68 @@ IDENTIFIANT = re.compile(r"[0-9a-f]{24}")
 TRAVAIL = re.compile(r"travail-[A-Za-z0-9_]{4,32}")
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 
+# Le coffre vu par l'agent. Les droits des fichiers ne suffisent pas : qui écrit dans un
+# dossier renomme ce qu'il contient, même fermé. Un chemin monté ne se renomme pas.
+OUVERTS = ("PROJETS", "MEMOIRES", "SAVOIRS", "PERSONNELS", "DOCUMENTS", "EN-VRAC", "_MAINTENANCE")
+FERMES = ("PROJETS/tâches-planifiées", "PROJETS/skills-personnels", "_MAINTENANCE/courrier", "MEMOIRES/courrier")
+# À toute profondeur : ce qu'un autre compte exécuterait ou suivrait.
+NOMS_FERMES = {".git", ".githooks", ".obsidian", ".claude", ".opencode", ".vibe", ".aionrs", ".stignore",
+               ".stfolder", ".stversions", "agents.md", "claude.md", "opencode.json"}
+FERMES_MAX = 1000
+
 
 def refuser(raison):
     sys.stderr.write(f"lanceur : refusé, {raison}\n")
     sys.exit(64)
+
+
+def dicible(chemin):
+    """systemd ne prend que de l'UTF-8 ; sinon, le dossier au-dessus se ferme en entier."""
+    while True:
+        try:
+            chemin.encode("utf-8")
+            return chemin
+        except UnicodeEncodeError:
+            chemin = os.path.dirname(chemin)
+
+
+def fermes_dans(coffre, utilisateur):
+    """Ce qui reste en lecture seule sous les dossiers ouverts. Les noms viennent des
+    agents : aucun lien n'est suivi ni monté."""
+    trouves = set()
+    for ferme in FERMES:
+        # Absent, il ne se monte pas : l'agent le créerait et y écrirait à sa guise.
+        if os.path.islink(f"{coffre}/{ferme}") or not os.path.isdir(f"{coffre}/{ferme}"):
+            refuser(f"« {ferme} » manque dans le coffre, ou n'est pas un vrai dossier")
+        trouves.add(f"{coffre}/{ferme}")
+    for ouvert in OUVERTS:
+        for dossier, sous, fichiers in os.walk(f"{coffre}/{ouvert}"):
+            for nom in sous + fichiers:
+                code = ouvert == "PROJETS" and nom.casefold() == "code" and nom in sous
+                chemin = f"{dossier}/{nom}"
+                if (nom.casefold() in NOMS_FERMES or (code and utilisateur != "obsia-code")) \
+                        and not os.path.islink(chemin):
+                    trouves.add(dicible(chemin))
+            # Le dépôt d'une application a ses propres fichiers de ces noms.
+            sous[:] = [n for n in sous if n.casefold() not in NOMS_FERMES
+                       and not (ouvert == "PROJETS" and n.casefold() == "code")]
+        if len(trouves) > FERMES_MAX:
+            refuser("trop de chemins à fermer dans le coffre")
+    return sorted(trouves)
+
+
+def montage(coffre, utilisateur, ecrit):
+    """Tout le coffre en lecture seule, son `.git` invisible : l'historique rendrait
+    lisible une note fermée à l'agent. Puis, pour un agent qui écrit, les dossiers ouverts."""
+    regles = [("ReadOnlyPaths", coffre)]
+    if os.path.lexists(f"{coffre}/.git"):
+        regles.append(("InaccessiblePaths", f"{coffre}/.git"))
+    if ecrit:
+        regles += [("ReadWritePaths", f"{coffre}/{d}") for d in OUVERTS
+                   if os.path.isdir(f"{coffre}/{d}") and not os.path.islink(f"{coffre}/{d}")]
+        regles += [("ReadOnlyPaths", c) for c in fermes_dans(coffre, utilisateur)]
+    # Entre guillemets, comme dans un fichier d'unité : espaces, guillemets, barres.
+    return [f"--property={r}=" + '"' + c.replace("\\", "\\\\").replace('"', '\\"') + '"' for r, c in regles]
 
 
 def unite(identifiant):
@@ -65,6 +123,8 @@ def lancer(utilisateur, programme, dossier, identifiant):
             f"--unit={nom}", f"--uid={utilisateur}", f"--gid={utilisateur}",
             f"--working-directory={chemin}",
             *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()),
+            # Un sous-agent, dans son dossier de travail, n'écrit jamais dans le coffre.
+            *montage(pose["coffre"], utilisateur, dossier == "coffre" and utilisateur != "obsia-lecture"),
             "--", PYTHON, "-I", DEPART, programme]
 
 

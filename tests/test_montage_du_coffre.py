@@ -1,0 +1,187 @@
+"""Ce qu'un agent isolé voit et écrit du coffre, sous un **vrai** systemd.
+
+Le vrai `lanceur` calcule les montages d'un coffre d'épreuve ; une sonde tourne à la
+place de l'agent et essaie chaque geste.
+
+  1. l'historique du coffre est invisible, même par une évasion ; celui d'OBSIA reste ;
+  2. un agent qui écrit n'atteint que les dossiers ouverts, moins les chemins fermés ;
+  3. un nom piégé n'ouvre rien et n'empêche personne de partir ;
+  4. un sous-agent et obsia-lecture n'écrivent nulle part dans le coffre.
+
+Par le gestionnaire de l'utilisateur ; par celui du système si `OBSIA_EPREUVE_SUDO=1`
+(la CI). Sans systemd, la suite est sautée, sauf si `OBSIA_EXIGER_SYSTEMD=1`.
+
+Usage : python3 tests/test_montage_du_coffre.py
+"""
+import json
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+import tempfile
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ECHECS = []
+PAR_SUDO = os.environ.get("OBSIA_EPREUVE_SUDO") == "1"
+APPEL = ["sudo", "-n", "systemd-run"] if PAR_SUDO else ["systemd-run", "--user"]
+
+
+def verifier(nom, condition, detail=""):
+    print(f"[{'OK ' if condition else 'ÉCHEC'}] {nom}" + (f" — {detail}" if detail and not condition else ""))
+    if not condition:
+        ECHECS.append(nom)
+
+
+def sauter(raison):
+    if os.environ.get("OBSIA_EXIGER_SYSTEMD") == "1":
+        print(f"[ÉCHEC] {raison}")
+        sys.exit(1)
+    print(f"Sauté : {raison}")
+    sys.exit(0)
+
+
+try:
+    essai = subprocess.run([*APPEL, "--quiet", "--pipe", "--wait", "--collect", '--property=ReadOnlyPaths="/usr"', "--", "/bin/true"],
+                           capture_output=True, text=True, timeout=30)
+except (OSError, subprocess.TimeoutExpired) as exc:
+    sauter(f"systemd-run ne répond pas ({type(exc).__name__})")
+if essai.returncode:
+    sauter(f"systemd ne monte rien ici : {essai.stderr.strip()[-200:]}")
+
+# Sous le dossier personnel : PrivateTmp cache /tmp à l'unité.
+BASE = os.environ.get("OBSIA_EPREUVE_DOSSIER") or os.path.join(os.path.expanduser("~"), ".cache")
+os.makedirs(BASE, exist_ok=True)
+T = tempfile.mkdtemp(prefix="obsia-montage-", dir=BASE)
+COFFRE = f"{T}/mon coffre"
+PIEGE = 'a"b\\c%n$x'
+
+
+def poser(chemin, texte="x\n", mode=0o644):
+    os.makedirs(os.path.dirname(chemin), exist_ok=True)
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(texte)
+    os.chmod(chemin, mode)
+
+
+def git(ou, *args):
+    subprocess.run(["git", "-C", ou, "-c", "user.name=e", "-c", "user.email=e@exemple.invalid", *args],
+                   check=True, capture_output=True)
+
+
+for note in ("SAVOIRS/a.md", "PROJETS/alpha été/code/c.py", f"PROJETS/{PIEGE}/code/c.py", "PROJETS/tâches-planifiées/t.md",
+             "PROJETS/alpha été/CLAUDE.md", "PROJETS/alpha été/note.md", "_MAINTENANCE/courrier/m.md", "PROJETS/skills-personnels/s.md", "MEMOIRES/courrier/m.md",
+             "OBSIA/x.md",
+             ".githooks/pre-commit", "PROJETS/saut\nde ligne/code/c.py", "MEMOIRES/m.md"):
+    poser(f"{COFFRE}/{note}")
+for depot in (COFFRE, f"{COFFRE}/OBSIA"):
+    git(depot, "init", "-q")
+    git(depot, "add", "-A", "--", "SAVOIRS" if depot == COFFRE else "x.md")
+    git(depot, "commit", "-qm", "départ")
+# Un lien cassé et un nom hors UTF-8 : ils ne doivent empêcher aucun départ.
+os.makedirs(f"{COFFRE}/PROJETS/lie")
+for lien in ("code", "CLAUDE.md"):
+    os.symlink("/nulle/part", f"{COFFRE}/PROJETS/lie/{lien}")
+os.makedirs(os.fsencode(f"{COFFRE}/PROJETS/mal/") + b"\xff/code")
+
+UTILISATEURS = ("obsia-lecture", "obsia-notes", "obsia-code")
+os.makedirs(f"{T}/rencontre")
+for u in UTILISATEURS:
+    os.makedirs(f"{T}/rencontre/{u}/travail-essai")
+poser(f"{T}/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": UTILISATEURS}))
+# La sonde prend la place de `depart.py` : un geste par ligne, reçu sur l'entrée.
+poser(f"{T}/sonde.py", '''import json, subprocess, sys
+gestes = json.loads(sys.stdin.readline())
+print(json.dumps({n: subprocess.run(["/bin/sh", "-c", g, "sh", sys.argv[2]], cwd=sys.argv[2], capture_output=True).returncode == 0
+                  for n, g in gestes.items()}))
+''')
+# Le compte de l'agent n'existe pas ici : celui qui lance la suite le remplace.
+moi = pwd.getpwuid(os.getuid()).pw_name
+poser(f"{T}/systemd-run", f"""#!{sys.executable}
+import os, sys
+a = [x for x in sys.argv[1:] if not x.startswith(("--uid=", "--gid="))]
+i = a.index("--")
+a = {APPEL!r} + ({["--uid=" + moi] if PAR_SUDO else []!r}) + a[:i + 1] + [{sys.executable!r}, {T + '/sonde.py'!r}, a[-1], {COFFRE!r}]
+os.environ.update({{k: v for k, v in {dict(os.environ)!r}.items() if k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")}})
+os.execvp(a[0], a)
+""", 0o755)
+with open(f"{RACINE}/deploiement/isolation/lanceur", encoding="utf-8") as f:
+    source = f.read()
+for a, b in (("/etc/obsia-ui/isolation.json", f"{T}/isolation.json"), ("/run/obsia-agents", f"{T}/rencontre"),
+             ("/usr/bin/systemd-run", f"{T}/systemd-run")):
+    assert a in source
+    source = source.replace(a, b)
+poser(f"{T}/lanceur", source, 0o755)
+
+LIRE = {
+    "lire l'historique": "cat .git/HEAD || ls .git || git log -1",
+    "le lire par git -C": 'git -C "$1" show HEAD:SAVOIRS/a.md',
+    "démonter ce qui le cache": "unshare -Urm sh -c 'umount .git && cat .git/HEAD'",
+    "le lire par un autre montage": "unshare -Urm sh -c 'mount --bind . /tmp && cat /tmp/.git/HEAD'",
+}
+ECRIRE_FERME = {
+    "écrire à la racine": "touch r.md", "écrire dans OBSIA": "touch OBSIA/y", "changer un crochet": "echo y > .githooks/pre-commit",
+    "écrire une tâche": "touch PROJETS/tâches-planifiées/y", "renommer le dossier des tâches": "mv PROJETS/tâches-planifiées PROJETS/y",
+    "écrire un message": "touch _MAINTENANCE/courrier/y", "changer une consigne": "echo y > 'PROJETS/alpha été/CLAUDE.md'",
+    "remplacer une consigne": "echo y > PROJETS/y.md && mv -f PROJETS/y.md 'PROJETS/alpha été/CLAUDE.md'",
+    "rouvrir un montage": "unshare -Urm sh -c 'mount -o remount,rw,bind PROJETS/tâches-planifiées && touch PROJETS/tâches-planifiées/y'",
+}
+CODE = {"écrire dans code/": "touch 'PROJETS/alpha été/code/y'",
+        "écrire dans code/, nom piégé": f"touch 'PROJETS/{PIEGE}/code/y'",
+        "écrire dans code/, saut de ligne": "touch 'PROJETS/saut\nde ligne/code/y'",
+        "écrire dans code/, nom hors UTF-8": "touch PROJETS/mal/*/code/y",
+        "écrire dans code/ d'un projet renommé": "mv 'PROJETS/alpha été' PROJETS/beta; touch PROJETS/beta/code/y"}
+OUVERT = {"écrire une note": "echo y > SAVOIRS/y.md && rm SAVOIRS/y.md", "écrire dans un projet": "echo y >> 'PROJETS/alpha été/note.md'",
+          "écrire en mémoire": "echo y > MEMOIRES/y.md && rm MEMOIRES/y.md"}
+TOUJOURS = {"lire une note": "cat SAVOIRS/a.md", "lire l'historique d'OBSIA": "git -c safe.directory='*' -C OBSIA log -1",
+            "lire le code d'un projet": "cat PROJETS/*/code/c.py"}
+
+
+def agir(utilisateur, dossier, gestes):
+    r = subprocess.run([f"{T}/lanceur", "lancer", utilisateur, "opencode", dossier, os.urandom(12).hex()],
+                       input=json.dumps(gestes) + "\n", capture_output=True, text=True, timeout=60)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {n: f"pas parti : {r.returncode} {r.stderr[-300:]}" for n in gestes}
+
+
+def attendre(qui, faits, gestes, permis):
+    rates = {n: faits.get(n) for n in gestes if faits.get(n) is not permis}
+    verifier(qui, not rates, rates)
+
+
+# Hors de l'unité, les mêmes gestes passent : la sonde prouve bien les murs.
+temoin = subprocess.run(["/bin/sh", "-c", LIRE["le lire par git -C"], "sh", COFFRE], cwd=COFFRE, capture_output=True)
+verifier("témoin : sans montage, l'historique se lit", temoin.returncode == 0, temoin.stderr)
+
+for qui, utilisateur, dossier in (("obsia-lecture", "obsia-lecture", "coffre"), ("un sous-agent", "obsia-notes", "travail-essai")):
+    faits = agir(utilisateur, dossier, LIRE | ECRIRE_FERME | CODE | OUVERT | TOUJOURS)
+    attendre(f"{qui} : lit les notes, le code et l'historique d'OBSIA", faits, TOUJOURS, True)
+    attendre(f"{qui} : jamais l'historique du coffre", faits, LIRE, False)
+    attendre(f"{qui} : n'écrit nulle part dans le coffre", faits, ECRIRE_FERME | CODE | OUVERT, False)
+faits = agir("obsia-code", "coffre", LIRE | ECRIRE_FERME | {"écrire dans code/": "touch 'PROJETS/alpha été/code/y'"})
+attendre("obsia-code : écrit dans code/", faits, ["écrire dans code/"], True)
+attendre("obsia-code : ni l'historique du coffre, ni un chemin fermé", faits, LIRE | ECRIRE_FERME, False)
+faits = agir("obsia-notes", "coffre", LIRE | ECRIRE_FERME | TOUJOURS | OUVERT | CODE)
+attendre("un agent qui écrit : ses dossiers sont ouverts", faits, OUVERT | TOUJOURS, True)
+attendre("… l'historique du coffre lui reste invisible", faits, LIRE, False)
+attendre("… chaque chemin fermé résiste, renommage compris", faits, ECRIRE_FERME, False)
+attendre("… et tout code/, même mal nommé ou sous un projet renommé", faits, CODE, False)
+
+# Un dossier fermé qui n'existe pas ne se monte pas : l'agent le créerait, et y signerait
+# un message d'un autre. Personne qui écrit ne part sans lui.
+shutil.rmtree(f"{COFFRE}/_MAINTENANCE/courrier")
+FAUX = {"créer la boîte du courrier": "mkdir -p _MAINTENANCE/courrier && touch _MAINTENANCE/courrier/faux.md"}
+faits = agir("obsia-notes", "coffre", FAUX)
+verifier("dossier du courrier absent : un agent qui écrit ne part pas, et la raison le nomme",
+         "_MAINTENANCE/courrier" in str(faits.get("créer la boîte du courrier")), faits)
+verifier("… et aucun faux message n'est posé", not os.path.exists(f"{COFFRE}/_MAINTENANCE/courrier"))
+os.symlink(f"{COFFRE}/SAVOIRS", f"{COFFRE}/_MAINTENANCE/courrier")
+verifier("… un lien à sa place ne le remplace pas", "_MAINTENANCE/courrier" in str(agir("obsia-notes", "coffre", FAUX)))
+os.unlink(f"{COFFRE}/_MAINTENANCE/courrier")
+verifier("… obsia-lecture, qui n'écrit rien, part quand même", agir("obsia-lecture", "coffre", TOUJOURS) == dict.fromkeys(TOUJOURS, True))
+
+shutil.rmtree(T, ignore_errors=True)
+print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout passe.")
+sys.exit(1 if ECHECS else 0)
