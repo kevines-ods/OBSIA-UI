@@ -169,6 +169,8 @@ def _lire(coffre: str, relatif: str, lecteur: Lecteur) -> bytes | None:
     *dossiers, nom = relatif.split("/")
     dossier = os.open(coffre, os.O_RDONLY | os.O_DIRECTORY)
     try:
+        if not _permet(dossier, lecteur, 1):
+            raise Refus(ferme)
         for morceau in dossiers:
             suivant = os.open(morceau, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dossier)
             os.close(dossier)
@@ -228,7 +230,7 @@ def _juger_message(message: object) -> str:
 
 def _git(racine: str, *args: str, entree: bytes | None = None, index: str = "") -> subprocess.CompletedProcess:
     # Un chemin est un nom, jamais un motif (`*`, `:(top)`). `check-ignore` refuse ce
-    # réglage, et n'en a pas besoin : il ne lit que des noms, et aucun ne commence par `:`.
+    # réglage ; avec `--no-index`, il ne lit que des noms, et aucun ne commence par `:`.
     environnement = {**os.environ, "GIT_LITERAL_PATHSPECS": "0" if args[0] == "check-ignore" else "1"}
     if index:
         environnement["GIT_INDEX_FILE"] = index
@@ -261,7 +263,8 @@ def _juger_par_le_crochet(racine: str, index: str, portes: list[str]) -> None:
     lignes = [ligne.lstrip(" ✗") for ligne in texte.splitlines()]
     nommes = [n for n in portes if any(ligne.startswith(n) for ligne in lignes)]
     cause = ("une valeur a la forme d'un secret, retire-la" if REFUS_SECRET in texte else
-             "ses contrôles ne passent pas (carnet : nom, `agent:`, `projet:`, `statut:`)")
+             "ses contrôles ne passent pas (carnet : nom, `agent:`, `projet:`, `statut:`)" if nommes else
+             "la cause n'est pas reconnue")
     raise Refus(f"le dépôt refuse ce commit : {cause}. "
                 + (f"En cause : {', '.join(nommes)}" if nommes else
                    "Aucun de tes fichiers n'est nommé : dis-le à la personne, le détail est au journal du service"))
@@ -299,7 +302,8 @@ def commiter(coffre: str, chemins: object, message: object, agent: str, lecteur:
     dossier_git = _exiger(_git(racine, "rev-parse", "--absolute-git-dir"), racine, "dépôt illisible")
     with open(os.path.join(dossier_git, NOM_VERROU), "a+") as verrou:
         _prendre(verrou)
-        with tempfile.TemporaryDirectory(prefix="obsia-ui-commiter-", dir=dossier_git) as atelier:
+        with tempfile.TemporaryDirectory(prefix="obsia-ui-commiter-", dir=dossier_git,
+                                         ignore_cleanup_errors=True) as atelier:
             for _ in range(ESSAIS):
                 rendu = _un_essai(racine, dossier_git, os.path.join(atelier, "index"), relatifs, texte, lecteur)
                 if rendu:
@@ -348,9 +352,13 @@ def _un_essai(racine: str, dossier_git: str, index: str, relatifs: list[str], me
             _exiger(_git(racine, "update-index", "--force-remove", "--", relatif, index=index),
                     racine, f"« {relatif} » ne se retire pas")
             continue
-        # 1 : pas ignoré. Pour git, un fichier déjà suivi ne l'est jamais.
-        if _git(racine, "check-ignore", "-q", "--", relatif).returncode != 1:
-            raise Refus(f"« {relatif} » est ignoré par le dépôt")
+        # `--no-index` : sans lui, un nom à joker se compare aux fichiers suivis, et
+        # passe pour l'un d'eux. 0 : ignoré ; 1 : non ; le reste : git n'a pas jugé.
+        if relatif not in suivis:
+            juge = _git(racine, "check-ignore", "-q", "--no-index", "--", relatif).returncode
+            if juge != 1:
+                raise Refus(f"« {relatif} » est ignoré par le dépôt" if juge == 0 else
+                            f"git n'a pas pu dire si « {relatif} » est ignoré : réessaie")
         objet = _exiger(_git(racine, "hash-object", "-w", "--stdin", entree=contenu),
                         racine, f"« {relatif} » ne s'enregistre pas")
         mode = "100755" if suivis.get(relatif) == "100755" else "100644"

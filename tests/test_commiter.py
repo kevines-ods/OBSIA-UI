@@ -204,6 +204,9 @@ for quoi, chemin, lecteur in (
 ecrire("SAVOIRS/clos/x.md")
 os.chmod(f"{COFFRE}/SAVOIRS/clos", 0o700)
 verifier("… comme un fichier ouvert dans un dossier fermé", "fermé en lecture" in essayer(["SAVOIRS/clos/x.md"])[1])
+os.chmod(COFFRE, 0o700)
+verifier("… et comme tout fichier d'un coffre fermé", "fermé en lecture" in essayer(["SAVOIRS/a1.md"])[1])
+os.chmod(COFFRE, 0o755)
 verifier("aucun de ces contenus n'est entré dans un objet du dépôt",
          git("rev-parse", "HEAD") == depart and "PRIVÉ".encode() not in subprocess.run(
              ["git", "-C", COFFRE, "cat-file", "--batch-all-objects", "--batch"], capture_output=True).stdout)
@@ -221,6 +224,8 @@ verifier("un fichier ignoré par le dépôt est refusé", "ignoré" in essayer([
 git("add", "-f", "--", "SAVOIRS/x.local.yml")
 git("commit", "-qm", "suivi malgré tout", "--", "SAVOIRS/x.local.yml")
 ecrire("SAVOIRS/x.local.yml", "changé\n")
+ecrire("SAVOIRS/[x].local.yml")
+verifier("… même si son nom à joker désigne un fichier suivi", "ignoré" in essayer(["SAVOIRS/[x].local.yml"])[1])
 verifier("… sauf s'il est déjà suivi", essayer(["SAVOIRS/x.local.yml"])[0] != "")
 os.unlink(f"{COFFRE}/.gitignore")
 
@@ -268,6 +273,11 @@ with contextlib.redirect_stderr(io.StringIO()):
     refus = essayer(["SAVOIRS/s.md"])[1]
 verifier("la garde des secrets est dite ; un nom cité en cours de ligne ne compte pas",
          "forme d'un secret" in refus and "En cause" not in refus, refus)
+crochet("pre-commit", "echo 'panne du contrôle' >&2\nexit 1\n")
+with contextlib.redirect_stderr(io.StringIO()):
+    refus = essayer(["SAVOIRS/s.md"])[1]
+verifier("une cause inconnue ne se fait pas passer pour un carnet mal formé",
+         "pas reconnue" in refus and "statut" not in refus, refus)
 crochet("pre-commit", "cp SAVOIRS/s.md SAVOIRS/glissé.md\ngit add SAVOIRS/glissé.md\n")
 depart = git("rev-parse", "HEAD")
 verifier("un crochet qui ajoute au commit le fait refuser",
@@ -295,6 +305,23 @@ with open(f"{COFFRE}/.git/{commiter.NOM_VERROU}", "a+") as tenu:
     fcntl.flock(tenu, fcntl.LOCK_EX)
     verifier("un autre écrivain qui tarde : refusé au lieu d'attendre", "autre écrivain" in essayer(["SAVOIRS/s.md"])[1])
 commiter.ATTENTE_VERROU = 30.0
+vrai_atelier = commiter.tempfile.TemporaryDirectory._rmtree
+
+
+def menage_en_panne(cls, nom, ignore_errors=False, **k):
+    vrai_atelier(nom, ignore_errors=True)
+    if not ignore_errors:
+        raise OSError("ménage impossible")
+
+
+commiter.tempfile.TemporaryDirectory._rmtree = classmethod(menage_en_panne)
+try:
+    fait, refus = essayer(["SAVOIRS/s.md"])
+except OSError as exc:
+    fait, refus = "", str(exc)
+commiter.tempfile.TemporaryDirectory._rmtree = vrai_atelier
+verifier("un ménage raté après le commit ne le dit pas refusé", fait, refus)
+ecrire("SAVOIRS/s.md", "encore une fois\n")
 crochet("post-commit", f"flock -n .git/{commiter.NOM_VERROU} true && touch {T}/verrou-libre\n")
 verifier("la poussée se fait hors du verrou", essayer(["SAVOIRS/s.md"])[0] and os.path.exists(f"{T}/verrou-libre"))
 git("add", "--", "PROJETS/alpha/autre.md")
