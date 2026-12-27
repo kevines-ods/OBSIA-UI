@@ -1846,7 +1846,7 @@ class SessionsMixin:
             # P1 (2026-12-27) : la commande entière se juge, pas l'extrait que
             # l'écran montre, et même quand la demande nomme un fichier.
             commande = permissions.commande_entiere(demande)
-            importante, a_ouvrir = None, {}
+            importante, a_ouvrir, consequences = None, {}, []
             if commande and niveau == "autonome" and categorie_imposee is None:
                 jugement = actions_importantes.examiner(
                     commande,
@@ -1861,6 +1861,7 @@ class SessionsMixin:
                         self.deps.config.chemin_coffre, tour.agent, self.deps.config.dossier_worktrees,
                         noms_agents, projet))
                 importante = jugement.importante
+                consequences = actions_importantes.consequences(jugement)
                 if importante is None and not lecture_seule:
                     # P2 : une machine jamais consultée dans cette conversation. Une
                     # carte qui porte aussi une modification n'ouvre rien.
@@ -1882,13 +1883,13 @@ class SessionsMixin:
                 important=importante is not None or bool(a_ouvrir),
             )
             if importante is not None:
-                raison = raison or f"Action importante : {importante[1]}."
+                raison = raison or importante[1].replace("elle ", "la commande ", 1)
             elif a_ouvrir:
-                raison = raison or f"Autre machine : {actions_importantes.raison_d_acces(a_ouvrir.values())}"
+                raison = raison or f"{actions_importantes.raison_d_acces(a_ouvrir.values())}"
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée
             # sans réponse ni accordée.
-            categorie, verdict, a_ouvrir = "refus", module_niveaux.REFUSER, {}
+            categorie, verdict, a_ouvrir, consequences = "refus", module_niveaux.REFUSER, {}, []
             raison = "la demande n'a pas pu être jugée : refusée par précaution."
         # Le motif d'une demande qui se pose (écriture hors zone en
         # autonome…) reste à l'écran : c'est ce qui la distingue d'une autre.
@@ -1910,7 +1911,8 @@ class SessionsMixin:
             "genre": genre,
             "chemins": chemins,
             "apercu": permissions.apercu_de_la_demande(demande),
-            "commande": permissions.commande_de(demande),
+            # Ce que l'agent dit faire : montré comme sa parole, jamais jugé.
+            "explication": permissions.explication_de(demande),
             "options": options,
             "raison": raison,
         }
@@ -1928,6 +1930,13 @@ class SessionsMixin:
         else:
             statut = "en_attente"
         permission["categorie"] = categorie
+        # Ce qui se décide se montre en entier ; ce qui est déjà accordé reste court.
+        entiere = permissions.commande_entiere(demande)
+        permission["commande"] = permissions.commande_de(
+            demande, permissions.COMMANDE_MONTREE if statut == "en_attente" else 2000)
+        if len(entiere) > len(permission["commande"]):
+            permission["commande_longueur"] = len(entiere)
+        permission["consequences"] = consequences if statut == "en_attente" else []
         permission["motif"] = motif if statut == "en_attente" else ""
         permission["niveau"] = niveau
         if statut == "en_attente":

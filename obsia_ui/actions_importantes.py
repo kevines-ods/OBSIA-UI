@@ -42,6 +42,17 @@ RAISONS = 3
 #: Où se cherche un secret écrit en clair, en caractères. Par tranches de 2000 qui
 #: se recouvrent : `masquage` ralentit au carré sur un long mot sans espace.
 _SECRET_CHERCHE = 20_000
+#: Ce qui peut arriver si la personne accepte, par type : la carte le dit sous la raison.
+CONSEQUENCES = {
+    SUPPRESSION: "Ce qui est supprimé peut être perdu pour de bon.",
+    PUSH_FORCE: "L'historique en ligne est remplacé : du travail peut être perdu.",
+    PUBLICATION: "Le résultat sera visible par d'autres, ou entrera dans la version principale.",
+    AUTRE_MACHINE: "Un service ou une machine peut changer ou s'arrêter.",
+    HORS_ZONE: "Un fichier hors du dossier de travail de l'agent sera modifié.",
+    ENVOI: "Des données partent hors de cette machine.",
+    SECRET: "Un mot de passe ou une clé peut s'afficher dans le fil et partir chez le fournisseur du modèle.",
+    ILLISIBLE: "Je n'ai pas pu tout vérifier : ouvrez la commande avant d'accepter.",
+}
 BRANCHES_PRINCIPALES = ("main", "master")
 #: Les dossiers jetables : ceux du système, et celui où les agents rangent leurs essais
 #: (accord de l'utilisateur, 2026-12-27). Y écrire et y supprimer est toujours libre.
@@ -407,7 +418,7 @@ _CURL_DONNEES = ("--data", "--json", "--form", "--upload-file", "--url-query")
 #: Ces lectures montrent un nom ou une taille, jamais le contenu.
 _NOMMENT_SANS_LIRE = {"ls", "stat", "find", "echo", "printf", "df", "du", "test", "[", "cd", "readlink", "realpath",
                       "basename", "dirname", "which", "ps", "pgrep"}
-_RAISON_IRREVERSIBLE = "cette commande git efface du travail sans retour possible"
+_RAISON_IRREVERSIBLE = "elle efface du travail sans retour possible"
 
 
 def _options_et_arguments(mots, a_valeur=()):
@@ -504,7 +515,7 @@ class _Juge:
         if any(_sous(reel, b) for b in self.brouillons) and not any(
                 w == reel or _sous(w, reel) or _sous(reel, w) for w in self.worktrees):
             return
-        self.noter(SUPPRESSION, f"elle supprime « {montre} », hors du worktree")
+        self.noter(SUPPRESSION, f"elle supprime « {montre} », hors du dossier de travail de l'agent")
 
     def ecrire(self, mot: _Mot) -> None:
         chemin = self._absolu(mot)
@@ -585,7 +596,7 @@ class _Juge:
         for mot in affectations:
             nom, valeur = mot.texte.split("=", 1)
             if nom.upper().startswith("GIT_SSH"):
-                self.noter(AUTRE_MACHINE, "elle change la commande ssh que git lance")
+                self.noter(AUTRE_MACHINE, "elle change la façon dont git se connecte à une autre machine")
             if not mots:
                 connu = mot.debut.split("=", 1)[-1] if mot.opaque else ""
                 self.variables[nom.rstrip("+")] = None if nom.endswith("+") else _Mot(valeur, mot.opaque, connu)
@@ -633,14 +644,14 @@ class _Juge:
         if mots[0].texte in ("ssh", "/usr/bin/ssh") and not (affectations or par_xargs) and self._consulte(reste, entrees):
             return
         if nom.startswith("ansible") or nom in _MACHINES or re.match(r"ssh-(copy-id|keyscan)$", nom):
-            self.noter(AUTRE_MACHINE, f"elle agit sur une autre machine (`{nom}`)")
+            self.noter(AUTRE_MACHINE, f"elle agit sur une autre machine{self._machine_nommee(nom, reste)}")
             return
         if nom in ("sudo", "su", "doas", "pkexec"):
-            self.noter(AUTRE_MACHINE, f"elle demande les droits d'administration (`{nom}`)")
+            self.noter(AUTRE_MACHINE, "elle demande les droits d'administration")
             return
         if nom in _ENVOIS:
             if not any(m.texte in _LOCAUX for m in reste):
-                self.noter(ENVOI, f"elle envoie à l'extérieur (`{nom}`)")
+                self.noter(ENVOI, f"elle envoie des données à l'extérieur, avec « {nom} »")
             return
         methode = getattr(self, "_c_" + nom.replace("-", "_").replace(".", "_"), None)
         if methode is not None:
@@ -650,9 +661,9 @@ class _Juge:
         elif nom in _LECTURES_DE_SERVICE:
             self._service(nom, reste)
         elif nom in _ARRETS:
-            self.noter(AUTRE_MACHINE, f"elle arrête la machine ou un programme (`{nom}`)")
+            self.noter(AUTRE_MACHINE, f"elle arrête la machine ou un programme, avec « {nom} »")
         elif reste and (nom, reste[0].texte) in _PUBLICATIONS:
-            self.noter(PUBLICATION, f"elle publie (`{nom} {reste[0].texte}`)")
+            self.noter(PUBLICATION, f"elle publie, avec « {nom} {reste[0].texte} »")
 
     def _enveloppe(self, nom, reste, entrees, profondeur) -> None:
         a_valeur, k, avant, reste = _ENVELOPPES[nom], 0, self.dossier, list(reste)
@@ -696,6 +707,21 @@ class _Juge:
             self.dossier = avant
 
     # -- une autre machine
+
+    @staticmethod
+    def _machine_nommee(nom, reste) -> str:
+        """`, « pve »` quand la commande nomme sa machine sans détour, sinon rien :
+        une machine devinée tromperait la personne."""
+        noms = []
+        if nom == "ssh":
+            vu = lecture_distante.destination(reste)
+            noms = [vu[0]] if vu else []
+        elif nom in ("scp", "rsync"):
+            for m in reste:
+                trouve = None if m.opaque else re.fullmatch(r"(?:[\w.-]+@)?([A-Za-z0-9][\w.-]*):(?!//).*", m.texte)
+                if trouve and trouve.group(1) not in noms:
+                    noms.append(trouve.group(1))
+        return ", " + " et ".join(f"« {n} »" for n in noms) if noms else ""
 
     def _consulte(self, reste, entrees) -> bool:
         """Ce `ssh` ne fait-il que lire ? Si oui, sa machine est notée, à ouvrir par
@@ -749,7 +775,7 @@ class _Juge:
     _c_rmdir = _c_unlink = _c_rm
 
     def _c_shred(self, reste, par_xargs=False) -> None:
-        self.noter(SUPPRESSION, "elle efface des fichiers sans retour possible (`shred`)")
+        self.noter(SUPPRESSION, "elle efface des fichiers sans retour possible")
 
     def _find(self, reste, profondeur) -> None:
         racines = []
@@ -778,7 +804,7 @@ class _Juge:
             if reste[k].texte == "-C" and k + 1 < len(reste):
                 self.dossier = self._absolu(reste[k + 1])
             if reste[k].texte == "-c" and k + 1 < len(reste) and "sshcommand" in reste[k + 1].texte.lower():
-                self.noter(AUTRE_MACHINE, "elle change la commande ssh que git lance")
+                self.noter(AUTRE_MACHINE, "elle change la façon dont git se connecte à une autre machine")
             k += 2 if reste[k].texte in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
         ici, self.dossier = self.dossier, avant
         if k >= len(reste):
@@ -797,7 +823,7 @@ class _Juge:
             self.dossier = avant
             return
         if sous == "config" and len(textes) > 1 and any("sshcommand" in t.lower() for t in textes[:2]):
-            self.noter(AUTRE_MACHINE, "elle change la commande ssh que git lance")
+            self.noter(AUTRE_MACHINE, "elle change la façon dont git se connecte à une autre machine")
         efface = (
             (sous == "reset" and "--hard" in options)
             or (sous == "clean" and (_courte(options, "f") or "--force" in options) and not _courte(options, "n"))
@@ -813,16 +839,16 @@ class _Juge:
             or (sous == "reflog" and premier in ("expire", "delete"))
             or sous in ("filter-branch", "filter-repo"))
         if efface:
-            self.noter(SUPPRESSION, f"{_RAISON_IRREVERSIBLE} (`git {sous}`)")
+            self.noter(SUPPRESSION, f"{_RAISON_IRREVERSIBLE}, avec « git {sous} »")
 
     def _push(self, options, textes) -> None:
         references = textes[1:]
         if any(o.startswith("--force") or o == "--mirror" for o in options) or _courte(options, "f") \
                 or any(r.startswith("+") for r in references):
-            self.noter(PUSH_FORCE, "elle force un push : l'historique distant est réécrit")
+            self.noter(PUSH_FORCE, "elle remplace l'historique en ligne d'une branche (push forcé)")
         if "--delete" in options or "--prune" in options or _courte(options, "d") \
                 or any(re.match(r"\+?:.", r) for r in references):
-            self.noter(SUPPRESSION, "elle supprime une branche distante")
+            self.noter(SUPPRESSION, "elle supprime une branche en ligne")
         if "--tags" in options or "--all" in options or any("refs/tags/" in r for r in references):
             self.noter(PUBLICATION, "elle publie des étiquettes ou toutes les branches")
         for reference in references:
@@ -839,7 +865,7 @@ class _Juge:
         if groupe == "gist" and action in ("create", "edit", "delete"):
             self.noter(ENVOI, "elle publie un extrait sur GitHub")
         elif action in _GH_IMPORTANT.get(groupe, ()):
-            self.noter(PUBLICATION, f"elle fusionne, publie ou change le dépôt sur GitHub (`gh {groupe} {action}`)")
+            self.noter(PUBLICATION, f"elle fusionne, publie ou change le dépôt sur GitHub, avec « gh {groupe} {action} »")
         elif groupe == "api":
             bruts = [m.texte for m in reste]
             methode = ""
@@ -856,13 +882,13 @@ class _Juge:
             if action == "graphql" and not en_fichier and not any("mutation" in t for t in bruts):
                 return
             if methode.upper() not in ("", "GET", "HEAD") or (champs and not methode):
-                self.noter(PUBLICATION, "elle modifie quelque chose sur GitHub (`gh api`)")
+                self.noter(PUBLICATION, "elle modifie quelque chose sur GitHub")
 
     # -- services
 
     def _service(self, nom, reste) -> None:
         if reste and (nom, reste[0].texte) in _PUBLICATIONS:
-            self.noter(PUBLICATION, f"elle publie (`{nom} push`)")
+            self.noter(PUBLICATION, f"elle publie, avec « {nom} push »")
             return
         options, arguments = _options_et_arguments(reste, _OPTIONS_DE_SERVICE)
         textes = [m.texte for m in arguments]
@@ -872,22 +898,22 @@ class _Juge:
         if not textes and not ailleurs:
             return
         if ailleurs or not any(fnmatch.fnmatchcase(textes[0], m) for m in _LECTURES_DE_SERVICE[nom]):
-            self.noter(AUTRE_MACHINE, f"elle agit sur un service (`{nom} {textes[0] if textes else ''}`)")
+            self.noter(AUTRE_MACHINE, f"elle agit sur un service, avec « {' '.join([nom, *textes[:1]])} »")
 
     def _c_service(self, reste) -> None:
         if len(reste) > 1 and reste[1].texte != "status":
-            self.noter(AUTRE_MACHINE, f"elle agit sur un service (`service {reste[0].texte}`)")
+            self.noter(AUTRE_MACHINE, f"elle agit sur le service « {reste[0].texte} »")
 
     def _c_crontab(self, reste) -> None:
         if not any(m.texte == "-l" for m in reste):
-            self.noter(AUTRE_MACHINE, "elle change les tâches planifiées (`crontab`)")
+            self.noter(AUTRE_MACHINE, "elle change les tâches planifiées")
 
     def _c_kill(self, reste) -> None:
         # `kill $!`, `kill -0` : le programme que la commande vient de lancer, ou une simple question.
         if any(m.texte == "-0" for m in reste):
             return
         if any(re.fullmatch(r"\d+", m.texte) and not m.opaque for m in reste):
-            self.noter(AUTRE_MACHINE, "elle arrête un programme (`kill`)")
+            self.noter(AUTRE_MACHINE, "elle arrête un programme")
 
     # -- le réseau
 
@@ -947,7 +973,7 @@ class _Juge:
                     break
         envoie = (donnees and not en_get) or methode.upper() not in ("", "GET", "HEAD", "OPTIONS")
         if envoie and self._vers_l_exterieur(adresses):
-            self.noter(ENVOI, "elle envoie des données à l'extérieur (`curl`)")
+            self.noter(ENVOI, "elle envoie des données à l'extérieur")
 
     def _c_wget(self, reste) -> None:
         _, adresses = _options_et_arguments(reste, ("-O", "-P", "-o"))
@@ -955,7 +981,7 @@ class _Juge:
             if mot.texte in ("-O", "-P", "-o"):
                 self.ecrire(reste[k + 1])
         if any(re.match(r"--(post|body|method)", m.texte) for m in reste) and self._vers_l_exterieur(adresses):
-            self.noter(ENVOI, "elle envoie des données à l'extérieur (`wget`)")
+            self.noter(ENVOI, "elle envoie des données à l'extérieur")
 
     # -- écrire
 
@@ -1049,6 +1075,13 @@ class Jugement:
     #: Les machines seulement consultées, identité → nom : une carte d'accès chacune,
     #: une fois par conversation.
     machines: dict = field(default_factory=dict)
+    #: Tous les types reconnus, dans l'ordre : chacun a sa conséquence sur la carte.
+    types: tuple = ()
+
+
+def consequences(jugement: Jugement) -> list[str]:
+    """Ce que la carte annonce si la personne accepte, une phrase par type."""
+    return [CONSEQUENCES[t] for t in jugement.types if t in CONSEQUENCES]
 
 
 def raison_d_acces(noms) -> str:
@@ -1074,7 +1107,7 @@ def examiner(commande: str, *, dossier: str = "", zones=(), worktrees=()) -> Jug
     supprime librement, avec le dossier temporaire du système. Plusieurs actions :
     le type de la première, et les raisons jointes (`RAISONS` au plus)."""
     if len(str(commande or "")) > LONGUEUR:
-        return Jugement((ILLISIBLE, "elle est trop longue pour que je la lise"))
+        return Jugement((ILLISIBLE, "elle est trop longue pour que je la lise"), types=(ILLISIBLE,))
     juge = _Juge(dossier, zones, worktrees)
     try:
         juge.texte(str(commande or ""))
@@ -1085,5 +1118,10 @@ def examiner(commande: str, *, dossier: str = "", zones=(), worktrees=()) -> Jug
     if any(re.search(r"\[masqué : (?!jeton isolé)", masquage.masquer(debut[i:i + 2000])[0])
            for i in range(0, len(debut), 1800)):
         juge.noter(SECRET, "elle porte un secret en clair")
-    importante = (juge.trouves[0][0], " ; ".join(r for _, r in juge.trouves[:RAISONS])) if juge.trouves else None
-    return Jugement(importante, juge.machines)
+    if not juge.trouves:
+        return Jugement(None, juge.machines)
+    raisons = [r for _, r in juge.trouves[:RAISONS]]
+    if tues := len(juge.trouves) - len(raisons):
+        raisons.append(f"et {tues} autre{'s' if tues > 1 else ''} raison{'s' if tues > 1 else ''}, à lire dans la commande")
+    return Jugement((juge.trouves[0][0], " ; ".join(raisons)), juge.machines,
+                    tuple(dict.fromkeys(t for t, _ in juge.trouves)))

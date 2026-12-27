@@ -538,6 +538,7 @@ Validé en entier par l'utilisateur (US-126 à US-133). Le constat : trop de car
 - **Prudent** : tout se demande. **Confiance** : les écritures, les commandes et les appels d'outils qui modifient se demandent. **Autonome** : seules les actions importantes se demandent.
 - **Les actions importantes** : supprimer hors du worktree ou sans retour possible, forcer un push, fusionner ou publier, agir sur une autre machine ou un service, écrire hors zone, envoyer à l'extérieur.
 - **Une commande non reconnue passe en Autonome.**
+- **Une carte se lit sans être initié** (demande de l'utilisateur, 2026-12-27) : pourquoi elle vient et ce qui peut arriver, dits par l'interface ; ce que l'agent dit faire, donné comme sa parole ; la commande, entière, dans un champ replié. Une explication absente ou une commande coupée se dit.
 - **Une autre machine** : une carte d'accès à la première consultation, valable pour cette machine et cette conversation ; ensuite, les lectures passent. Chaque modification a sa carte. Une commande qu'on ne reconnaît pas comme une simple lecture y compte comme une modification.
 - **« Dangereux » et « sorties assumées » disparaissent.** Une version réglée sur « Dangereux » passe en Autonome.
 - **Même règle pour un modèle en ligne et un modèle local.** Conséquence acceptée : davantage de résultats de commandes partent chez le fournisseur d'un modèle en ligne. Les accès par dossier restent plus stricts pour lui.

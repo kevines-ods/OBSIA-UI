@@ -126,8 +126,13 @@ OUTILS.append({
                        "de la personne.",
         "parameters": {
             "type": "object",
-            "properties": {"commande": {"type": "string", "description": "La commande à lancer."}},
-            "required": ["commande"],
+            "properties": {
+                "commande": {"type": "string", "description": "La commande à lancer."},
+                "explication": {"type": "string", "description":
+                                "Ce que fait la commande, en une phrase courte et en français courant, pour "
+                                "une personne qui ne lit pas le code. Elle s'affiche sur la carte d'accord."},
+            },
+            "required": ["commande", "explication"],
         },
     },
 })
@@ -529,11 +534,12 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return "Refusé : jamais de sudo — une commande qui demande des droits se donne à la personne."
     if raison := _ferme(contexte.murs, contexte.dossier):
         return _refus_du_mur(raison, "la commande")
+    explication = valeurs.get("explication")
     demande = {
         "toolCall": {
             "kind": "execute",
             "title": f"Lancer dans {contexte.dossier}",
-            "rawInput": {"command": commande},
+            "rawInput": {"command": commande, **({"description": explication} if explication else {})},
         },
         "options": _OPTIONS,
         # Marque du harnais : la commande part du dossier du projet, et le pont

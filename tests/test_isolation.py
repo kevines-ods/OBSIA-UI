@@ -759,6 +759,10 @@ def interface():
             nouveaux = lus(JOURNAL_AGENT)[avant:]
             verifier(f"sous-agent {nom} : il rend son compte, isolé",
                      fin.get("statut") == "termine" and len(nouveaux) == 1, f"{str(fin)[:400]} {nouveaux}")
+            # La fin s'annonce avant le ménage : on l'attend, sans durée fixe.
+            limite = time.monotonic() + 10
+            while nouveaux and os.path.exists(nouveaux[0]["cwd"]) and time.monotonic() < limite:
+                time.sleep(0.05)
             verifier(f"sous-agent {nom} : dans son dossier de rencontre, jeté à la fin",
                      nouveaux and os.path.dirname(nouveaux[0]["cwd"]) == os.path.realpath(f"{RENCONTRE}/{U}")
                      and not os.path.exists(nouveaux[0]["cwd"]), nouveaux)
