@@ -280,6 +280,25 @@ verifier("au plafond (appels tous différents), le tour s'arrête, se marque et 
          (t.get("plafond_harnais"), len(t.get("appels_harnais") or [])))
 verifier("… la réponse liste les appels faits", "Appels faits (25)" in (t.get("reponse") or ""), (t.get("reponse") or "")[-200:])
 
+# Accès par dossier (2026-12-26) : la règle vaut dès l'appel suivant, sans redémarrer.
+demo = os.path.join(temp, "PROJETS", "demo")
+regle = {"PROJETS/demo": {"defaut": "cache", "obsia-admin": "ecrit", "inode": os.stat(demo).st_ino}}
+with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+    json.dump({"regles": regle}, f)
+for quoi, instruction in (("lire", "Lis la note de démo."), ("terminal", "Lance cat PROJETS/demo/*; echo fini"),
+                          ("ecrire", "Écris PROJETS/demo/reserve.md")):
+    t = tour(base, autonome["id"], instruction)
+    reponse = t.get("reponse") or ""
+    verifier(f"note réservée : {quoi} ne la rend pas à la conversation",
+             "banane" not in reponse and ("Refusé" in reponse or "fini" in reponse)
+             and not os.path.exists(os.path.join(demo, "reserve.md")), reponse)
+with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+    json.dump({"regles": {"PROJETS/parti": regle["PROJETS/demo"]}}, f)
+t = tour(base, autonome["id"], "Lis la note de démo.")
+verifier("règle sans son dossier : refus qui la nomme", "PROJETS/parti" in (t.get("reponse") or "")
+         and "banane" not in (t.get("reponse") or ""), t.get("reponse"))
+os.unlink(os.path.join(donnees, "acces.json"))
+
 corps_recus.clear()
 t = tour(base, decochee["id"], "Bonjour.")
 verifier("une version décochée n'envoie aucun outil", corps_recus and "tools" not in corps_recus[0], list(corps_recus[0]) if corps_recus else None)

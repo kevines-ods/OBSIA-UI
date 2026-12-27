@@ -2217,6 +2217,22 @@ données de l'interface ; le lanceur la juge et la tient.
 
 *Hors périmètre* : les écrans, et ce que l'interface lit pour les modèles directs.
 
+## Tranche « accès par dossier, les modèles directs » (2026-12-26)
+
+Origine : un modèle direct tourne sous le compte de l'interface, aucun utilisateur Linux ne
+le borne. L'interface lui applique donc elle-même les règles.
+
+- [x] `lire`, `ecrire`, `terminal` et les serveurs MCP lancés par l'interface suivent
+  `acces.json`, en conversation et en sous-agent — `test_acces_directs`,
+  `test_harnais_session`, `test_sous_agent_direct`.
+- [x] Un modèle en ligne n'a jamais plus que le défaut, même administrateur.
+- [x] L'historique du coffre est caché à qui une note est cachée.
+- [x] Une note réservée ne laisse pas de copie dans `_MAINTENANCE/`.
+- [x] Une règle qui ne tient plus ferme tout, et le refus la nomme.
+- [ ] Sur la machine installée : `admin-qwen` lit une note réservée, un modèle en ligne non.
+
+*Hors périmètre* : les agents ACP non isolés, les serveurs MCP http, les écrans.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

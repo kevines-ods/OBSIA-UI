@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import acces, agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -216,6 +216,13 @@ def modele_local(config: Config, fournisseur: str) -> bool:
             return False
         return bool(enregistre) and module_niveaux.adresse_locale(enregistre.get("adresse", ""))
     return False
+
+
+def murs_direct(config: Config, agent: str, fournisseur: str) -> acces.Murs:
+    """Les accès par dossier d'un modèle direct, relus à chaque appel."""
+    return acces.pour_direct(config.dossier_donnees, config.chemin_coffre,
+                             isolation.UTILISATEURS.get(agent, ""), not modele_local(config, fournisseur))
+
 
 def _construire_fournisseur(
     config: Config,

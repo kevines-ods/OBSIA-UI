@@ -608,7 +608,8 @@ class AgentsMixin:
                     # O2 : le dossier de travail, jeté à la fin — pas le coffre.
                     dossier=dossier,
                     zones=commun.zones_de_lecture(self.deps.config, version["agent"], projet),
-                    socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees))
+                    socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees),
+                    murs=lambda: commun.murs_direct(self.deps.config, version["agent"], fournisseur_direct))
                 return (harnais.SousAgentDirect(
                             modele_sous, juge, self.deps.config.chemin_coffre, terminal,
                             agent=version["agent"],

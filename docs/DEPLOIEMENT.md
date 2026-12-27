@@ -263,7 +263,13 @@ dossier est renommé ou remplacé par un autre (une restauration compte), plus a
 isolé ne part, et la raison le nomme. Arrêter les agents déjà partis avant de poser une
 règle : ils ne la connaissent pas. Réserver un
 dossier plutôt qu'un fichier : un fichier caché redevient lisible s'il est remplacé pendant
-que l'agent tourne. Les agents non isolés et les modèles directs ne sont pas concernés.
+que l'agent tourne. Les agents non isolés ne sont pas concernés.
+Les modèles directs le sont : l'interface tient les mêmes règles pour `lire`, `ecrire`,
+`terminal` et les serveurs MCP qu'elle lance, à l'appel suivant, isolation réglée ou non.
+Un serveur MCP déjà ouvert quand une règle change refuse jusqu'au message suivant.
+Un modèle direct **en ligne** n'a jamais plus que le `defaut`, même pour l'agent d'un groupe
+autorisé : ce qu'il lit quitte la machine. Une note réservée s'écrit sans copie datée ni
+preview, qui la rendraient lisible ; elle doit donc être commitée avant d'être remplacée.
 L'interface et le lanceur installé vont ensemble : après la mise à jour qui apporte ces
 règles, aucun agent isolé ne part avant d'avoir relancé `installer.sh`.
 

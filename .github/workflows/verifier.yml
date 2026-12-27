@@ -441,6 +441,8 @@ jobs:
           # Un agent isolé part sous son utilisateur Linux, par le lanceur ; réglée
           # mais inutilisable, l'isolation refuse — jamais un repli (Chromium).
           lancer python3 tests/test_isolation.py
+          # Les mêmes accès par dossier, tenus par l'interface pour les modèles directs.
+          lancer python3 tests/test_acces_directs.py
           # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
           # liens refusés, un commit par agent, aucun jeton de l'interface remis.
           lancer python3 tests/test_commiter.py
