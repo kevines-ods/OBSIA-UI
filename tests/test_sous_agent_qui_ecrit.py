@@ -22,6 +22,7 @@ import http.client
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -82,7 +83,13 @@ def main():
     journal = os.path.join(racine, "journal.jsonl")
     # O2 : un sous-agent n'écrit que dans un worktree de son agent.
     dossier_ecrivain = os.path.join(racine, "worktrees", "visionnaire-essai")
-    temoin_ecrit = os.path.join(dossier_ecrivain, "ecrit-par-sous-agent.md")
+    # Celui du projet de la conversation, hors du dossier réglé (2026-12-27).
+    depot, du_projet = os.path.join(coffre, "PROJETS", "appli", "code"), os.path.join(racine, "appli", "visionnaire-essai")
+    for args in (["init", "-q", depot],
+                 ["-C", depot, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "d"],
+                 ["-C", depot, "worktree", "add", "-q", "-b", "essai", du_projet]):
+        subprocess.run(["git", *args], check=True, capture_output=True)
+    temoin_ecrit = os.path.join(du_projet, "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes"),
@@ -288,7 +295,7 @@ def main():
         # du scénario 1 y resterait — le scénario 2 partirait avec les
         # arguments du scénario 1.
         vider()
-        _, s2 = appel("POST", "/sessions", {"version": v_app["id"]})
+        _, s2 = appel("POST", "/sessions", {"version": v_app["id"], "projet": "appli"})
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_ecrit  # le faux sous-agent demande à écrire
         poser_appel({"tache": "Écris le témoin.", "chemins": [], "version": "écrivain"})
         lancer_tour(s2["id"])

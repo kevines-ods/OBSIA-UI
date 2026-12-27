@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -95,8 +97,8 @@ def requete(methode, url, corps=None):
         return exc.code, json.loads(exc.read())
 
 
-def tour(base, id_version, instruction, pendant=None):
-    _, s = requete("POST", f"{base}/sessions", {"version": id_version})
+def tour(base, id_version, instruction, pendant=None, **plus):
+    _, s = requete("POST", f"{base}/sessions", {"version": id_version, **plus})
     requete("POST", f"{base}/sessions/{s['id']}/tours", {"instruction": instruction})
     if pendant:
         pendant(s["id"])
@@ -116,6 +118,15 @@ with open(os.path.join(temp, "OBSIA", "IA", "agents", "assistant.md"), "w", enco
 os.makedirs(os.path.join(temp, "PROJETS", "demo"))
 with open(os.path.join(temp, "PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
     f.write("Le fruit du jour est la banane. ghp_A1b2C3d4E5f6G7h8I9j0KlMnOpQr")
+
+# Le projet « demo » a son dépôt, et un worktree hors du coffre.
+depot = os.path.join(temp, "PROJETS", "demo", "code")
+hors_coffre = tempfile.mkdtemp(prefix="obsia-harnais-wt-", dir="/var/tmp")
+du_projet = os.path.join(hors_coffre, "assistant-essai")
+for args in (["init", "-q", depot],
+             ["-C", depot, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "d"],
+             ["-C", depot, "worktree", "add", "-q", "-b", "essai", du_projet]):
+    subprocess.run(["git", *args], check=True, capture_output=True)
 
 modele = HTTPServer(("127.0.0.1", 0), FauxModele)
 threading.Thread(target=modele.serve_forever, daemon=True).start()
@@ -225,6 +236,19 @@ verifier("local, Autonome : ssh se demande ; refusée, rien ne tourne",
          t.get("permission"))
 
 
+os.makedirs(os.path.join(du_projet, ".github"))
+with open(os.path.join(du_projet, ".cache-secret"), "w", encoding="utf-8") as f:
+    f.write("MOTIF caché")
+for projet, attendu in (({"projet": "demo"}, True), ({}, False)):
+    cible = os.path.join(du_projet, ".github", f"essai-{attendu}.yml")
+    t = tour(base, autonome["id"], f"Écris {cible}", **projet)
+    verifier(f"{'conversation du projet' if attendu else 'sans projet'} : ecrire dans un dossier caché de son worktree, {attendu}",
+             os.path.exists(cible) == attendu and (t.get("permission") or {}).get("statut") != "en_attente", t.get("reponse"))
+t = tour(base, autonome["id"], f"Lance grep -r MOTIF {du_projet}; echo fin", projet="demo")
+verifier("… une recherche dans ce worktree saute les fichiers cachés",
+         "fin" in (t.get("reponse") or "") and "MOTIF caché" not in (t.get("reponse") or ""), t.get("reponse"))
+
+
 def arreter_la_commande(id_session, dernier):
     if (dernier.get("terminal") or {}).get("en_cours"):
         requete("POST", f"{base}/sessions/{id_session}/arret-commande", {})
@@ -281,6 +305,7 @@ verifier("une version décochée n'envoie aucun outil", corps_recus and "tools" 
 
 srv.shutdown()
 modele.shutdown()
+shutil.rmtree(hors_coffre)
 print()
 print("Toutes les vérifications passent." if not echecs else f"{echecs} échec(s).")
 sys.exit(1 if echecs else 0)

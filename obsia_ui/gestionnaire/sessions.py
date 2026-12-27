@@ -962,20 +962,18 @@ class SessionsMixin:
                                                              acces_admin=acces_admin)
                         # Une fiche illisible : aucun worktree accordé plutôt
                         # qu'un tour qui meurt (contre-relecture de #283).
-                        try:
-                            noms_agents = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
-                        except Exception:
-                            noms_agents = None
+                        noms_agents = commun.noms_des_agents(self.deps.config)
+                        projet = commun.projet_de(session)
                         terminal_du_tour = harnais.ContexteTerminal(
                             identite_relais=arbitre_reseau.identite(session.id, tour.agent or session.agent),
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
-                            zones=zones_de_lecture(self.deps.config),
+                            zones=zones_de_lecture(self.deps.config, tour.agent or session.agent, projet),
                             zones_ecriture=tuple(permissions.zones_autorisees(
                                 self.deps.config.chemin_coffre, tour.agent or session.agent,
                                 self.deps.config.dossier_worktrees,
-                                noms_agents)),
+                                noms_agents, projet)),
                             socket_relais=module_relais.chemin_socket(
                                 self.deps.config.dossier_donnees),
                             acces_distant=acces_admin,
@@ -1828,10 +1826,8 @@ class SessionsMixin:
             lecture_seule = vault.lire_agent(self.deps.config.chemin_coffre, tour.agent).read_only
         except Exception:
             lecture_seule = True
-        try:
-            noms_agents = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
-        except Exception:
-            noms_agents = None  # inconnus : aucun worktree accordé
+        noms_agents = commun.noms_des_agents(self.deps.config)
+        projet = commun.projet_de(session)
         try:
             if categorie_imposee is not None:
                 # Outil MCP d'un modèle direct (T4) : la classe vient de la
@@ -1846,6 +1842,7 @@ class SessionsMixin:
                     ecrit=permissions.porte_une_ecriture(demande),
                     noms_agents=noms_agents,
                     interdits=[self.deps.config.dossier_donnees],
+                    projet=projet,
                 )
             # Le modèle local (niveau Dangereux, secrets) : tranche D.
             verdict = module_niveaux.decider(
@@ -1863,7 +1860,7 @@ class SessionsMixin:
                 commande=str(((demande.get("toolCall") or {}).get("rawInput") or {}).get("command") or ""),
                 # Un dépôt qui déclare un filtre git exécutant : pas de liste blanche.
                 git_executant=demande.get("git_executant") is True,
-                zones=zones_de_lecture(self.deps.config),
+                zones=zones_de_lecture(self.deps.config, tour.agent, projet),
                 acces_admin=acces_admin,
                 destinations=(module_ssh_admin.agent().destinations
                               if acces_admin and module_ssh_admin.agent() else ()),
