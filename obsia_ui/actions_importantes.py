@@ -33,6 +33,8 @@ SECRET, ILLISIBLE = "secret", "illisible"
 
 #: Au-delà, une commande imbriquée ne se lit plus : elle se demande.
 PROFONDEUR = 12
+#: Au-delà, en caractères, une commande ne se lit plus : elle se demande.
+LONGUEUR = 200_000
 #: Combien de raisons la carte montre au plus.
 RAISONS = 3
 #: Où se cherche un secret écrit en clair, en caractères. Par tranches de 2000 qui
@@ -109,6 +111,8 @@ class _Lecteur:
         self.s, self.i, self.n = texte, 0, len(texte)
         self.variables = variables
         self.substitutions: list[str] = []
+        #: Un `((` resté ouvert jusqu'au bout : inutile de chercher la fin des suivants.
+        self.calcul_ouvert = False
         self.heredocs: list = []  # (commande, délimiteur, développé, tabulations)
 
     def _dollar(self) -> _Mot:
@@ -273,11 +277,12 @@ class _Lecteur:
                 fin = s.find("\n", self.i)
                 self.i = self.n if fin < 0 else fin
             elif c in ";|()\n" or (c == "&" and not s.startswith("&>", self.i)):
-                if c == "(" and s.startswith("((", self.i) and not commande.mots:
+                if c == "(" and s.startswith("((", self.i) and not commande.mots and not self.calcul_ouvert:
                     fin = _fin_de_substitution(s, self.i + 1)
                     if fin < self.n:  # `((i > 5))` : un calcul, pas une commande
                         self.i = fin + 1
                         continue
+                    self.calcul_ouvert = True
                 self.i += 1
                 if commande.mots or commande.ecrits or commande.lus:
                     if c == "\n":
@@ -318,7 +323,7 @@ class _Lecteur:
 _MOTS_CLES = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "time", "fi", "done", "esac"}
 #: Les commandes qui en lancent une autre, et leurs options à valeur.
 _ENVELOPPES = {
-    "env": {"-u", "-C", "-S", "--unset", "--chdir"}, "command": set(), "builtin": set(), "exec": {"-a"},
+    "env": {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"}, "command": set(), "builtin": set(), "exec": {"-a"},
     "nohup": set(), "setsid": set(), "nice": {"-n"}, "ionice": {"-c", "-n"}, "stdbuf": {"-i", "-o", "-e"},
     "timeout": {"-k", "-s", "--kill-after", "--signal"},
     "xargs": {"-n", "-I", "-P", "-d", "-L", "-a", "-s", "-E", "--max-args", "--max-procs", "--delimiter"},
@@ -330,6 +335,10 @@ _ENVOIS = {"nc", "ncat", "netcat", "socat", "telnet", "ftp", "mail", "mailx", "s
 _ARRETS = {"reboot", "shutdown", "poweroff", "halt", "pkill", "killall"}
 _LECTEURS = {"cat", "head", "tail", "less", "more", "cp", "mv", "base64", "xxd", "od", "hexdump", "strings", "grep",
              "sed", "awk", "sort", "tac", "nl", "cut", "source", ".", "tee", "dd", "diff"}
+#: Ce qui porte des identifiants, au-delà des noms de `permissions`.
+_FICHIERS_D_IDENTIFIANTS = {".netrc", ".npmrc", ".pypirc", ".pgpass", ".my.cnf", ".git-credentials", ".vault-token",
+                            ".credentials.json", ".dockercfg"}
+_DOSSIERS_D_IDENTIFIANTS = (".config/gh", ".config/sops", ".config/age", ".config/gcloud", ".config/rclone")
 #: Par commande qui pilote des services : ce qui ne fait que lire.
 _LECTURES_DE_SERVICE = {
     "systemctl": {"status", "show", "cat", "help", "get-default", "list-*", "is-*"},
@@ -397,6 +406,8 @@ class _Juge:
         self.brouillons = {os.path.realpath(d) for d in BROUILLONS}
         self.variables = {"HOME": _Mot(os.path.expanduser("~"))}
         self.trouves: list[tuple[str, str]] = []
+        #: Les liens que la commande pose : ils n'existent pas encore, rien ne les résout.
+        self.liens: list[str] = []
 
     def noter(self, genre: str, raison: str) -> None:
         if (genre, raison) not in self.trouves and len(self.trouves) < 20:
@@ -411,6 +422,9 @@ class _Juge:
             return mot.texte
         return os.path.join(self.dossier, mot.texte) if self.dossier else None
 
+    def _par_un_lien_neuf(self, chemin: str) -> bool:
+        return any(_sous(os.path.normpath(chemin), lien) for lien in self.liens)
+
     def supprimer(self, mot: _Mot, montre: str = "") -> None:
         montre = montre or mot.texte
         if mot.opaque and mot.debut.rsplit(os.sep, 1)[-1]:
@@ -419,7 +433,7 @@ class _Juge:
         elif mot.opaque and mot.debut.endswith(os.sep):
             mot = _Mot(mot.debut.rstrip(os.sep))
         chemin = self._absolu(mot)
-        if chemin is None:
+        if chemin is None or self._par_un_lien_neuf(chemin):
             self.noter(SUPPRESSION, "elle supprime des fichiers que je ne peux pas situer")
             return
         # Un lien se supprime lui-même : seul son dossier se résout.
@@ -438,6 +452,9 @@ class _Juge:
         chemin = self._absolu(mot)
         if chemin is None:
             return
+        if self._par_un_lien_neuf(chemin):
+            self.noter(HORS_ZONE, f"elle écrit dans « {mot.texte} » par un lien qu'elle vient de poser")
+            return
         reel = os.path.realpath(chemin)
         if chemin in ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty") or chemin.startswith("/dev/fd/"):
             return
@@ -447,11 +464,21 @@ class _Juge:
     def lire(self, mot: _Mot) -> None:
         """Un fichier de secret lu par une commande."""
         texte = mot.texte.split("=", 1)[1] if re.match(r"(if|--[a-z-]+)=", mot.texte) else mot.texte
-        if not texte or len(texte) > 4096:
+        if not texte or len(texte) > 4096 or texte.startswith("-"):
             return
         parties = [p for p in texte.split("/") if p]
         nom = parties[-1].lower() if parties else ""
         cache = any(p in permissions._CACHES_SECRETS and p != ".git" for p in parties)
+        # Le jeton de push peut vivre dans l'adresse du dépôt distant.
+        cache = cache or (nom in ("config", "credentials") and ".git" in parties)
+        # Plus étroit que l'outil `lire`, qui refuse tout élément caché : par une
+        # commande, `~/.config/systemd` ou `~/.claude` se consultent couramment.
+        chemin = self._absolu(mot if texte == mot.texte else _Mot(texte, mot.opaque))
+        if chemin is not None:
+            chemin = os.path.normpath(chemin)
+            cache = cache or os.path.basename(chemin) in _FICHIERS_D_IDENTIFIANTS \
+                or any(f"{os.sep}{d}{os.sep}" in chemin + os.sep for d in _DOSSIERS_D_IDENTIFIANTS) \
+                or any(_sous(chemin, r) for r in permissions._RACINES_SECRETES if r not in ("/proc", "/sys", "/dev"))
         nomme = "/" in texte or nom.startswith((".", "id_")) or "." in nom
         secret = nom in permissions._NOMS_SECRETS or nom.startswith(permissions._PREFIXES_SECRETS) \
             or nom.endswith(permissions._SUFFIXES_SECRETS)
@@ -505,7 +532,7 @@ class _Juge:
         if nom in ("export", "local", "declare", "readonly"):
             self.mots([m for m in reste if _AFFECTATION.match(m.texte)], [], profondeur + 1)
             return
-        if nom == "cd":
+        if nom in ("cd", "pushd"):
             _, cibles = _options_et_arguments(reste)
             if not cibles:
                 self.dossier = os.path.expanduser("~") if not reste else None
@@ -554,12 +581,20 @@ class _Juge:
             self.noter(PUBLICATION, f"elle publie (`{nom} {reste[0].texte}`)")
 
     def _enveloppe(self, nom, reste, entrees, profondeur) -> None:
-        a_valeur, k = _ENVELOPPES[nom], 0
+        a_valeur, k, avant = _ENVELOPPES[nom], 0, self.dossier
         while k < len(reste) and reste[k].texte.startswith("-") and len(reste[k].texte) > 1:
+            option, _, valeur = reste[k].texte.partition("=")
+            valeur = _Mot(valeur) if valeur else (reste[k + 1] if k + 1 < len(reste) else _Mot("", True))
+            if nom == "env" and option in ("-C", "--chdir"):
+                self.dossier = self._absolu(valeur)
+            elif nom == "env" and option in ("-S", "--split-string"):
+                self.texte(valeur.texte, profondeur + 1)
             k += 2 if reste[k].texte in a_valeur else 1
         if nom == "timeout":
             k += 1
         self.mots(reste[k:], entrees, profondeur + 1, par_xargs=nom == "xargs")
+        if nom == "env":  # le dossier d'`env` ne vaut que pour ce qu'il lance
+            self.dossier = avant
 
     # -- supprimer
 
@@ -597,11 +632,14 @@ class _Juge:
     # -- git et GitHub
 
     def _c_git(self, reste) -> None:
-        k = 0
+        k, avant = 0, self.dossier
         while k < len(reste) and reste[k].texte.startswith("-"):
+            if reste[k].texte == "-C" and k + 1 < len(reste):
+                self.dossier = self._absolu(reste[k + 1])
             if reste[k].texte == "-c" and k + 1 < len(reste) and "sshcommand" in reste[k + 1].texte.lower():
                 self.noter(AUTRE_MACHINE, "elle change la commande ssh que git lance")
             k += 2 if reste[k].texte in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+        ici, self.dossier = self.dossier, avant
         if k >= len(reste):
             return
         sous, suite = reste[k].texte, reste[k + 1:]
@@ -611,6 +649,14 @@ class _Juge:
         if sous == "push":
             self._push(options, textes)
             return
+        if sous == "rm" and "--cached" not in options:
+            self.dossier = ici
+            for mot in arguments:
+                self.supprimer(mot)
+            self.dossier = avant
+            return
+        if sous == "config" and len(textes) > 1 and any("sshcommand" in t.lower() for t in textes[:2]):
+            self.noter(AUTRE_MACHINE, "elle change la commande ssh que git lance")
         efface = (
             (sous == "reset" and "--hard" in options)
             or (sous == "clean" and (_courte(options, "f") or "--force" in options) and not _courte(options, "n"))
@@ -662,7 +708,8 @@ class _Juge:
                 elif re.match(r"-X.|--method=", texte):
                     methode = re.sub(r"^(-X|--method=)", "", texte)
             champs = any(re.match(r"(-f|-F|--field|--raw-field|--input)", t) for t in bruts)
-            if action == "graphql" and not any("mutation" in t for t in bruts):
+            en_fichier = any(t.startswith("--input") or "=@" in t for t in bruts)
+            if action == "graphql" and not en_fichier and not any("mutation" in t for t in bruts):
                 return
             if methode.upper() not in ("", "GET", "HEAD") or (champs and not methode):
                 self.noter(PUBLICATION, "elle modifie quelque chose sur GitHub (`gh api`)")
@@ -794,7 +841,17 @@ class _Juge:
             for mot in arguments:
                 self.ecrire(mot)
 
-    _c_install = _c_ln = _c_cp
+    _c_install = _c_cp
+
+    def _c_ln(self, reste) -> None:
+        self._c_cp(reste)
+        _, arguments = _options_et_arguments(reste, ("-t", "-S"))
+        if not arguments:
+            return
+        cible = arguments[-1] if len(arguments) > 1 else _Mot(os.path.basename(arguments[0].texte))
+        chemin = self._absolu(cible)
+        if chemin is not None:
+            self.liens.append(os.path.normpath(chemin))
 
     def _c_mv(self, reste) -> None:
         self._c_cp(reste, deplace=True)
@@ -825,6 +882,8 @@ def juger(commande: str, *, dossier: str = "", zones=(), worktrees=()) -> tuple[
     `dossier` : là où elle part. `zones` : où l'agent écrit. `worktrees` : où il
     supprime librement, avec le dossier temporaire du système. Plusieurs actions :
     le type de la première, et les raisons jointes (`RAISONS` au plus)."""
+    if len(str(commande or "")) > LONGUEUR:
+        return ILLISIBLE, "elle est trop longue pour que je la lise"
     juge = _Juge(dossier, zones, worktrees)
     try:
         juge.texte(str(commande or ""))

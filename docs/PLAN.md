@@ -2304,8 +2304,8 @@ Une PR par tranche.
 
 - 2026-12-27 · P1 · en Autonome, la carte vient des seules actions importantes et dit
   pourquoi ; la liste blanche des modèles en ligne ne décide plus ; lire hors du coffre
-  passe, un secret non · `test_actions_importantes` vu rouge puis vert, 24 cassures sur
-  24. Rejoué à blanc sur 717 vraies commandes : 37 cartes (5 %). Choix faits en route : `/tmp` et
+  passe, un secret non · `test_actions_importantes` vu rouge puis vert, 34 cassures sur
+  34. Relecture du `contradicteur` : six constats reproduits et corrigés. Rejoué à blanc sur 735 vraies commandes : 37 cartes (5 %). Choix faits en route : `/tmp` et
   `~/.cache/obsia-essais` sont libres ; ouvrir, modifier et
   commenter une PR passent ; lire un fichier de clé ou écrire une clé en clair pose une
   carte. Restent avec leur carte les outils qu'un agent en ligne de commande ne nomme

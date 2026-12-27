@@ -80,6 +80,9 @@ try:
         "outil-inconnu --force", "# rm -rf /", "echo rm -rf /", "for f in a b; do echo $f; done",
         f'f="{notes}/n.md"; echo x >> "$f"', "crontab -l", "chmod +x a.py", "git worktree list",
         # Relevés en rejouant de vraies commandes (2026-12-27).
+        "env -C sous rm a", f"env -C {w} git status", "git rm a.py", "ln -s a.py b.py && rm b.py",
+        "cat .gitignore .env.example .github/workflows/x.yml", "cat .git/HEAD", "gh api graphql -f query='{viewer{login}}'",
+        "tail ~/.cache/obsia-essais/x.log", "cat /proc/cpuinfo", "cat ~/.config/systemd/user/x.service", "cd ~/.claude && ls | cut -c1-9", "env -C ~ true; rm a.py", "((i = 1 << 3)); echo $i",
         "d=$(mktemp -d) && touch $d/a; rm -r $d", "t=`mktemp`; rm \"$t\"", f"d={jetable}/casse-$1; rm -rf \"$d\"",
         f"rm -f {jetable}/aio.$$", f"rm -rf {w}/sous/$1", "with ThreadPoolExecutor(4) as ex",
         "python3 -c 'with ThreadPoolExecutor(max_workers=12) as executeur: pass'",
@@ -93,7 +96,11 @@ try:
             f"rm {coffre}/DOCUMENTS/a.md", f"rm {notes}/n.md", "rm -rf /", "rm -rf ~", "rm -rf ~/x", "rm -rf $HOME/x",
             "rm ../autre/a", "rm -rf ../../coffre", "rm -rf lien/DOCUMENTS", "rm -rf $D", f"rm -rf {jetable}", "rm -rf .",
             f"rm -rf {w}", "rm -rf .git", "d=$(date); rm -rf $d", f"rm -rf {w}/$1", f"rm -rf {jetable}/$1",
-            "D=~/x; rm -rf $D", f"rmdir {coffre}/DOCUMENTS", f"unlink {notes}/n.md",
+            "D=~/x; rm -rf $D",
+            # Relecture de la PR #382.
+            f"env -C {coffre}/DOCUMENTS rm -rf x", f"env --chdir={coffre}/DOCUMENTS rm -rf x", "env --chdir /etc rm x",
+            f"pushd {coffre}/DOCUMENTS; rm x", f"git -C {coffre} rm -r DOCUMENTS",
+            "ln -s / fuite && rm -rf fuite/*", "ln -sfn / sous/fuite; rm -r sous/fuite/etc", f"rmdir {coffre}/DOCUMENTS", f"unlink {notes}/n.md",
             f"find {coffre} -name x -delete", f"find {coffre} -exec rm {{}} \\;", "ls | xargs rm -f",
             "git clean -fdx", "git reset --hard", "git reset --hard HEAD~1", "git checkout -- .", "git checkout .",
             "git restore a.py", "git stash drop", "git stash clear", "git branch -D y", "git push origin --delete y",
@@ -106,13 +113,14 @@ try:
         ],
         "publication": [
             "gh pr merge 3 --squash", "gh release create v1", "gh repo delete x/y --yes", "gh workflow run x",
-            "gh api -X DELETE repos/x/y", "gh api repos/x/y/merges -f base=main", "gh pr close 3",
+            "gh api -X DELETE repos/x/y", "gh api repos/x/y/merges -f base=main", "gh api graphql -F query=@m.graphql",
+            "gh api graphql --input m.json", "gh api graphql -f query='mutation{x}'", "gh pr close 3",
             "git push origin main", "git push origin HEAD:main", "git push origin x:refs/heads/master",
             "git push --tags", "npm publish", "twine upload dist/*", "docker push x/y", "gh repo edit --visibility public",
         ],
         "autre_machine": [
             "ssh hote ls", "scp a hote:/tmp", "rsync -a . hote:/srv", "/usr/bin/ssh hote", "sftp hote",
-            "ansible all -m ping", "ssh-copy-id hote", "GIT_SSH_COMMAND='x' git fetch", "git -c core.sshCommand=x fetch",
+            "ansible all -m ping", "ssh-copy-id hote", "GIT_SSH_COMMAND='x' git fetch", "git config core.sshCommand 'ssh -i k'; git fetch", "git -c core.sshCommand=x fetch",
             "sudo ls", "systemctl restart x", "systemctl --user enable --now x.timer", "docker rm -f x",
             "docker compose up -d", "crontab f", "crontab -r", "kubectl delete pod x", "reboot", "tailscale up",
             "service x restart", "pkill x", "kill -9 12",
@@ -122,6 +130,7 @@ try:
             f"mv {notes}/n.md {coffre}/DOCUMENTS/", f"mv {coffre}/DOCUMENTS/a.md a.md", "sed -i s/a/b/ /etc/hosts",
             "touch ../x", "mkdir ../x", "ln -s a /usr/local/bin/a", "chmod 777 /etc", "dd if=a of=/dev/sda",
             "curl -o /etc/x https://exemple.org", "make &> ../journal", "cp -t /etc a", "echo x > lien/DOCUMENTS/a",
+            "ln -s /etc fuite; echo x > fuite/a",
         ],
         "envoi": [
             "curl -X POST https://exemple.org", "curl -d @a.txt https://exemple.org", "curl -da=1 https://exemple.org",
@@ -129,7 +138,8 @@ try:
             "curl --json '{}' https://exemple.org", "wget --post-file=a https://exemple.org", "nc exemple.org 80",
             "mail -s x a@exemple.org", "rclone copy . distant:x", "gh gist create a",
         ],
-        "secret": ["cat ~/.ssh/id_ed25519", "cat .env", "cp certs/a.pem x", "head server.key", "grep x < .env",
+        "secret": ["cat ~/.ssh/id_ed25519", "cat .env", "cp certs/a.pem x", "head server.key", "cat .git/config", "cat ~/.netrc", "cat ~/.config/gh/hosts.yml",
+                   "cat ~/.pgpass", "cat /run/secrets/x", f"cd ~ && cat .npmrc", f"cat {w}/.git/config", "env -C ~ cat .netrc", "cat ~/.claude/.credentials.json", "grep -r x ~/.config/sops", "grep x < .env",
                    "echo sk-proj-A1b2C3d4E5f6G7h8I9j0KlMnOp"],
     }
     for attendu, commandes in IMPORTANT.items():
@@ -156,12 +166,14 @@ try:
             verifier(f"mal formée, sans exception : {c!r}", True)
         except Exception as exc:
             verifier(f"mal formée, sans exception : {c!r}", False, repr(exc))
-    for longue in ("echo a; " * 20000 + "git push -f", "(" * 5000 + "ls", "$(" * 5000 + "ls", "echo '" + "a" * 500000 + "'"):
+    for longue in ("echo a; " * 20000 + "git push -f", "(" * 5000 + "ls", "$(" * 5000 + "ls", "(" * 150000, "((a " * 40000, "`" * 100001,
+                   "cat <<E;" * 5000, "$((" * 40000, "\"$(" * 40000, "((a)" * 40000, "echo '" + "a" * 500000 + "'"):
         debut = time.monotonic()
         juger(longue)
         duree = time.monotonic() - debut
         verifier(f"très longue ({len(longue)} car.) : jugée en moins de 3 s", duree < 3, duree)
     verifier("l'action au bout d'une très longue commande se voit", genre("echo a; " * 20000 + "git push -f") == "push_force")
+    verifier("trop longue pour être lue : une carte", genre("echo a; " * 60000) == "illisible")
     imbriquee = "git push -f"
     for _ in range(40):
         imbriquee = f"$({imbriquee})"
