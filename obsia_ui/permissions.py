@@ -54,19 +54,29 @@ def a_son_depot(chemin_coffre: str, projet: str) -> bool:
     return bool(_depots_du_projet(chemin_coffre, projet))
 
 
+def _noms(dossier: str) -> list[str]:
+    """Son contenu, trié ; rien s'il ne se liste pas : aucun worktree plutôt qu'un tour qui meurt."""
+    try:
+        return sorted(os.listdir(dossier))
+    except OSError:
+        return []
+
+
 def _worktrees_du_depot(dossier_git: str) -> list[str]:
     """Les worktrees que ce dépôt enregistre et qui le désignent en retour : un dossier
-    remis à la place d'un worktree supprimé n'en est plus un."""
+    remis à la place d'un worktree supprimé n'en est plus un, un lien symbolique non plus."""
     registre = os.path.join(dossier_git, "worktrees")
     trouves = []
-    for nom in sorted(os.listdir(registre)) if os.path.isdir(registre) else []:
+    for nom in _noms(registre):
         try:
             with open(os.path.join(registre, nom, "gitdir"), encoding="utf-8") as f:
                 lien = f.read().strip()
             with open(lien, encoding="utf-8") as f:
                 retour = f.read().strip().removeprefix("gitdir: ")
-            if os.path.isabs(lien) and os.path.realpath(retour) == os.path.realpath(os.path.join(registre, nom)):
-                trouves.append(os.path.dirname(lien))
+            dossier = os.path.dirname(lien)
+            if (os.path.isabs(lien) and os.path.basename(lien) == ".git" and not os.path.islink(dossier)
+                    and os.path.realpath(retour) == os.path.realpath(os.path.join(registre, nom))):
+                trouves.append(dossier)
         except (OSError, ValueError):
             continue
     return trouves
@@ -84,10 +94,8 @@ def worktrees_de(chemin_coffre: str, nom_agent: str, dossier_worktrees: str, nom
     depots = _depots_du_projet(chemin_coffre, projet)
     if depots:
         candidats = [w for d in depots for w in _worktrees_du_depot(d)]
-    elif dossier_worktrees and os.path.isdir(dossier_worktrees):
-        candidats = [os.path.join(dossier_worktrees, n) for n in sorted(os.listdir(dossier_worktrees))]
     else:
-        return []
+        candidats = [os.path.join(dossier_worktrees, n) for n in _noms(dossier_worktrees)] if dossier_worktrees else []
     plus_longs = tuple(n + "-" for n in noms_agents if n != nom_agent and n.startswith(nom_agent + "-"))
     return [_norme(c) for c in candidats if os.path.basename(c).startswith(nom_agent + "-")
             and not os.path.basename(c).startswith(plus_longs)]

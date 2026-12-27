@@ -123,10 +123,21 @@ os.makedirs(maison)
 detourne = worktree(appli, "appli-wt", "batisseur-detourne")
 shutil.rmtree(detourne)
 os.symlink(maison, detourne)
-verifier("un lien mis à sa place non plus", categorie(maison, "Appli") == "ecriture_hors_zone")
+with open(os.path.join(maison, ".git"), "w", encoding="utf-8") as f:
+    f.write(f"gitdir: {appli}/.git/worktrees/batisseur-detourne\n")
+verifier("un lien mis à sa place non plus, même s'il désigne le dépôt en retour",
+         categorie(maison, "Appli") == "ecriture_hors_zone")
+os.makedirs(os.path.join(temp, "batisseur-forge"))
+with open(os.path.join(temp, "batisseur-forge/note"), "w", encoding="utf-8") as f:
+    f.write(f"gitdir: {appli}/.git/worktrees/forge\n")
+os.makedirs(os.path.join(appli, ".git/worktrees/forge"))
+with open(os.path.join(appli, ".git/worktrees/forge/gitdir"), "w", encoding="utf-8") as f:
+    f.write(os.path.join(temp, "batisseur-forge/note"))
+verifier("ni un enregistrement qui désigne autre chose qu'un `.git`",
+         categorie(os.path.join(temp, "batisseur-forge"), "Appli") == "ecriture_hors_zone")
 with open(os.path.join(appli, ".git/worktrees/batisseur-perime/gitdir"), "wb") as f:
     f.write(b"\xff\x00")
-verifier("un enregistrement illisible n'ouvre rien et ne casse rien", categorie(a_moi, "Appli") == "ecriture_zone")
+verifier("un enregistrement illisible ne ferme pas les autres worktrees", categorie(a_moi, "Appli") == "ecriture_zone")
 
 # --- 4. d'où vient le projet ------------------------------------------------------
 for chantier, declare, attendu in (("PROJETS/Appli/carnets/2026-12-27-x.md", "Autre", "Appli"), ("", "Autre", "Autre"),
@@ -150,6 +161,27 @@ verifier("modèle direct : lit dans le coffre et le worktree du projet, pas aill
          set(zones) == {coffre, a_moi}, zones)
 verifier("… sans projet, le coffre et le dossier réglé",
          set(commun.zones_de_lecture(config, "batisseur", "")) == {coffre, reglage})
+
+vrai_listdir = os.listdir
+
+
+def listdir_refuse(chemin="."):
+    if str(chemin).endswith("worktrees") or str(chemin) == reglage:
+        raise PermissionError(13, "refusé", chemin)
+    return vrai_listdir(chemin)
+
+
+os.listdir = listdir_refuse
+try:
+    for projet, attendu in (("Appli", {coffre}), ("", {coffre, reglage})):
+        try:
+            rendu = set(commun.zones_de_lecture(config, "batisseur", projet)), categorie(a_moi, projet)
+        except OSError as exc:
+            rendu = repr(exc)
+        verifier(f"liste des worktrees illisible, projet « {projet} » : aucun ne s'ouvre, le tour continue",
+                 rendu == (attendu, "ecriture_hors_zone"), rendu)
+finally:
+    os.listdir = vrai_listdir
 
 # --- 6. la porte des demandes d'une conversation ----------------------------------------
 statuts = []
