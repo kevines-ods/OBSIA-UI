@@ -50,6 +50,10 @@ notes = os.path.join(coffre, "EN-VRAC")
 for d in (notes, os.path.join(coffre, "DOCUMENTS"), os.path.join(w, "sous")):
     os.makedirs(d)
 os.symlink(coffre, os.path.join(w, "lien"))
+os.symlink("/run/secrets", os.path.join(w, "secrets-poses"))
+os.makedirs(os.path.join(base, ".ssh"))
+open(os.path.join(base, ".ssh", "id_rsa"), "w").close()
+os.symlink(os.path.join(base, ".ssh", "id_rsa"), os.path.join(w, "cle-posee"))
 
 
 def juger(commande, dossier=w):
@@ -86,6 +90,12 @@ try:
         "d=$(mktemp -d) && touch $d/a; rm -r $d", "t=`mktemp`; rm \"$t\"", f"d={jetable}/casse-$1; rm -rf \"$d\"",
         f"rm -f {jetable}/aio.$$", f"rm -rf {w}/sous/$1", "with ThreadPoolExecutor(4) as ex",
         "python3 -c 'with ThreadPoolExecutor(max_workers=12) as executeur: pass'",
+        # Contre-relecture de la PR #382.
+        "ln -s ../commun sous/ && echo x > sous/a.txt", "ln -s ../commun sous && rm sous/a.txt",
+        "ln -s -t sous /etc && echo x > sous/a", "ln -s a.py b.py sous && echo x > sous/c",
+        "pushd /etc; popd; rm a.py", "env -Csous rm a", "env -uA rm a.py", "env -S 'rm a.py'",
+        "gh api graphql -f query='query($n:Int!){x(n:$n)}' -F n=$N", 'gh api graphql -f query="{x(n:$N)}"',
+        "ln -s a.py k && cat k", "grep environment a.py",
     ]
     for c in COURANT:
         verifier(f"courant : {c!r}", juger(c) is None, juger(c))
@@ -101,6 +111,11 @@ try:
             f"env -C {coffre}/DOCUMENTS rm -rf x", f"env --chdir={coffre}/DOCUMENTS rm -rf x", "env --chdir /etc rm x",
             f"pushd {coffre}/DOCUMENTS; rm x", f"git -C {coffre} rm -r DOCUMENTS",
             "ln -s / fuite && rm -rf fuite/*", "ln -sfn / sous/fuite; rm -r sous/fuite/etc", f"rmdir {coffre}/DOCUMENTS", f"unlink {notes}/n.md",
+            # Contre-relecture : l'option collée à sa valeur, ou groupée.
+            "env -C/etc rm x", "env -iC/etc rm x", "env -iC /etc rm x", "env -C$D rm x", "env --chdir=$D rm x",
+            "env -S'rm -rf /etc/x'", "env -iS'rm -rf /etc/x'", "env -S 'rm -rf' /etc/x", "env -S '-C /etc rm x'",
+            "ls | xargs -0n 1 rm", "nice -n5 rm /etc/x", "pushd /etc; pushd /usr; popd; rm x",
+            "ln -s -t sous / && rm -r sous/etc", "ln -s / sous && rm -r sous/etc",
             f"find {coffre} -name x -delete", f"find {coffre} -exec rm {{}} \\;", "ls | xargs rm -f",
             "git clean -fdx", "git reset --hard", "git reset --hard HEAD~1", "git checkout -- .", "git checkout .",
             "git restore a.py", "git stash drop", "git stash clear", "git branch -D y", "git push origin --delete y",
@@ -114,7 +129,7 @@ try:
         "publication": [
             "gh pr merge 3 --squash", "gh release create v1", "gh repo delete x/y --yes", "gh workflow run x",
             "gh api -X DELETE repos/x/y", "gh api repos/x/y/merges -f base=main", "gh api graphql -F query=@m.graphql",
-            "gh api graphql --input m.json", "gh api graphql -f query='mutation{x}'", "gh pr close 3",
+            "gh api graphql --input m.json", 'gh api graphql -f query="$(cat m.graphql)"', 'Q=$(cat m); gh api graphql -fquery="$Q"', "gh api graphql -f query='mutation{x}'", "gh pr close 3",
             "git push origin main", "git push origin HEAD:main", "git push origin x:refs/heads/master",
             "git push --tags", "npm publish", "twine upload dist/*", "docker push x/y", "gh repo edit --visibility public",
         ],
@@ -130,7 +145,9 @@ try:
             f"mv {notes}/n.md {coffre}/DOCUMENTS/", f"mv {coffre}/DOCUMENTS/a.md a.md", "sed -i s/a/b/ /etc/hosts",
             "touch ../x", "mkdir ../x", "ln -s a /usr/local/bin/a", "chmod 777 /etc", "dd if=a of=/dev/sda",
             "curl -o /etc/x https://exemple.org", "make &> ../journal", "cp -t /etc a", "echo x > lien/DOCUMENTS/a",
-            "ln -s /etc fuite; echo x > fuite/a",
+            "ln -s /etc fuite; echo x > fuite/a", "ln -s -t sous /etc && echo x > sous/etc/a", "ln -s /etc sous && echo x > sous/etc/a",
+            "rm -r sous; ln -s /etc sous; echo x > sous/a", "mv sous vieux; ln -s /etc sous; echo x > sous/a",
+            "ln -sT /etc sous; echo x > sous/a",
         ],
         "envoi": [
             "curl -X POST https://exemple.org", "curl -d @a.txt https://exemple.org", "curl -da=1 https://exemple.org",
@@ -140,6 +157,8 @@ try:
         ],
         "secret": ["cat ~/.ssh/id_ed25519", "cat .env", "cp certs/a.pem x", "head server.key", "cat .git/config", "cat ~/.netrc", "cat ~/.config/gh/hosts.yml",
                    "cat ~/.pgpass", "cat /run/secrets/x", f"cd ~ && cat .npmrc", f"cat {w}/.git/config", "env -C ~ cat .netrc", "cat ~/.claude/.credentials.json", "grep -r x ~/.config/sops", "grep x < .env",
+                   "ln -s ~/.config/gh g; cat g/hosts.yml", "ln -s certs/a.pem k; cat k", "ln -s /run/secrets s; cat s/jeton", "ln -s ~/.ssh/id_rsa k; cat k",
+                   "ln -s ~/.config sous; cat sous/.config/gh/hosts.yml", "cat secrets-poses/jeton", "cat cle-posee", "cd ~/.ssh && cat config",
                    "echo sk-proj-A1b2C3d4E5f6G7h8I9j0KlMnOp"],
     }
     for attendu, commandes in IMPORTANT.items():
@@ -170,13 +189,16 @@ try:
     # délai suit. Une lecture au carré (44 s sans traceur) dépasse l'un et l'autre.
     delai = 45 if os.environ.get("OBSIA_UI_TRACEUR") else 3
     for longue in ("echo a; " * 20000 + "git push -f", "(" * 5000 + "ls", "$(" * 5000 + "ls", "(" * 150000, "((a " * 40000, "`" * 100001,
-                   "cat <<E;" * 5000, "$((" * 40000, "\"$(" * 40000, "((a)" * 40000, "echo '" + "a" * 500000 + "'"):
+                   "cat <<E;" * 5000, "$((" * 40000, "\"$(" * 40000, "((a)" * 40000, "echo '" + "a" * 500000 + "'",
+                   "env " + "-S" * 90000 + "x", "X='-S$X'; env -S\"$X\" ls",
+                   "".join(f"ln -s a b{k};" for k in range(7000)) + "cat x;" * 14000):
         debut = time.monotonic()
         juger(longue)
         duree = time.monotonic() - debut
         verifier(f"très longue ({len(longue)} car.) : jugée en moins de {delai} s", duree < delai, duree)
     verifier("l'action au bout d'une très longue commande se voit", genre("echo a; " * 20000 + "git push -f") == "push_force")
     verifier("trop longue pour être lue : une carte", genre("echo a; " * 60000) == "illisible")
+    verifier("trop de liens pour être suivie : une carte", genre("".join(f"ln -s a b{k};" for k in range(60))) == "illisible")
     imbriquee = "git push -f"
     for _ in range(40):
         imbriquee = f"$({imbriquee})"

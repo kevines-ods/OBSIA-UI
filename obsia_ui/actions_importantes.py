@@ -35,6 +35,8 @@ SECRET, ILLISIBLE = "secret", "illisible"
 PROFONDEUR = 12
 #: Au-delà, en caractères, une commande ne se lit plus : elle se demande.
 LONGUEUR = 200_000
+#: Combien de liens posés par une même commande se suivent ; au-delà, elle se demande.
+LIENS = 50
 #: Combien de raisons la carte montre au plus.
 RAISONS = 3
 #: Où se cherche un secret écrit en clair, en caractères. Par tranches de 2000 qui
@@ -407,7 +409,11 @@ class _Juge:
         self.variables = {"HOME": _Mot(os.path.expanduser("~"))}
         self.trouves: list[tuple[str, str]] = []
         #: Les liens que la commande pose : ils n'existent pas encore, rien ne les résout.
-        self.liens: list[str] = []
+        #: Chacun avec ce qu'il vise, ou `None` si cela ne se sait pas.
+        self.liens: list[tuple[str, str | None]] = []
+        #: Ce que la commande a déjà ôté : le disque le montre encore.
+        self.otes: set[str] = set()
+        self.pile: list[str | None] = []  # les dossiers laissés par `pushd`
 
     def noter(self, genre: str, raison: str) -> None:
         if (genre, raison) not in self.trouves and len(self.trouves) < 20:
@@ -423,7 +429,16 @@ class _Juge:
         return os.path.join(self.dossier, mot.texte) if self.dossier else None
 
     def _par_un_lien_neuf(self, chemin: str) -> bool:
-        return any(_sous(os.path.normpath(chemin), lien) for lien in self.liens)
+        return any(_sous(os.path.normpath(chemin), lien) for lien, _ in self.liens)
+
+    def _lus(self, chemin: str) -> list[str]:
+        """Les chemins qu'une lecture de `chemin` peut atteindre : lui, puis à travers les liens."""
+        chemin = os.path.normpath(chemin)
+        lus = [chemin]
+        for lien, vise in self.liens:
+            if vise is not None and (chemin == lien or _sous(chemin, lien)):
+                lus.append(os.path.normpath(vise + chemin[len(lien):]))
+        return lus + [os.path.realpath(c) for c in lus]
 
     def supprimer(self, mot: _Mot, montre: str = "") -> None:
         montre = montre or mot.texte
@@ -436,6 +451,7 @@ class _Juge:
         if chemin is None or self._par_un_lien_neuf(chemin):
             self.noter(SUPPRESSION, "elle supprime des fichiers que je ne peux pas situer")
             return
+        self.otes.add(os.path.normpath(chemin))
         # Un lien se supprime lui-même : seul son dossier se résout.
         nu = chemin.rstrip(os.sep) or os.sep
         tete, nom = os.path.split(nu)
@@ -474,15 +490,19 @@ class _Juge:
         # Plus étroit que l'outil `lire`, qui refuse tout élément caché : par une
         # commande, `~/.config/systemd` ou `~/.claude` se consultent couramment.
         chemin = self._absolu(mot if texte == mot.texte else _Mot(texte, mot.opaque))
-        if chemin is not None:
-            chemin = os.path.normpath(chemin)
-            cache = cache or os.path.basename(chemin) in _FICHIERS_D_IDENTIFIANTS \
-                or any(f"{os.sep}{d}{os.sep}" in chemin + os.sep for d in _DOSSIERS_D_IDENTIFIANTS) \
-                or any(_sous(chemin, r) for r in permissions._RACINES_SECRETES if r not in ("/proc", "/sys", "/dev"))
+        lus = self._lus(chemin) if chemin is not None else []
+        for lu in lus:
+            elements = lu.split(os.sep)
+            cache = cache or elements[-1] in _FICHIERS_D_IDENTIFIANTS \
+                or any(e in permissions._CACHES_SECRETS and e != ".git" for e in elements) \
+                or (elements[-1] in ("config", "credentials") and ".git" in elements) \
+                or any(f"{os.sep}{d}{os.sep}" in lu + os.sep for d in _DOSSIERS_D_IDENTIFIANTS) \
+                or any(_sous(lu, r) for r in permissions._RACINES_SECRETES if r not in ("/proc", "/sys", "/dev"))
         nomme = "/" in texte or nom.startswith((".", "id_")) or "." in nom
-        secret = nom in permissions._NOMS_SECRETS or nom.startswith(permissions._PREFIXES_SECRETS) \
-            or nom.endswith(permissions._SUFFIXES_SECRETS)
-        if cache or (nomme and secret):
+        # Le nom d'arrivée compte aussi quand un lien mène ailleurs.
+        noms = [nom] * nomme + [os.path.basename(lu).lower() for lu in lus if os.path.basename(lu).lower() != nom]
+        if cache or any(n in permissions._NOMS_SECRETS or n.startswith(permissions._PREFIXES_SECRETS)
+                        or n.endswith(permissions._SUFFIXES_SECRETS) for n in noms):
             self.noter(SECRET, f"elle peut lire un secret : « {mot.texte} »")
 
     # -- les textes et les commandes
@@ -534,10 +554,15 @@ class _Juge:
             return
         if nom in ("cd", "pushd"):
             _, cibles = _options_et_arguments(reste)
+            if nom == "pushd":
+                self.pile.append(self.dossier)
             if not cibles:
                 self.dossier = os.path.expanduser("~") if not reste else None
             else:
                 self.dossier = self._absolu(cibles[0])
+            return
+        if nom == "popd":
+            self.dossier = self.pile.pop() if self.pile else None
             return
         if nom in _ENVELOPPES:
             self._enveloppe(nom, reste, entrees, profondeur)
@@ -581,15 +606,40 @@ class _Juge:
             self.noter(PUBLICATION, f"elle publie (`{nom} {reste[0].texte}`)")
 
     def _enveloppe(self, nom, reste, entrees, profondeur) -> None:
-        a_valeur, k, avant = _ENVELOPPES[nom], 0, self.dossier
+        a_valeur, k, avant, reste = _ENVELOPPES[nom], 0, self.dossier, list(reste)
+        decoupes = 0
         while k < len(reste) and reste[k].texte.startswith("-") and len(reste[k].texte) > 1:
-            option, _, valeur = reste[k].texte.partition("=")
-            valeur = _Mot(valeur) if valeur else (reste[k + 1] if k + 1 < len(reste) else _Mot("", True))
+            mot = reste[k]
+            k += 1
+            if mot.texte == "--":
+                break
+            option, colle, valeur = mot.texte, "", None
+            if option.startswith("--"):
+                option, colle, texte = option.partition("=")
+                valeur = _Mot(texte, mot.opaque) if colle else None
+            else:  # `-iC/etc` : des lettres groupées, la valeur collée à la dernière
+                for j, lettre in enumerate(option[1:], 1):
+                    if "-" + lettre in a_valeur:
+                        colle = mot.texte[j + 1:]
+                        # `-C$D` : la valeur inconnue ne laisse aucun texte derrière la lettre.
+                        valeur = _Mot(colle, mot.opaque) if colle or mot.opaque else None
+                        option = "-" + lettre
+                        break
+            if option not in a_valeur:
+                continue
+            if valeur is None:
+                valeur = reste[k] if k < len(reste) else _Mot("", True)
+                k += 1
             if nom == "env" and option in ("-C", "--chdir"):
                 self.dossier = self._absolu(valeur)
             elif nom == "env" and option in ("-S", "--split-string"):
-                self.texte(valeur.texte, profondeur + 1)
-            k += 2 if reste[k].texte in a_valeur else 1
+                # Ses mots prennent la place de l'option, devant ceux qui suivent.
+                # Sans les variables : une valeur qui se nomme elle-même se relirait sans fin.
+                decoupes += 1
+                if decoupes > PROFONDEUR:
+                    raise _TropImbriquee
+                lus = [m for c in _Lecteur(valeur.texte, {}).commandes() for m in c.mots]
+                reste, k = lus + reste[k:], 0
         if nom == "timeout":
             k += 1
         self.mots(reste[k:], entrees, profondeur + 1, par_xargs=nom == "xargs")
@@ -709,6 +759,9 @@ class _Juge:
                     methode = re.sub(r"^(-X|--method=)", "", texte)
             champs = any(re.match(r"(-f|-F|--field|--raw-field|--input)", t) for t in bruts)
             en_fichier = any(t.startswith("--input") or "=@" in t for t in bruts)
+            # Une requête dont même le début dépend de l'exécution : rien ne dit qu'elle ne fait que lire.
+            en_fichier = en_fichier or any(
+                m.opaque and re.fullmatch(r"(-f|-F|--field=|--raw-field=)?query=\s*", m.debut) for m in reste)
             if action == "graphql" and not en_fichier and not any("mutation" in t for t in bruts):
                 return
             if methode.upper() not in ("", "GET", "HEAD") or (champs and not methode):
@@ -825,7 +878,8 @@ class _Juge:
 
     _c_mkdir = _c_truncate = _c_touch
 
-    def _c_cp(self, reste, deplace=False) -> None:
+    def _c_cp(self, reste, deplace=False) -> _Mot | None:
+        """Juge la copie ; rend le dossier donné par `-t`, s'il y en a un."""
         cible = None
         for k, mot in enumerate(reste):
             if mot.texte == "-t" and k + 1 < len(reste):
@@ -833,6 +887,7 @@ class _Juge:
             elif mot.texte.startswith("--target-directory="):
                 cible = _Mot(mot.texte.split("=", 1)[1], mot.opaque)
         _, arguments = _options_et_arguments(reste, ("-t", "-m", "-o", "-g", "-S"))
+        par_option = cible
         if cible is None and len(arguments) > 1:
             cible = arguments.pop()
         if cible is not None:
@@ -840,18 +895,38 @@ class _Juge:
         if deplace:
             for mot in arguments:
                 self.ecrire(mot)
+                self.otes.add(os.path.normpath(self._absolu(mot) or os.sep))
+        return par_option
 
     _c_install = _c_cp
 
     def _c_ln(self, reste) -> None:
-        self._c_cp(reste)
-        _, arguments = _options_et_arguments(reste, ("-t", "-S"))
-        if not arguments:
+        dossier = self._c_cp(reste)
+        options, sources = _options_et_arguments(reste, ("-t", "-S"))
+        if not sources:
             return
-        cible = arguments[-1] if len(arguments) > 1 else _Mot(os.path.basename(arguments[0].texte))
+        cible = dossier or (sources.pop() if len(sources) > 1 else _Mot("."))
         chemin = self._absolu(cible)
-        if chemin is not None:
-            self.liens.append(os.path.normpath(chemin))
+        if chemin is None:
+            return
+        nu = os.path.normpath(chemin)
+        fichier = _courte(options, "T") or "--no-target-directory" in options \
+            or ((_courte(options, "n") or "--no-dereference" in options) and os.path.islink(nu))
+        dedans = dossier is not None or len(sources) > 1 or (
+            os.path.isdir(nu) and nu not in self.otes and not fichier)
+        symbolique = _courte(options, "s") or "--symbolic" in options
+        for source in sources:
+            lien = os.path.normpath(os.path.join(nu, os.path.basename(source.texte.rstrip(os.sep)))) if dedans else nu
+            # Un lien symbolique se lit depuis son propre dossier, un lien dur depuis l'endroit courant.
+            vise = self._absolu(source)
+            if vise is not None and symbolique:
+                vise = os.path.join(os.path.dirname(lien), source.texte)
+            if (lien, vise) in self.liens:
+                continue
+            if len(self.liens) >= LIENS:
+                self.noter(ILLISIBLE, "elle pose trop de liens pour que je la suive")
+                return
+            self.liens.append((lien, vise))
 
     def _c_mv(self, reste) -> None:
         self._c_cp(reste, deplace=True)
