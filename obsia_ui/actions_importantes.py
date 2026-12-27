@@ -74,6 +74,10 @@ def _entree(texte: str, sur: bool) -> _Entree:
     return entree
 
 
+#: Ce que bash garde tel quel, où qu'il soit dans un mot.
+_ORDINAIRES = re.compile(r"[A-Za-z0-9_./,:@%+-]*")
+
+
 @dataclass
 class _Commande:
     mots: list = field(default_factory=list)
@@ -200,7 +204,7 @@ class _Lecteur:
                     elif s[self.i] in "$`":
                         developper()
                     else:
-                        fin = self.i
+                        fin = self.i + 1  # toujours un caractère : une barre finale n'en protège aucun
                         while fin < self.n and s[fin] not in '"\\$`':
                             fin += 1
                         morceaux.append(s[self.i:fin])
@@ -217,8 +221,10 @@ class _Lecteur:
             else:
                 if c in "{*?[" and c not in developpe:
                     developpe += c
-                morceaux.append(c)
-                self.i += 1
+                # Une suite de caractères ordinaires se prend d'un bloc.
+                fin = _ORDINAIRES.match(s, self.i + 1).end()
+                morceaux.append(s[self.i:fin])
+                self.i = fin
         self.i = min(self.i, self.n)
         return _Mot("".join(morceaux), connu is not None, connu or "", developpe)
 
@@ -442,6 +448,7 @@ class _Juge:
         #: Les liens que la commande pose : ils n'existent pas encore, rien ne les résout.
         #: Chacun avec ce qu'il vise, ou `None` si cela ne se sait pas.
         self.liens: list[tuple[str, str | None]] = []
+        self._mots_lus: set[tuple] = set()
         #: Ce que la commande a déjà ôté : le disque le montre encore.
         self.otes: set[str] = set()
         #: Les machines que la commande ne fait que consulter : identité → nom écrit.
@@ -514,6 +521,11 @@ class _Juge:
 
     def lire(self, mot: _Mot) -> None:
         """Un fichier de secret lu par une commande."""
+        # Le même mot, du même dossier et avec les mêmes liens : déjà jugé.
+        cle = (mot.texte, mot.opaque, self.dossier, len(self.liens))
+        if cle in self._mots_lus:
+            return
+        self._mots_lus.add(cle)
         texte = mot.texte.split("=", 1)[1] if re.match(r"(if|--[a-z-]+)=", mot.texte) else mot.texte
         if not texte or len(texte) > 4096 or texte.startswith("-"):
             return

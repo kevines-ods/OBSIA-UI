@@ -155,9 +155,9 @@ try:
                ("ssh pve '" + "(cd a);" * 25000 + "cat b'", PVE)]
     delai = 45 if os.environ.get("OBSIA_UI_TRACEUR") else 3
     for longue, attendu in LONGUES:
-        debut = time.monotonic()
+        debut = time.process_time()  # l'horloge compterait la part des suites voisines
         rendu = lu(longue)
-        duree = time.monotonic() - debut
+        duree = time.process_time() - debut
         verifier(f"longue ({longue[:24]!r}…) : lue pour de bon, en moins de {delai} s",
                  len(longue) < ai.LONGUEUR and rendu == attendu and duree < delai, (rendu, duree))
 
