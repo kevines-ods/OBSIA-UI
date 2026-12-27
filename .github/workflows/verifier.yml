@@ -447,6 +447,9 @@ jobs:
           lancer python3 tests/test_actions_importantes.py
           # Une autre machine : une carte d'accès, puis une par modification.
           lancer python3 tests/test_une_autre_machine.py
+          # 2026-12-27 : une carte se lit sans être initié — raison, explication de
+          # l'agent et conséquence visibles, commande repliée et entière.
+          lancer python3 tests/test_carte_lisible.py
           # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
           # liens refusés, un commit par agent, aucun jeton de l'interface remis.
           lancer python3 tests/test_commiter.py

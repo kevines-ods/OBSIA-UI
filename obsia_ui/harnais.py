@@ -126,8 +126,13 @@ OUTILS.append({
                        "de la personne.",
         "parameters": {
             "type": "object",
-            "properties": {"commande": {"type": "string", "description": "La commande à lancer."}},
-            "required": ["commande"],
+            "properties": {
+                "commande": {"type": "string", "description": "La commande à lancer."},
+                "explication": {"type": "string", "description":
+                                "Ce que fait la commande, en une phrase courte et en français courant, pour "
+                                "une personne qui ne lit pas le code. Elle s'affiche sur la carte d'accord."},
+            },
+            "required": ["commande", "explication"],
         },
     },
 })
@@ -533,7 +538,7 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         "toolCall": {
             "kind": "execute",
             "title": f"Lancer dans {contexte.dossier}",
-            "rawInput": {"command": commande},
+            "rawInput": {"command": commande, "description": valeurs.get("explication")},
         },
         "options": _OPTIONS,
         # Marque du harnais : la commande part du dossier du projet, et le pont

@@ -661,14 +661,16 @@ function rendreTour(tour, index, agentSession) {
     const p = tour.permission;
     if (p.statut === "en_attente") {
       const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
-      html += `<div class="action-card">
-        <div>L'agent demande à agir${p.genre ? ` (${echapper(p.genre)})` : ""} — <strong>${echapper(p.titre)}</strong>${chemins ? ` sur ${chemins}` : ""}</div>
-        ${p.niveau ? `<div class="action-niveau">Demandée sous le niveau ${echapper(p.niveau)}${dernierEtat && dernierEtat.niveau && dernierEtat.niveau !== p.niveau ? ` — la conversation est maintenant en ${echapper(dernierEtat.niveau)}` : ""}.</div>` : ""}
-        ${p.motif ? `<div class="action-motif">⚠ ${echapper(p.motif)}</div>` : ""}
-        ${p.commande || p.apercu ? pliInfos(`p${index}`, "Aperçu de la demande",
-            `${p.commande ? `<div>Commande :</div><pre class="action-apercu">${echapper(p.commande)}</pre>` : ""}`
-            + `${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}`,
-            `${p.commande || ""}\n${p.apercu || ""}`) : ""}
+      const change = dernierEtat && dernierEtat.niveau && p.niveau && dernierEtat.niveau !== p.niveau;
+      html += `<div class="action-card carte-accord">
+        <div class="carte-titre"><strong>L'agent ${echapper(tour.agent || "")} demande votre accord</strong></div>
+        ${ligneDeCarte("Pourquoi cette carte", p.motif || (p.niveau ? `au niveau ${p.niveau}, ce genre de demande attend votre accord` : ""))}
+        ${p.commande ? ligneExplication(p.explication) : ligneDeCarte("Ce que l'agent veut faire", enUneLigne(p.titre, 200))}
+        ${chemins ? `<div>Fichiers : ${chemins}</div>` : ""}
+        ${(p.consequences || []).map((c) => `<div class="action-motif">⚠ ${echapper(c)}</div>`).join("")}
+        ${change ? `<div class="action-niveau">Demandée au niveau ${echapper(p.niveau)} ; la conversation est maintenant en ${echapper(dernierEtat.niveau)}.</div>` : ""}
+        ${p.commande ? pliCommande(`p${index}c`, p.commande, p.commande_longueur) : ""}
+        ${p.apercu ? pliInfos(`p${index}`, "Aperçu de la demande", `<pre class="action-apercu">${echapper(p.apercu)}</pre>`, p.apercu) : ""}
         <div>
           <button data-decision="refuser" data-permission="${attribut(p.id)}">Refuser</button>
           <button class="accent" data-decision="accepter" data-permission="${attribut(p.id)}">Accepter</button>
@@ -922,6 +924,26 @@ function pliInfos(cle, resume, corpsHtml, texteBrut) {
     + `<summary>${echapper(resume)}</summary>${corpsHtml}</details>`;
 }
 
+// Une carte se lit sans être initié (demande de l'utilisateur, 2026-12-27) : la
+// raison et la conséquence viennent de l'interface, qui a lu la commande ;
+// l'explication vient de l'agent, et la carte le dit, car il peut se tromper.
+function ligneDeCarte(libelle, texte) {
+  return texte ? `<div><span class="carte-libelle">${libelle} :</span> ${echapper(texte)}</div>` : "";
+}
+function ligneExplication(explication) {
+  return explication ? ligneDeCarte("Ce que l'agent dit faire", explication)
+    : `<div class="carte-libelle">L'agent n'a pas expliqué cette action.</div>`;
+}
+// Toujours née repliée, même courte. Une coupure se dit hors du pli : accepter
+// sans avoir pu tout lire est un choix, pas une surprise.
+function pliCommande(cle, commande, longueur) {
+  const lignes = commande.split("\n").length;
+  const coupee = longueur > commande.length
+    ? `<div class="action-motif">⚠ Commande trop longue pour être montrée en entier : ${commande.length.toLocaleString("fr-FR")} caractères sur ${longueur.toLocaleString("fr-FR")}.</div>` : "";
+  return `${coupee}<details class="pli-info" data-pli="${attribut(cle)}"${ouvertSi(cle)}><summary>Voir la commande (${lignes} ligne${lignes > 1 ? "s" : ""})</summary>`
+    + `<pre class="action-apercu">${echapper(commande)}</pre></details>`;
+}
+
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
 // rendus (la page se redessine à chaque événement du fil).
 const choixSousAgent = {};
@@ -1088,8 +1110,10 @@ function rendreEcritures(c) {
   const entrees = c.ecritures || [];
   if (!entrees.length) return "";
   const blocs = entrees.map((e) => {
-    const tete = `<div><code>${echapper(e.chemin || "")}</code>
-      <span class="aide">${e.genre === "commande" ? "commande du terminal" : `zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}`}</span></div>`;
+    const tete = e.genre === "commande"
+      ? `${ligneExplication(e.explication)}${pliCommande(`${c.id}-${e.id}`, e.chemin || "", e.longueur)}`
+      : `<div><code>${echapper(e.chemin || "")}</code>
+      <span class="aide">zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}</span></div>`;
     const diff = e.diff
       ? `<details><summary>Voir l'aperçu</summary><pre class="diff" data-ecriture-diff="${attribut(e.id)}">${echapper(e.diff)}</pre></details>`
       : "";

@@ -2263,7 +2263,7 @@ Une PR par tranche.
   action importante enchaînée derrière une anodine ; suppression par un chemin qui
   sort du worktree (`..`, lien) ; deux demandes en parallèle. *Hors périmètre* : les
   noms des niveaux, les sous-agents. *Bloquée par* : aucune.
-- P2 — une autre machine. **Statut** : en revue. *User stories* : US-133.
+- P2 — une autre machine. **Statut** : livrée (#383). *User stories* : US-133.
   *Livre* : une carte d'accès par machine et par conversation, puis les lectures
   passent ; une carte par modification. *Critères* : dix lectures → une carte ; deux
   modifications → deux de plus ; autre machine ou autre conversation → nouvelle carte ;
@@ -2272,7 +2272,13 @@ Une PR par tranche.
   refusé puis redemandé ; même machine sous deux noms ; lecture suivie d'une
   modification dans la même commande ; redémarrage de l'interface.
   *Hors périmètre* : les droits de l'administrateur sur les machines.
-- P3 — trois niveaux. **Statut** : bloquée par P1, P2. *User stories* : US-126.
+- P2 bis — la carte lisible. **Statut** : en revue. Demande de l'utilisateur, 2026-12-27.
+  *Livre* : la carte dit pourquoi elle vient, ce que l'agent dit faire et la conséquence ;
+  la commande est repliée. *Critères* : au téléphone, la carte et ses boutons tiennent à
+  l'écran quelle que soit la commande ; l'explication ne change jamais le jugement ; une
+  commande coupée ou inexpliquée le dit ; même carte pour un sous-agent et un modèle
+  direct. *Hors périmètre* : la raison et la conséquence sur la carte d'un sous-agent (P3).
+- P3 — trois niveaux. **Statut** : prête. *User stories* : US-126.
   *Livre* : « Dangereux » et « sorties assumées » disparaissent, sous-agents et carte
   réseau compris ; Prudent et Confiance suivent le cadrage. *Critères* : aucun des deux
   mots à l'écran ; une version ou une conversation en « Dangereux » s'ouvre en
@@ -2318,6 +2324,10 @@ Une PR par tranche.
   modifications ; un secret distant garde sa carte ; un `bash -c` ou `bash -s` distant se
   lit ; la case « accès distant » n'ôte plus
   les cartes, elle n'ouvre que le réseau.
+- 2026-12-27 · P2 bis · la carte lisible · `test_carte_lisible` vu rouge puis vert, captures
+  au téléphone. Choix faits en route : 20 000 caractères de commande montrés au plus, la
+  coupure se dit hors du pli ; un modèle direct doit fournir une `explication`, son oubli
+  n'empêche rien.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 

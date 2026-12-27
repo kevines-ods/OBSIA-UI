@@ -616,6 +616,10 @@
   .reasoning-absente { margin: var(--space-3); font-size: .8rem; color: var(--text-muted); font-style: italic; }
 
   .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
+  /* La carte d'accord se lit de haut en bas : une ligne par idée, puis les boutons. */
+  .carte-accord { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+  .carte-accord > .pli-info { flex-basis: auto; }
+  .carte-libelle { color: var(--text-muted); }
   .action-card .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
   /* Phase 28 : une carte tient dans son écran — un long chemin se coupe, un
      menu de versions ne dépasse pas la carte (un téléphone fait 390 px). */

@@ -439,6 +439,7 @@ python3 tests/test_jetons_mcp_hors_ligne_de_commande.py   # les jetons des MCP h
 python3 tests/test_variables_des_agents.py   # un agent ne reçoit que les variables d'une liste permise
 python3 tests/test_isolation.py   # un agent isolé part sous son utilisateur Linux, par le lanceur ; sinon il ne part pas
 python3 tests/test_une_autre_machine.py   # une carte d'accès par machine et par conversation, puis les lectures passent ; une carte par modification
+python3 tests/test_carte_lisible.py      # une carte d'accord se lit sans être initié : raison et conséquence en français, explication de l'agent, commande repliée et entière
 python3 tests/test_actions_importantes.py   # en Autonome, une carte pour les seules actions importantes, qui dit pourquoi ; le travail courant n'en pose aucune
 python3 tests/test_acces_directs.py   # accès par dossier d'un modèle direct : lire, ecrire, terminal et serveurs MCP ; un modèle en ligne n'a que le défaut
 python3 tests/test_montage_du_coffre.py   # sous un vrai systemd : l'historique du coffre invisible à un agent isolé, ses chemins fermés, les évasions refusées

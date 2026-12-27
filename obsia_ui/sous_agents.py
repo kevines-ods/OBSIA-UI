@@ -1142,11 +1142,14 @@ class Pupitre:
         à défaut le titre de l'appel — jamais une reconstruction inventée.
         """
         from . import permissions as module_permissions
-        texte = module_permissions.commande_de(permission) \
+        limite_montree = module_permissions.COMMANDE_MONTREE
+        entiere = module_permissions.commande_entiere(permission) \
             or (permission.get("toolCall") or {}).get("title") or ""
         entree = {
             "id": f"cmd-{len(demande.get('ecritures') or []) + 1}",
-            "chemin": texte[:2000], "genre": "commande", "plus": 0, "moins": 0,
+            "chemin": entiere[:limite_montree], "genre": "commande",
+            "explication": module_permissions.explication_de(permission),
+            "longueur": len(entiere) if len(entiere) > limite_montree else 0, "plus": 0, "moins": 0,
             "diff": "", "zone": "terminal", "etat": "attente", "raison": "",
             "copie": "", "apercu": "", "quand": ecritures_temoin.maintenant(),
             "accorde": None, "reponse": threading.Event(),

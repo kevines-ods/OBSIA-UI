@@ -21,6 +21,7 @@ l'appelant, lui, a changé.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import unicodedata
 
@@ -303,9 +304,32 @@ def commande_entiere(demande: dict) -> str:
     return commande if isinstance(commande, str) else ""
 
 
-def commande_de(demande: dict) -> str:
+#: Ce qu'une carte montre au plus d'une commande à accorder, en caractères. Au-delà,
+#: la carte dit qu'elle est coupée.
+COMMANDE_MONTREE = 20_000
+#: L'explication de l'agent, sur une ligne.
+EXPLICATION_MAX = 300
+#: Invisibles, ou capables de retourner l'ordre du texte affiché.
+_INVISIBLES = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+
+
+def commande_de(demande: dict, limite: int = 2000) -> str:
     """La même, bornée pour que l'écran la montre."""
-    return commande_entiere(demande)[:2000]
+    return commande_entiere(demande)[:limite]
+
+
+def explication_de(demande: dict) -> str:
+    """Ce que l'agent dit que sa commande fait, sur une ligne, ou `""`.
+
+    C'est sa parole, pas un constat : elle s'affiche comme telle et ne sert
+    jamais à juger la demande."""
+    outil = (demande or {}).get("toolCall")
+    entree = outil.get("rawInput") if isinstance(outil, dict) else None
+    texte = entree.get("description") if isinstance(entree, dict) else None
+    if not isinstance(texte, str):
+        return ""
+    texte = " ".join(_INVISIBLES.sub("", texte[:EXPLICATION_MAX * 10]).split())
+    return texte if len(texte) <= EXPLICATION_MAX else texte[:EXPLICATION_MAX].rstrip() + "…"
 
 
 def toujours_seul(options) -> bool:
