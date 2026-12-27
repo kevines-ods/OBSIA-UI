@@ -104,27 +104,6 @@ _ENV_PERMIS = client_mcp.ENV_PERMIS
 _GIT_NEUTRE = (("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"),
                ("core.pager", "cat"), ("diff.external", ""), ("core.editor", "true"),
                ("core.sshCommand", "false"), ("core.gitProxy", ""))
-#: Les clés de configuration git qui lancent un programme et qu'on ne peut
-#: pas neutraliser en bloc (leur nom porte celui du pilote).
-_CLES_EXECUTANTES = re.compile(r"^(filter|diff|merge)\.[^.]+\.(clean|smudge|process|textconv|command|driver)$")
-
-
-def git_declare_un_executant(dossier: str) -> bool:
-    """Vrai si la configuration git vue depuis `dossier` déclare un filtre ou
-    un pilote qui exécute. Dans le doute (git absent, lecture impossible) :
-    vrai — la commande se demandera."""
-    if not os.path.isdir(dossier):
-        return True
-    try:
-        sortie = subprocess.run(["git", "-C", dossier, "config", "--list", "--name-only"],
-                                capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return True
-    if sortie.returncode not in (0, 128):
-        return True
-    return any(_CLES_EXECUTANTES.match(l.strip()) for l in sortie.stdout.splitlines())
-
-
 ENV_GIT_SANS_EXECUTION = {"GIT_CONFIG_COUNT": str(len(_GIT_NEUTRE)), "GIT_PAGER": "cat",
                           "GIT_EXTERNAL_DIFF": "", **{
     k: v for i, (cle, valeur) in enumerate(_GIT_NEUTRE)
@@ -135,25 +114,16 @@ OUTILS.append({
     "type": "function",
     "function": {
         "name": "terminal",
-        # La liste blanche dite au modèle (2026-11-20), tirée de `niveaux` :
-        # sans elle il tombe sur des cartes qu'il ne peut pas éviter. Le
-        # niveau, lui, ne part pas.
+        # Ce qui se demande, dit au modèle : sans cela il tombe sur des
+        # cartes qu'il ne peut pas prévoir. Le niveau, lui, ne part pas.
         "description": "Lance une commande shell (une par appel) dans le dossier du projet, "
-                       "et rend sa sortie et son code de sortie. Peuvent passer sans attendre "
-                       "l'accord de la personne : git " + ", ".join(niveaux.GIT_SANS_CARTE)
-                       + " (git status, git diff…, log, diff et show avec leurs options de lecture "
-                       "courantes, écrites --opt=valeur ; les chemins qu'on leur nomme sont relatifs "
-                       "au dépôt, sans fichier caché ni clé, mais l'historique montre tout fichier "
-                       "versionné ; jamais après un cd) ; pwd, echo, "
-                       + ", ".join(niveaux.COMMANDES_SANS_ARGUMENT) + " ; ls, cd, "
-                       + ", ".join(niveaux.LECTURES_SANS_CARTE)
-                       + " sur des chemins relatifs du dossier sans « .. », ou absolus dans le "
-                       "coffre ou le dossier des worktrees, sans fichier caché "
-                       "ni de clé, grep -r (fichiers cachés et clés sautés d'office) mais pas -R, find "
-                       "sans -exec ni -delete, motifs entre "
-                       "apostrophes et sans glob, variable ni ~ hors apostrophes ; enchaînées par "
-                       "&&, ; ou |, sans autre redirection que 2>/dev/null ou 2>&1. Toute autre "
-                       "commande attend son accord : préfère celles-ci quand elles suffisent.",
+                       "et rend sa sortie et son code de sortie. Attendent toujours l'accord de la "
+                       "personne : supprimer hors du worktree ou sans retour possible (git reset "
+                       "--hard, git clean -f…), forcer un push, fusionner ou publier, agir sur une "
+                       "autre machine (ssh, scp, rsync) ou un service, écrire hors de ta zone, "
+                       "envoyer des données à l'extérieur, lire un fichier de clé ou de mot de "
+                       "passe. Les autres commandes peuvent aussi se demander, selon le réglage "
+                       "de la personne.",
         "parameters": {
             "type": "object",
             "properties": {"commande": {"type": "string", "description": "La commande à lancer."}},
@@ -565,15 +535,9 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
             "title": f"Lancer dans {contexte.dossier}",
             "rawInput": {"command": commande},
         },
-        # Relecture de #256 : un filtre ou un pilote git déclaré dans la
-        # configuration du dépôt lance un programme au `git add`/`diff`, et
-        # git ne permet pas de les couper en bloc. Le dépôt en déclare un :
-        # la liste blanche ne vaut plus, la commande se demande.
-        "git_executant": "git" in commande and git_declare_un_executant(contexte.dossier),
         "options": _OPTIONS,
-        # Marque du harnais : un modèle distant y voit ses commandes demandées
-        # hors liste blanche, un modèle local ses accès distants (ssh…)
-        # (niveaux.decider) ; posée par un agent ACP, elle ne ferait que durcir.
+        # Marque du harnais : la commande part du dossier du projet, et le pont
+        # `admin` peut s'y appliquer (`_demander_permission`).
         "harnais": True,
     }
     verdict = demander(demande)

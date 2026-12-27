@@ -90,7 +90,7 @@ TABLEAU = {
     #                lect_coffre lect_hors ecr_zone ecr_hors secret commande autre
     "prudent":   (D, D, D, R, R, D, D),
     "confiance": (A, D, D, R, R, D, D),
-    "autonome":  (A, D, A, D, R, A, D),
+    "autonome":  (A, A, A, D, R, A, D),
     "dangereux": (A, A, A, A, R, A, A),
 }
 CATS = ("lecture_coffre", "lecture_hors_coffre", "ecriture_zone", "ecriture_hors_zone", "secret", "commande", "autre")
@@ -102,6 +102,9 @@ verifier("dangereux / secret avec un modèle local → demander",
          niveaux.decider("dangereux", "secret", lecture_seule=False, modele_local=True) == D)
 verifier("refus quel que soit le niveau", all(niveaux.decider(n, "refus", lecture_seule=False, modele_local=True) == R
                                               for n in TABLEAU))
+for niveau, attendu in (("prudent", D), ("confiance", D), ("autonome", D), ("dangereux", A)):
+    obtenu = niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=False, important=True)
+    verifier(f"{niveau} / commande importante → {attendu}", obtenu == attendu, obtenu)
 for niveau in TABLEAU:
     verifier(f"lecture seule en {niveau} : une commande se demande",
              niveaux.decider(niveau, "commande", lecture_seule=True, modele_local=False) == D)

@@ -21,6 +21,7 @@ l'appelant, lui, a changé.
 from __future__ import annotations
 
 import os
+import shlex
 import unicodedata
 
 
@@ -292,14 +293,19 @@ def porte_une_ecriture(demande: dict) -> bool:
     return bool(outil.get("content"))
 
 
-def commande_de(demande: dict) -> str:
-    """La commande qu'une demande veut lancer, pour que l'écran la montre."""
+def commande_entiere(demande: dict) -> str:
+    """La commande qu'une demande veut lancer, telle quelle : pour la juger."""
     outil = (demande or {}).get("toolCall") or {}
     entree = outil.get("rawInput") if isinstance(outil, dict) else None
     commande = entree.get("command") if isinstance(entree, dict) else None
     if isinstance(commande, list):
-        commande = " ".join(str(m) for m in commande)
-    return commande[:2000] if isinstance(commande, str) else ""
+        commande = shlex.join(str(m) for m in commande)
+    return commande if isinstance(commande, str) else ""
+
+
+def commande_de(demande: dict) -> str:
+    """La même, bornée pour que l'écran la montre."""
+    return commande_entiere(demande)[:2000]
 
 
 def toujours_seul(options) -> bool:

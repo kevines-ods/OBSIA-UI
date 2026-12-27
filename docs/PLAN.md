@@ -2233,6 +2233,85 @@ le borne. L'interface lui applique donc elle-même les règles.
 
 *Hors périmètre* : les agents ACP non isolés, les serveurs MCP http, les écrans.
 
+## Chantier « les permissions en trois niveaux » (planifié le 2026-12-27)
+
+Cadrage : US-126 à US-133, critères 20 à 26, « Les permissions en trois niveaux »
+dans les décisions produit. Découpage validé par l'utilisateur le 2026-12-27.
+Contrôle de cap du `visionnaire` le même jour : aucune porte fermée ; deux précisions
+ajoutées au cadrage (carte des sous-agents, modèle en ligne signalé).
+Une PR par tranche.
+
+### Décisions structurantes
+
+- **Trois questions séparées** : ce qu'un agent peut atteindre (utilisateur Linux,
+  accès par dossier) ; quand il demande (le niveau) ; où partent les données (constaté).
+- **Une seule liste des actions importantes**, la même pour tous les agents, en
+  conversation, en sous-agent et en tâche planifiée. Un jugement rend « importante ou
+  non », le type et une raison en français, affichée telle quelle.
+- **Le niveau ne lève aucun refus** : secrets, accès par dossier et lecture seule
+  passent avant lui.
+
+### Tranches
+
+- P1 — les actions importantes. **Statut** : en revue. *User stories* : US-127, US-128.
+  *Livre* : en Autonome, la carte ne vient que pour une action importante, et dit
+  pourquoi ; une commande non reconnue passe, modèle en ligne compris. *Critères* :
+  modifier, tester, commiter, pousser une branche dans son worktree → aucune carte ;
+  chaque type de la liste → une carte avec sa raison, pour un agent en ligne de
+  commande et pour un modèle direct ; un secret reste refusé. *Produit* : le jugement
+  « importante, type, raison ». *Focus de revue* : commande vide ou très longue ;
+  action importante enchaînée derrière une anodine ; suppression par un chemin qui
+  sort du worktree (`..`, lien) ; deux demandes en parallèle. *Hors périmètre* : les
+  noms des niveaux, les sous-agents. *Bloquée par* : aucune.
+- P2 — une autre machine. **Statut** : bloquée par P1. *User stories* : US-133.
+  *Livre* : une carte d'accès par machine et par conversation, puis les lectures
+  passent ; une carte par modification. *Critères* : dix lectures → une carte ; deux
+  modifications → deux de plus ; autre machine ou autre conversation → nouvelle carte ;
+  commande non reconnue comme lecture → carte. *Consomme* : le jugement de P1.
+  *Produit* : l'accord d'accès (conversation, machine). *Focus de revue* : accès
+  refusé puis redemandé ; même machine sous deux noms ; lecture suivie d'une
+  modification dans la même commande ; redémarrage de l'interface.
+  *Hors périmètre* : les droits de l'administrateur sur les machines.
+- P3 — trois niveaux. **Statut** : bloquée par P1, P2. *User stories* : US-126.
+  *Livre* : « Dangereux » et « sorties assumées » disparaissent, sous-agents et carte
+  réseau compris ; Prudent et Confiance suivent le cadrage. *Critères* : aucun des deux
+  mots à l'écran ; une version ou une conversation en « Dangereux » s'ouvre en
+  Autonome ; un sous-agent en Autonome suit la même liste. *Consomme* : P1, P2.
+  *Focus de revue* : ancien réglage relu après la mise à jour ; cran de deux heures
+  en cours au redémarrage ; niveau inconnu → Prudent. *Hors périmètre* : les niveaux
+  de l'orchestrateur.
+- P4 — les mails. **Statut** : bloquée par P1. *User stories* : US-132. *Livre* : lire
+  sans carte, écrire ou envoyer avec. *Critères* : le résumé du matin arrive sans
+  carte ; un brouillon et un envoi en affichent une chacun. *Consomme* : P1.
+  *Focus de revue* : outil de messagerie inconnu → carte ; pièce jointe ; double envoi.
+  *Hors périmètre* : les autres services en ligne.
+- P5 — la relecture d'une PR. **Statut** : prête. *User stories* : US-129. *Livre* : le
+  `contradicteur` part sans carte sur une PR ouverte à une version pas encore relue,
+  deux fois au plus ; sinon, une carte. *Critères* : première version → départ visible
+  au fil sans carte ; même version, troisième relecture, PR fermée → carte.
+  *Focus de revue* : état de la PR illisible → carte ; deux demandes simultanées ;
+  relecture en échec, comptée ou non. *Hors périmètre* : le `visionnaire`.
+  *Bloquée par* : aucune.
+- P6 — les tâches planifiées. **Statut** : bloquée par P1. *User stories* : US-130,
+  US-131. *Livre* : une action importante est refusée et notée, la tâche continue ;
+  une exception s'autorise d'avance, pour une tâche. *Critères* : le compte rendu cite
+  le refus ; l'exception d'une tâche ne vaut pas pour une autre ; plus aucune tâche ne
+  tourne toutes permissions ouvertes. *Consomme* : P1. *Focus de revue* : exception mal
+  écrite → refus ; jugement indisponible → refus, jamais accord ; tâche lancée deux
+  fois. *Hors périmètre* : ce que font les tâches.
+
+### Journal
+
+- 2026-12-27 · P1 · en Autonome, la carte vient des seules actions importantes et dit
+  pourquoi ; la liste blanche des modèles en ligne ne décide plus ; lire hors du coffre
+  passe, un secret non · `test_actions_importantes` vu rouge puis vert, 34 cassures sur
+  34. Relecture du `contradicteur` : six constats reproduits et corrigés. Rejoué à blanc sur 735 vraies commandes : 37 cartes (5 %). Choix faits en route : `/tmp` et
+  `~/.cache/obsia-essais` sont libres ; ouvrir, modifier et
+  commenter une PR passent ; lire un fichier de clé ou écrire une clé en clair pose une
+  carte. Restent avec leur carte les outils qu'un agent en ligne de commande ne nomme
+  pas comme une commande (P4 pour les mails) ; « accès distant » reste sans carte
+  jusqu'à P2.
+
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
 Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les

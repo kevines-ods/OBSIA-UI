@@ -112,10 +112,10 @@ for c in DEMANDEES:
 verifier("sans zone, un chemin absolu reste demandé", not niveaux.commande_sans_carte(f"ls {C}"))
 
 d = lambda niveau, c, local=False: niveaux.decider(
-    niveau, "commande", lecture_seule=False, modele_local=local, harnais=True, commande=c, zones=ZONES)
+    niveau, "commande", lecture_seule=False, modele_local=local, harnais=True, commande=c)
 verifier("autonome + distant + lecture dans le coffre : accordée",
          d("autonome", f"ls -la {C}/PROJETS/ 2>/dev/null") == niveaux.ACCORDER)
-verifier("autonome + distant + lecture hors zone : demandée", d("autonome", "ls /home") == niveaux.DEMANDER)
+verifier("autonome + distant + lecture hors zone : accordée (2026-12-27)", d("autonome", "ls /home") == niveaux.ACCORDER)
 verifier("confiance + distant + lecture dans le coffre : demandée", d("confiance", f"ls {C}") == niveaux.DEMANDER)
 verifier("autonome + local : jamais moins qu'un distant", d("autonome", f"ls {C}", local=True) == niveaux.ACCORDER)
 
