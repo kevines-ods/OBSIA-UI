@@ -16,7 +16,7 @@ from __future__ import annotations
 import fnmatch
 import re
 
-from . import ssh_admin
+from . import secrets_distants, ssh_admin
 
 #: Lue à chaque jugement ; remplaçable par les épreuves.
 CONFIG_SSH = ssh_admin.CONFIG_SSH
@@ -200,14 +200,16 @@ def _commande_lit(textes, est_une_lecture) -> bool:
     return nom != "hostname" or not positionnels
 
 
-def lit_seulement(texte: str, decouper, est_une_lecture, entree: str | None = None, profondeur: int = 0):
-    """Les commandes `(mots, fichiers lus)` d'un texte distant si toutes ne font que
+def lit_seulement(texte: str, decouper, est_une_lecture, entree: str | None = None, profondeur: int = 0,
+                  coquille: secrets_distants.Coquille | None = None):
+    """Les commandes `(mots, fichiers lus, shell)` d'un texte distant si toutes ne font que
     lire, sinon `None`. `decouper` rend un lecteur du texte (`actions_importantes`) ;
     `est_une_lecture(nom, textes)` juge un service ; `entree` est ce que le premier
     shell reçoit (`bash -s <<'E'`)."""
     if profondeur > PROFONDEUR:
         return None
     lecteur, lues, commandes = decouper(texte), [], []
+    lecteur.coquille = coquille
     for commande in lecteur.commandes():
         # Une variable, une accolade, un joker en tête : ce qui se lit ici n'est pas ce
         # que la machine lancera.
@@ -234,12 +236,14 @@ def lit_seulement(texte: str, decouper, est_une_lecture, entree: str | None = No
                 interne = entree
             else:
                 return None
-            dedans = lit_seulement(interne, decouper, est_une_lecture, None, profondeur + 1)
+            # Ce shell part du dossier du sien, et n'y change rien.
+            dedans = lit_seulement(interne, decouper, est_une_lecture, None, profondeur + 1,
+                                   secrets_distants.Coquille(commande.coquille))
             if dedans is None:
                 return None
             lues += dedans
             continue
         if not _commande_lit(textes, est_une_lecture):
             return None
-        lues.append((commande.mots, commande.lus))
+        lues.append((commande.mots, commande.lus, commande.coquille))
     return lues

@@ -80,6 +80,8 @@ class _Commande:
     ecrits: list = field(default_factory=list)   # cibles de `>`, `>>`, `&>`…
     lus: list = field(default_factory=list)      # cibles de `<`
     entrees: list = field(default_factory=list)  # heredocs et `<<<`
+    #: Le sous-shell `( … )` où elle tourne ; `None` : le shell lui-même.
+    coquille: secrets_distants.Coquille | None = None
 
 
 # --- lire la commande --------------------------------------------------------
@@ -130,6 +132,8 @@ class _Lecteur:
         self.calcul_ouvert = False
         #: Une partie a été sautée sans être lue : `((…))`, `[[…]]`.
         self.saute = False
+        #: Le shell qui lance ce texte, s'il est lui-même dans un autre.
+        self.coquille: secrets_distants.Coquille | None = None
         self.heredocs: list = []  # (commande, délimiteur, développé, tabulations)
 
     def _dollar(self) -> _Mot:
@@ -287,7 +291,8 @@ class _Lecteur:
             commande.ecrits.append(mot)
 
     def commandes(self):
-        s, commande = self.s, _Commande()
+        s, coquille = self.s, self.coquille
+        commande = _Commande(coquille=coquille)
         while self.i < self.n:
             self._blancs()
             if self.i >= self.n:
@@ -318,6 +323,11 @@ class _Lecteur:
                             self.n, self.i = len(s), ici
                     yield commande
                     commande = _Commande()
+                if c == "(":
+                    coquille = secrets_distants.Coquille(coquille)
+                elif c == ")" and coquille is not self.coquille:
+                    coquille = coquille.parent
+                commande.coquille = coquille
             elif c in "<>" or c == "&":
                 self._redirection(commande)
             else:
@@ -692,7 +702,7 @@ class _Juge:
         if lues is None:
             return False
         # Un chemin de là-bas : rien ne s'y rapporte au dossier d'ici.
-        regardes = {mot.texte: mot.texte for mots, lus in lues
+        regardes = {mot.texte: mot.texte for mots, lus, _ in lues
                     for mot in [*(mots[1:] if mots[0].texte not in _NOMMENT_SANS_LIRE else []), *lus]}
         atteints = set()
         for ecrit, entier, atteint in secrets_distants.chemins(lues, _FICHIERS_D_IDENTIFIANTS):

@@ -25,13 +25,14 @@ _MOTIF_EN_OPTION = re.compile(r"(?:-[A-Za-z]*?e|--regexp=?)(.*)", re.DOTALL)
 #: Le plus long chemin qu'un système ouvre.
 CHEMIN = 4096
 _JOKER = re.compile(r"[*?\[]")
+_UTILISATEUR = re.compile(r"^~([a-z_][a-z0-9_-]*)")
 _FICHIERS = ("/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/environment")
 #: Lire `/proc` ou `/sys` d'une autre machine est courant ; `environ` a sa règle.
 _RACINES = [chemin.strip("/").split("/") for chemin in (*_FICHIERS, *permissions._RACINES_SECRETES)
             if chemin not in ("/proc", "/sys", "/dev")]
 _MAISON = re.compile(r"~|/|/root|/home(/[^/]+)?")
 _NOMS = (*permissions._CACHES_SECRETS, *permissions._NOMS_SECRETS, "shadow", "gshadow", "credentials", "id_rsa", "id_dsa",
-         "id_ecdsa", "id_ed25519", ".env")
+         "id_ecdsa", "id_ed25519", ".env", "secrets.yml", "credstore")
 
 
 def _atteint(chemin: str, recursif: bool, identifiants) -> bool:
@@ -42,6 +43,11 @@ def _atteint(chemin: str, recursif: bool, identifiants) -> bool:
             if (recursif or len(parties) >= len(racine)) and all(map(fnmatch.fnmatchcase, racine, parties)):
                 return True
     if recursif and _MAISON.fullmatch(chemin):
+        return True
+    # `server.*` peut être `server.key` ; les journaux tournés (`syslog.*`) n'en sont pas.
+    extension = parties[-1].rpartition(".") if parties else ("", "", "")
+    if extension[1] and _JOKER.search(extension[2]) and not chemin.startswith("/var/log/") \
+            and any(fnmatch.fnmatchcase(suffixe, "." + extension[2]) for suffixe in permissions._SUFFIXES_SECRETS):
         return True
     # Deux caractères connus avant le joker : `*` ou `a*` couvrirait n'importe quel nom.
     return any(_JOKER.search(p) and (p.startswith(".") or _JOKER.search(p).start() > 1)
@@ -69,23 +75,54 @@ def _fichiers(nom: str, textes) -> tuple[list[str], bool]:
     return fichiers, recursif
 
 
+class Coquille:
+    """Un shell dans un autre (`( … )`, `bash -c`) : il part du dossier de son parent, et
+    ses `cd` n'en sortent pas."""
+    def __init__(self, parent: Coquille | None = None):
+        self.parent = parent
+
+
+def _dossiers(coquille, connus) -> list[str]:
+    """`[dossier, dossier d'avant]` de ce shell, hérité du premier parent connu."""
+    neufs = []
+    while coquille not in connus:
+        neufs.append(coquille)
+        coquille = coquille.parent if coquille else None
+    for neuf in reversed(neufs):
+        connus[neuf] = list(connus[coquille])
+    return connus[neufs[0] if neufs else coquille]
+
+
+def _maison(chemin: str) -> str:
+    """`~root/x` : le dossier d'un utilisateur, tel qu'il est d'ordinaire."""
+    return _UTILISATEUR.sub(lambda m: "/root" if m[1] == "root" else f"/home/{m[1]}", chemin)
+
+
 def chemins(lues, identifiants=()):
     """`(chemin écrit, chemin là-bas, atteint un secret sans le nommer)` pour chaque
-    fichier que ces commandes montrent. `lues` : `(mots, fichiers lus)`, dans l'ordre."""
-    dossier, vus = "~", set()
-    for mots, lus in lues:
+    fichier que ces commandes montrent. `lues` : `(mots, fichiers lus, shell)`, dans l'ordre."""
+    connus: dict = {None: ["~", "~"]}
+    vus = set()
+    for mots, lus, coquille in lues:
         nom, textes = mots[0].texte, [m.texte for m in mots[1:]]
+        ici = _dossiers(coquille, connus)
         if nom == "cd":
-            cible = next((t for t in textes if not t.startswith("-")), "~")
-            suivant = posixpath.normpath(posixpath.join(dossier, cible)) if cible[:1] != "~" else cible
+            cible = _maison(next((t for t in textes if t == "-" or not t.startswith("-")), "~"))
+            suivant = ici[1] if cible in ("-", "~-") else posixpath.normpath(posixpath.join(ici[0], cible))
+            if cible[:1] == "~" and cible != "~-":
+                suivant = cible
             # Aucun système n'ouvre un chemin plus long : ce `cd` échouera.
-            dossier = suivant if len(suivant) <= CHEMIN else dossier
+            if len(suivant) <= CHEMIN:
+                ici[:] = suivant, ici[0]
             continue
+        if nom == "getent" and {"shadow", "gshadow"} & set(textes[:1]):
+            yield " ".join([nom, *textes]), "/etc/shadow", True
         fichiers, recursif = _fichiers(nom, textes) if nom in _MONTRENT else ([], False)
         for ecrit in [*fichiers, *(m.texte for m in lus)]:
-            cle = (dossier, ecrit, recursif)
+            cle = (ici[0], ecrit, recursif)
             if cle in vus or len(ecrit) > CHEMIN:
                 continue
             vus.add(cle)
-            entier = ecrit if ecrit[:1] == "~" else posixpath.normpath(posixpath.join(dossier, ecrit))
+            la_bas = _maison(ecrit)
+            entier = la_bas if la_bas[:1] == "~" else posixpath.normpath(posixpath.join(ici[0], la_bas))
             yield ecrit, entier, _atteint(entier, recursif, identifiants)

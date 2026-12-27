@@ -124,12 +124,23 @@ try:
               "ssh pve 'grep -r -e mot /etc'", "ssh pve 'cd /srv; grep -r -emot /etc'", "ssh pve 'grep -r --regexp=mot /etc'", "ssh pve 'grep -A 3 -r mot /etc'", "ssh pve 'diff -r /etc /srv/x'", "ssh pve 'grep -r mot /et*'",
               "ssh pve 'cd /etc; cat shadow'", "ssh pve 'cd /etc && cat shad*'", "ssh pve 'cd /root/.ssh; cat config'",
               "ssh pve 'cd /etc; cd ssh; cat ssh_host_x'", "ssh pve 'cd /etc; grep -r mot'", "ssh pve 'cd /srv; cat ../etc/ssh/x'",
-              "ssh pve 'cd /etc/ssh; cat < x'", "ssh pve 'bash -c \"cd /etc/ssh; cat x\"'", "ssh pve 'cd /srv; cd; grep -r mot .'"):
+              "ssh pve 'cd /etc/ssh; cat < x'", "ssh pve 'bash -c \"cd /etc/ssh; cat x\"'", "ssh pve 'cd /srv; cd; grep -r mot .'",
+              # Le dossier suivi est celui du shell qui lit : `cd -`, un sous-shell, un autre utilisateur.
+              "ssh pve 'cd /etc/ssh; cd /srv; cd -; cat x'", "ssh pve 'cd /etc/ssh; cd /srv; cd ~-; cat x'", "ssh pve 'cd /etc/ssh; bash -c \"cd /tmp\"; cat x'",
+              "ssh pve 'cd /etc/ssh; (cd /tmp; ls); cat x'", "ssh pve '(cd /etc/ssh; cat x)'", "ssh pve 'cd /etc/ssh; (ls; (cat x))'",
+              "ssh pve 'cd /etc/ssh; bash -c \"cat x\"'", "ssh pve 'cd /etc/ssh; bash -c \"(cat x)\"'", "ssh pve 'cd ~root; cat x'", "ssh pve 'cat ~root/x'",
+              "ssh pve 'grep -r mot ~x'", "ssh pve 'grep -r mot ~/'",
+              # Sans fichier nommé, ou l'extension laissée au joker.
+              "ssh pve getent shadow", "ssh pve 'getent gshadow x'", "ssh pve 'cat /etc/nginx/server.*'", "ssh pve 'cat /srv/x/prod.e*'",
+              "ssh pve 'cat /srv/x/*.pe?'", "ssh pve 'cat /srv/x/sec*'"):
         verifier(f"un secret distant : une carte à lui — {c!r}", lu(c) == "secret", lu(c))
     for c in ("ssh pve 'cat /var/log/*.log'", "ssh pve 'tail -n 5 /var/log/*'", "ssh pve 'grep -rn mot /var/log'", "ssh pve 'grep -rn . /srv/x'",
               "ssh pve 'ls /etc/*'", "ssh pve 'ls -la /root'", "ssh pve 'cat /etc/*.conf'", "ssh pve 'cat /srv/app/*.yml'", "ssh pve 'cd /srv/x; grep -rn mot .'",
               "ssh pve 'cd /srv/x && cat ./*.yml'", "ssh pve 'grep -rn mot srv'", "ssh pve 'cd /etc; ls; cat hosts'", "ssh pve 'cd /etc; ps aux | grep shadow'",
-              "ssh pve 'cd /root; systemctl status nginx; uptime | tail -n 3'", "ssh pve 'cd /etc/ssh; cd /srv; cat x'", "ssh pve 'cat /etc/network/*'", "ssh pve 'cat /et*'", "ssh pve 'grep -r -e . /srv/x'", "ssh pve 'grep -r -e x -e . /srv/x'",
+              "ssh pve 'cd /root; systemctl status nginx; uptime | tail -n 3'", "ssh pve 'cd /etc/ssh; cd /srv; cat x'", "ssh pve 'cat /etc/network/*'", "ssh pve 'cat /et*'", "ssh pve getent passwd", "ssh pve 'getent hosts shadow'",
+              "ssh pve 'bash -c \"cd /root\"; cat notes'", "ssh pve '(cd /etc/ssh); cat x'", "ssh pve '(cd /etc/ssh; ls) | tail; (cat x)'",
+              "ssh pve 'cd /etc/ssh; cd /srv; cd -; cd -; cat x'", "ssh pve 'cat /var/log/syslog.*'", "ssh pve 'cat /srv/x/*.y*'", "ssh pve 'cat /srv/x.*/a.txt'",
+              "ssh pve 'ls; ); cat x'", "ssh pve 'grep -r -e . /srv/x'", "ssh pve 'grep -r -e x -e . /srv/x'",
               "ssh pve 'grep -r --include=*.log mot /var/log'"):
         verifier(f"un joker, une recherche ou un `cd` sans secret : une lecture — {c!r}", lu(c) == PVE, lu(c))
     verifier("écrire ici ce qu'on lit là-bas se juge ici", lu("ssh pve cat /x > /etc/x") == "hors_zone", lu("ssh pve cat /x > /etc/x"))
@@ -139,7 +150,9 @@ try:
     # `LONGUEUR`, au-delà de quoi rien ne se lit.
     LONGUES = [("ssh pve '" + "ls;" * 60000 + "'", PVE), (";".join(f"ssh pve ls /{i}" for i in range(9000)), PVE),
                ("ssh pve '" + "".join(f"cat /x{i}/a*;" for i in range(5000)) + "'", PVE),
-               ("ssh pve '" + "cd a;" * 39000 + "cat b'", PVE), ("ssh pve 'cat /" + "a*" * 2000 + "x'", PVE)]
+               ("ssh pve '" + "cd a;" * 39000 + "cat b'", PVE), ("ssh pve 'cat /" + "a*" * 2000 + "x'", PVE),
+               ("ssh pve '" + "(ls;" * 40000 + "'", PVE), ("ssh pve '" + "(" * 150000 + "ls'", PVE),
+               ("ssh pve '" + "(cd a);" * 25000 + "cat b'", PVE)]
     delai = 45 if os.environ.get("OBSIA_UI_TRACEUR") else 3
     for longue, attendu in LONGUES:
         debut = time.monotonic()
