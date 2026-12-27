@@ -2253,7 +2253,7 @@ Une PR par tranche.
 
 ### Tranches
 
-- P1 — les actions importantes. **Statut** : en revue. *User stories* : US-127, US-128.
+- P1 — les actions importantes. **Statut** : livrée (#382). *User stories* : US-127, US-128.
   *Livre* : en Autonome, la carte ne vient que pour une action importante, et dit
   pourquoi ; une commande non reconnue passe, modèle en ligne compris. *Critères* :
   modifier, tester, commiter, pousser une branche dans son worktree → aucune carte ;
@@ -2263,7 +2263,7 @@ Une PR par tranche.
   action importante enchaînée derrière une anodine ; suppression par un chemin qui
   sort du worktree (`..`, lien) ; deux demandes en parallèle. *Hors périmètre* : les
   noms des niveaux, les sous-agents. *Bloquée par* : aucune.
-- P2 — une autre machine. **Statut** : bloquée par P1. *User stories* : US-133.
+- P2 — une autre machine. **Statut** : en revue. *User stories* : US-133.
   *Livre* : une carte d'accès par machine et par conversation, puis les lectures
   passent ; une carte par modification. *Critères* : dix lectures → une carte ; deux
   modifications → deux de plus ; autre machine ou autre conversation → nouvelle carte ;
@@ -2311,6 +2311,13 @@ Une PR par tranche.
   carte. Restent avec leur carte les outils qu'un agent en ligne de commande ne nomme
   pas comme une commande (P4 pour les mails) ; « accès distant » reste sans carte
   jusqu'à P2.
+- 2026-12-27 · P2 · une carte d'accès par machine et par conversation, puis les lectures
+  passent ; tout ce qui n'est pas une lecture reconnue a sa carte · `test_une_autre_machine`
+  vu rouge puis vert. Choix faits en route : l'accord est gardé avec la conversation ; un
+  alias et son adresse sont la même machine ; `sudo`, `scp` et `rsync` comptent comme des
+  modifications ; un secret distant garde sa carte ; un `bash -c` ou `bash -s` distant se
+  lit ; la case « accès distant » n'ôte plus
+  les cartes, elle n'ouvre que le réseau.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 

@@ -445,6 +445,8 @@ jobs:
           lancer python3 tests/test_acces_directs.py
           # En Autonome, une carte pour les seules actions importantes, avec sa raison.
           lancer python3 tests/test_actions_importantes.py
+          # Une autre machine : une carte d'accès, puis une par modification.
+          lancer python3 tests/test_une_autre_machine.py
           # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
           # liens refusés, un commit par agent, aucun jeton de l'interface remis.
           lancer python3 tests/test_commiter.py

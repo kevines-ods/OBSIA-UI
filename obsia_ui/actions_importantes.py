@@ -25,7 +25,7 @@ import tempfile
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-from . import masquage, permissions
+from . import lecture_distante, masquage, permissions
 
 SUPPRESSION, PUSH_FORCE, PUBLICATION = "suppression", "push_force", "publication"
 AUTRE_MACHINE, HORS_ZONE, ENVOI = "autre_machine", "hors_zone", "envoi"
@@ -59,6 +59,19 @@ class _Mot:
     opaque: bool = False
     #: Pour un mot opaque : ce qui est connu avant sa première partie inconnue.
     debut: str = ""
+    #: Ce que bash développerait encore dans ce mot, hors guillemets : `{`, `*`, `?`, `[`, `$'`.
+    developpe: str = ""
+
+
+class _Entree(str):
+    """Ce qu'une commande reçoit en entrée ; `sur` : bash n'y développe rien ici."""
+    sur = False
+
+
+def _entree(texte: str, sur: bool) -> _Entree:
+    entree = _Entree(texte)
+    entree.sur = sur
+    return entree
 
 
 @dataclass
@@ -115,6 +128,8 @@ class _Lecteur:
         self.substitutions: list[str] = []
         #: Un `((` resté ouvert jusqu'au bout : inutile de chercher la fin des suivants.
         self.calcul_ouvert = False
+        #: Une partie a été sautée sans être lue : `((…))`, `[[…]]`.
+        self.saute = False
         self.heredocs: list = []  # (commande, délimiteur, développé, tabulations)
 
     def _dollar(self) -> _Mot:
@@ -137,7 +152,7 @@ class _Lecteur:
                 # `$!`, `$?`, `$1` : un caractère, inconnu ; un `$` seul reste lui.
                 special = i < self.n and s[i] in "!?$#@*-0123456789"
                 self.i = i + 1 if special else i
-                return _Mot("", True) if special else _Mot("$")
+                return _Mot("", True) if special else _Mot("$", developpe="$")
             nom, self.i = trouve.group(), trouve.end()
         return self.variables.get(nom) or _Mot("", True)
 
@@ -149,11 +164,12 @@ class _Lecteur:
         return _Mot("", True)
 
     def _mot(self) -> _Mot:
-        s, morceaux, connu, debut = self.s, [], None, self.i
+        s, morceaux, connu, debut, developpe = self.s, [], None, self.i, ""
 
         def developper() -> None:
-            nonlocal connu
+            nonlocal connu, developpe
             valeur = self._developper()
+            developpe += valeur.developpe
             if valeur.opaque and connu is None:
                 connu = "".join(morceaux) + valeur.debut
             morceaux.append(valeur.texte)
@@ -195,10 +211,12 @@ class _Lecteur:
                 else:
                     morceaux.append("~")
             else:
+                if c in "{*?[" and c not in developpe:
+                    developpe += c
                 morceaux.append(c)
                 self.i += 1
         self.i = min(self.i, self.n)
-        return _Mot("".join(morceaux), connu is not None, connu or "")
+        return _Mot("".join(morceaux), connu is not None, connu or "", developpe)
 
     def _developper(self) -> _Mot:
         if self.s[self.i] == "$":
@@ -230,7 +248,7 @@ class _Lecteur:
                     break
                 lignes.append(ligne)
             corps = "\n".join(lignes)
-            commande.entrees.append(corps)
+            commande.entrees.append(_entree(corps, not developpe or not re.search(r"[$`\\]", corps)))
             if developpe and ("$(" in corps or "`" in corps):
                 interne = _Lecteur(corps, self.variables)
                 while interne.i < interne.n:
@@ -260,7 +278,7 @@ class _Lecteur:
             brut = s[debut:self.i]
             self.heredocs.append((commande, mot.texte, not re.search(r"['\"\\]", brut), operateur == "<<-"))
         elif operateur == "<<<":
-            commande.entrees.append(mot.texte)
+            commande.entrees.append(_entree(mot.texte, not (mot.opaque or mot.developpe)))
         elif operateur in (">&", "<&") and re.fullmatch(r"\d*-?", mot.texte):
             return
         elif operateur == "<":
@@ -282,7 +300,7 @@ class _Lecteur:
                 if c == "(" and s.startswith("((", self.i) and not commande.mots and not self.calcul_ouvert:
                     fin = _fin_de_substitution(s, self.i + 1)
                     if fin < self.n:  # `((i > 5))` : un calcul, pas une commande
-                        self.i = fin + 1
+                        self.i, self.saute = fin + 1, True
                         continue
                     self.calcul_ouvert = True
                 self.i += 1
@@ -310,7 +328,7 @@ class _Lecteur:
                     continue
                 if mot.texte == "[[" and not commande.mots:
                     fin = s.find("]]", self.i)
-                    self.i = self.n if fin < 0 else fin + 2
+                    self.i, self.saute = self.n if fin < 0 else fin + 2, True
                     continue
                 if self.i < self.n and s[self.i] in "<>" and s[debut:self.i].isdigit():
                     continue  # `2>` : un numéro, pas un argument
@@ -370,6 +388,9 @@ _LOCAUX = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 _CURL_A_VALEUR = set("XdFToHAbceCrmwxYyzKEtPQDu")
 _CURL_DONNEES = ("--data", "--json", "--form", "--upload-file", "--url-query")
 
+#: Ces lectures montrent un nom ou une taille, jamais le contenu.
+_NOMMENT_SANS_LIRE = {"ls", "stat", "find", "echo", "printf", "df", "du", "test", "[", "cd", "readlink", "realpath",
+                      "basename", "dirname", "which", "ps", "pgrep"}
 _RAISON_IRREVERSIBLE = "cette commande git efface du travail sans retour possible"
 
 
@@ -413,6 +434,10 @@ class _Juge:
         self.liens: list[tuple[str, str | None]] = []
         #: Ce que la commande a déjà ôté : le disque le montre encore.
         self.otes: set[str] = set()
+        #: Les machines que la commande ne fait que consulter : identité → nom écrit.
+        self.machines: dict[str, str] = {}
+        self._ssh_vus: dict[tuple, bool] = {}
+        self._blocs_ssh: list | None = None
         self.pile: list[str | None] = []  # les dossiers laissés par `pushd`
 
     def noter(self, genre: str, raison: str) -> None:
@@ -583,6 +608,8 @@ class _Juge:
         if nom in _LECTEURS or (nom == "git" and any(m.texte == "add" for m in reste[:3])):
             for mot in reste:
                 self.lire(mot)
+        if mots[0].texte in ("ssh", "/usr/bin/ssh") and not (affectations or par_xargs) and self._consulte(reste, entrees):
+            return
         if nom.startswith("ansible") or nom in _MACHINES or re.match(r"ssh-(copy-id|keyscan)$", nom):
             self.noter(AUTRE_MACHINE, f"elle agit sur une autre machine (`{nom}`)")
             return
@@ -645,6 +672,43 @@ class _Juge:
         self.mots(reste[k:], entrees, profondeur + 1, par_xargs=nom == "xargs")
         if nom == "env":  # le dossier d'`env` ne vaut que pour ce qu'il lance
             self.dossier = avant
+
+    # -- une autre machine
+
+    def _consulte(self, reste, entrees) -> bool:
+        """Ce `ssh` ne fait-il que lire ? Si oui, sa machine est notée, à ouvrir par
+        une carte d'accès ; un secret lu là-bas garde sa propre carte."""
+        vu = lecture_distante.destination(reste)
+        if vu is None:
+            return False
+        hote, port, texte = vu
+        if len(entrees) > 1 or not all(e.sur for e in entrees):
+            return False
+        vu = (*vu, *entrees)
+        if vu in self._ssh_vus:
+            return self._ssh_vus[vu]
+        lues = lecture_distante.lit_seulement(texte, lambda t: _Lecteur(t, {}), self._service_lit, *entrees)
+        self._ssh_vus[vu] = lues is not None
+        if lues is None:
+            return False
+        for mots, lus in lues:
+            regardes = mots[1:] if mots[0].texte not in _NOMMENT_SANS_LIRE else []
+            for mot in [*regardes, *lus]:
+                # Un chemin de là-bas : rien ne s'y rapporte au dossier d'ici.
+                ailleurs = _Juge("", (), ())
+                ailleurs.lire(mot)
+                if ailleurs.trouves or re.search(r"/proc/.*environ", mot.texte):
+                    self.noter(SECRET, f"elle peut lire un secret de « {hote} » : « {mot.texte} »")
+        if self._blocs_ssh is None:
+            self._blocs_ssh = lecture_distante.blocs()
+        self.machines.setdefault(lecture_distante.machine(hote, port, self._blocs_ssh), hote)
+        return True
+
+    @staticmethod
+    def _service_lit(nom, textes) -> bool:
+        juge = _Juge("", (), ())
+        juge._service(nom, [_Mot(t) for t in textes])
+        return not juge.trouves
 
     # -- supprimer
 
@@ -951,14 +1015,39 @@ class _Juge:
                 self.ecrire(_Mot(mot.texte[3:], mot.opaque))
 
 
-def juger(commande: str, *, dossier: str = "", zones=(), worktrees=()) -> tuple[str, str] | None:
-    """`(type, raison)` si la commande porte une action importante, sinon `None`.
+@dataclass
+class Jugement:
+    #: `(type, raison)` d'une action qui se demande à chaque fois, ou `None`.
+    importante: tuple[str, str] | None = None
+    #: Les machines seulement consultées, identité → nom : une carte d'accès chacune,
+    #: une fois par conversation.
+    machines: dict = field(default_factory=dict)
+
+
+def raison_d_acces(noms) -> str:
+    """Ce que la carte d'accès dit, et ce que l'accord ouvre."""
+    cites = " et ".join(f"« {n} »" for n in noms)
+    return (f"première consultation de {cites} dans cette conversation. Accepter ouvre les lectures "
+            "suivantes ; chaque modification aura sa carte.")
+
+
+def juger(commande: str, **contexte) -> tuple[str, str] | None:
+    """`examiner`, pour qui ne tient pas d'accord d'accès : consulter une autre
+    machine y compte comme une action importante."""
+    jugement = examiner(commande, **contexte)
+    if jugement.importante is None and jugement.machines:
+        return AUTRE_MACHINE, raison_d_acces(jugement.machines.values())
+    return jugement.importante
+
+
+def examiner(commande: str, *, dossier: str = "", zones=(), worktrees=()) -> Jugement:
+    """L'action importante que porte la commande, et les machines qu'elle consulte.
 
     `dossier` : là où elle part. `zones` : où l'agent écrit. `worktrees` : où il
     supprime librement, avec le dossier temporaire du système. Plusieurs actions :
     le type de la première, et les raisons jointes (`RAISONS` au plus)."""
     if len(str(commande or "")) > LONGUEUR:
-        return ILLISIBLE, "elle est trop longue pour que je la lise"
+        return Jugement((ILLISIBLE, "elle est trop longue pour que je la lise"))
     juge = _Juge(dossier, zones, worktrees)
     try:
         juge.texte(str(commande or ""))
@@ -969,6 +1058,5 @@ def juger(commande: str, *, dossier: str = "", zones=(), worktrees=()) -> tuple[
     if any(re.search(r"\[masqué : (?!jeton isolé)", masquage.masquer(debut[i:i + 2000])[0])
            for i in range(0, len(debut), 1800)):
         juge.noter(SECRET, "elle porte un secret en clair")
-    if not juge.trouves:
-        return None
-    return juge.trouves[0][0], " ; ".join(r for _, r in juge.trouves[:RAISONS])
+    importante = (juge.trouves[0][0], " ; ".join(r for _, r in juge.trouves[:RAISONS])) if juge.trouves else None
+    return Jugement(importante, juge.machines)

@@ -226,13 +226,13 @@ Pour un **modèle direct**, c'est l'interface qui lance les serveurs stdio : cha
 
 #### L'accès distant d'une version directe — pont `admin`
 
-Une version directe cochée **« accès distant »** (formulaire de version) lance `ssh`, `scp` et `rsync` vers les machines de `~/.ssh/config` **sans carte en Autonome**, depuis le bac du harnais :
+Une version directe cochée **« accès distant »** (formulaire de version) lance `ssh`, `scp` et `rsync` vers les machines de `~/.ssh/config` depuis le bac du harnais. Depuis le 2026-12-27 (P2), la case n'ôte plus les cartes : elle ouvre le réseau, la règle est celle de tout agent :
 
 - au démarrage, l'interface lance **son propre agent ssh** et y charge les clés que `~/.ssh/config` nomme (`IdentityFile`, sans phrase de passe) ; le bac reçoit la socket de l'agent et les clés **publiques**, jamais les clés privées ;
 - ssh sort par le relais (`ProxyCommand` posé par une configuration générée, qui inclut la vraie) sous le pont `admin`, dont la liste est faite des `HostName:Port` de `~/.ssh/config` ; une autre destination est refusée et consignée ;
-- sans carte : un `ssh`, `scp` ou `rsync` **nu**, aux seules options admises (`ssh -p/-l/-t/-T/-v/-q/-C…`, `scp -P/-r/-p…`, `rsync -a/-v/-z/--exclude…`), vers une machine de `~/.ssh/config` — pour `scp`/`rsync`, au moins un côté distant listé et les chemins locaux dans le dossier de travail ; tout ce que le shell local interprète (`;`, `&`, `|`, redirection, `$`, `` ` ``, barre oblique inverse) ou toute autre option (`-A`, `-J`, `-L`, `-D`, `-o`, `-I`, `rsync -e`, `--delete`…) se demande comme une commande ordinaire. La configuration du bac pose `ForwardAgent no`, `ClearAllForwardings yes`, `PermitLocalCommand no` ;
+- **les cartes, en Autonome** (tout agent, `lecture_distante.py`) : la première consultation d'une machine pose **une carte d'accès**, valable pour cette machine et cette conversation, redémarrage compris ; ensuite les lectures passent. Une lecture est un `ssh` nu dont chaque commande distante est sur une liste blanche (`cat`, `ls`, `df`, `journalctl`, `systemctl status`, `docker ps`, `qm list`…). Tout le reste — commande non reconnue, `sudo`, `scp`, `rsync`, option de ssh qui lance ou relaie — a sa carte **à chaque fois** ; un fichier de secret lu là-bas aussi. Un alias et son adresse dans `~/.ssh/config` sont la même machine. La configuration du bac pose `ForwardAgent no`, `ClearAllForwardings yes`, `PermitLocalCommand no` ;
 - le pont `admin` garde aussi la liste `direct` (git, npm, PyPI) ; un agent vidé depuis le bac se recharge avant la commande suivante ;
-- **limite assumée** : une fois la session ouverte, ce qui s'exécute sur la machine distante n'est pas inspecté ; le journal du relais dit quelle machine a été jointe, et quand.
+- **limite assumée** : une modification acceptée s'exécute là-bas sans autre contrôle ; le journal du relais dit quelle machine a été jointe, et quand.
 
 ### Les équipes
 
@@ -326,7 +326,7 @@ python3 tests/test_identite_session_relais.py  # relais : identité de session, 
 python3 tests/test_carte_reseau.py             # carte réseau Confiance/Autonome : accord « une fois », route, bout en bout
 python3 tests/test_carte_reseau_page.py        # carte réseau dans la page : gestes, « autorisée une fois », 409 « expirée » relu
 python3 tests/test_carte_reseau_sous_agents.py # T4 : carte réseau des sous-agents — niveau du sous-agent, tour du principal, pas de fuite d'accord, admin fermé, bout en bout sous bwrap
-python3 tests/test_pont_admin.py             # pont admin : ssh sans carte pour une version « accès distant » (commande simple), par le relais et l'agent de l'interface ; clé privée illisible
+python3 tests/test_pont_admin.py             # pont admin : ssh pour une version « accès distant », par le relais et l'agent de l'interface ; clé privée illisible
 python3 tests/test_sous_agent_direct.py      # modèle direct en sous-agent : lançable, toujours au bac ; prudent sans écriture ni terminal, aucune écriture de fichier, commandes validées dans le bac, plafond de 25 appels
 python3 tests/test_effort_de_reflexion.py         # l'effort de réflexion : faible, normal (rien n'est envoyé), élevé, traduits par fournisseur, inconnu avant session, page dans Chromium
 python3 tests/test_session_par_conversation.py          # une session d'agent par conversation : un pont, une poignée de main, relance dite, inactivité, un tour à la fois, redémarrage
@@ -438,6 +438,7 @@ python3 tests/test_mode_claude.py   # claude ouvert en mode « default », jamai
 python3 tests/test_jetons_mcp_hors_ligne_de_commande.py   # les jetons des MCP hors de la ligne de commande de claude
 python3 tests/test_variables_des_agents.py   # un agent ne reçoit que les variables d'une liste permise
 python3 tests/test_isolation.py   # un agent isolé part sous son utilisateur Linux, par le lanceur ; sinon il ne part pas
+python3 tests/test_une_autre_machine.py   # une carte d'accès par machine et par conversation, puis les lectures passent ; une carte par modification
 python3 tests/test_actions_importantes.py   # en Autonome, une carte pour les seules actions importantes, qui dit pourquoi ; le travail courant n'en pose aucune
 python3 tests/test_acces_directs.py   # accès par dossier d'un modèle direct : lire, ecrire, terminal et serveurs MCP ; un modèle en ligne n'a que le défaut
 python3 tests/test_montage_du_coffre.py   # sous un vrai systemd : l'historique du coffre invisible à un agent isolé, ses chemins fermés, les évasions refusées

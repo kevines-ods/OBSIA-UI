@@ -126,7 +126,7 @@ def _outils_harnais(valeur: object, outil: str, ancien: bool = False) -> bool:
 def _acces_distant(valeur: object, outil: str, ancien: bool = False) -> bool:
     """La case « accès distant » (pont `admin`, 2026-11-24, décision de
     l'utilisateur) : seule une version **directe** la prend — ses commandes
-    joignent les machines du homelab par ssh, sans carte, par le relais.
+    joignent les machines du homelab par ssh, par le relais.
     Absente (`None`), elle garde l'ancienne valeur ; seul un vrai booléen
     coche. Posée par le formulaire, jamais par une demande d'agent."""
     if outil.startswith(PREFIXE_ACP):
