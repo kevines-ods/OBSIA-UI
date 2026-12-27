@@ -9,7 +9,7 @@ sous-agents en lecture seule » ; la consigne de la tranche T-bac l'avait
     `EN-VRAC/<version>/` en écriture, réseau par le relais) ;
   - **vibe** → toujours dans le bac, quel que soit son niveau (il contourne
     un refus de lecture par le shell) ;
-  - claude et opencode en confiance / autonome / dangereux → **hors bac** :
+  - claude et opencode en confiance / autonome → **hors bac** :
     écriture jugée par `classer` dans les zones habituelles de la voie
     déléguée (`interdite_a_cette_voie` compris), réseau direct.
 
@@ -76,7 +76,7 @@ def verifier(nom, condition, detail=""):
 def main():
     # ------------------------------------------------ 1. la matrice du bac
     for outil, attendu in (("acp:claude", False), ("acp:opencode", False)):
-        for niveau_ in ("confiance", "autonome", "dangereux"):
+        for niveau_ in ("confiance", "autonome"):
             verifier(f"{outil} {niveau_} : hors bac",
                      sous_agents.declenche_le_bac(
                          {"outil": outil, "niveau": niveau_}) is False)
@@ -85,7 +85,7 @@ def main():
                  sous_agents.declenche_le_bac({"outil": outil, "niveau": "prudent"}) is True)
         verifier(f"{outil} sans niveau : dans le bac (prudent par défaut)",
                  sous_agents.declenche_le_bac({"outil": outil}) is True)
-    for niveau_ in ("prudent", "confiance", "autonome", "dangereux"):
+    for niveau_ in ("prudent", "confiance", "autonome"):
         verifier(f"vibe {niveau_} : toujours dans le bac",
                  sous_agents.declenche_le_bac(
                      {"outil": "acp:vibe", "niveau": niveau_}) is True)
@@ -107,7 +107,7 @@ def main():
                  ok is False and "bwrap" in raison, raison)
         ok, raison = sous_agents.lancable({"outil": "acp:opencode", "niveau": "prudent"})
         verifier("sans bwrap, opencode prudent est refusé", ok is False, raison)
-        ok, raison = sous_agents.lancable({"outil": "acp:vibe", "niveau": "dangereux"})
+        ok, raison = sous_agents.lancable({"outil": "acp:vibe", "niveau": "autonome"})
         verifier("sans bwrap, vibe est refusé (toujours dans le bac)", ok is False, raison)
         sous_agents.bac.disponible = garde_disponible
         # Sans emplacement sûr de chantier : même partition.

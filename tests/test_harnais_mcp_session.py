@@ -164,9 +164,8 @@ from obsia_ui import config, server, versions  # noqa: E402
 registre = versions.Registre(donnees)
 confiance = registre.creer("confiance", "assistant", "enregistre:loc", "m", niveau="confiance", outils_harnais=True)
 registre.regler_mcp(confiance["id"], ["faux"])
-dangereux = registre.creer("dangereux", "assistant", "enregistre:loc", "m", niveau="dangereux", outils_harnais=True,
-                           confirmation="dangereux")
-registre.regler_mcp(dangereux["id"], ["faux"])
+autonome = registre.creer("autonome", "assistant", "enregistre:loc", "m", niveau="autonome", outils_harnais=True)
+registre.regler_mcp(autonome["id"], ["faux"])
 sans = registre.creer("sans MCP", "assistant", "enregistre:loc", "m", niveau="confiance", outils_harnais=True)
 seuls = registre.creer("MCP sans la case", "assistant", "enregistre:loc", "m", niveau="confiance")
 registre.regler_mcp(seuls["id"], ["faux"])
@@ -204,8 +203,8 @@ verifier("outils natifs et MCP : le message système ne dit plus « pas d'outils
          systeme_recu()[:160])
 
 corps_recus.clear()
-t = tour(base, dangereux["id"], "Appelle faux__envoyer", pendant=attendre_puis(refuser_la_demande))
-verifier("non déclaré, niveau Dangereux : la demande se pose quand même",
+t = tour(base, autonome["id"], "Appelle faux__envoyer", pendant=attendre_puis(refuser_la_demande))
+verifier("non déclaré, niveau Autonome : la demande se pose quand même",
          vue.get("statut") == "en_attente", f"{vue}")
 verifier("refusé : le serveur n'est pas appelé, le modèle lit un refus",
          "Refusé" in (t.get("reponse") or "") and "envoyer {" not in (t.get("reponse") or ""), t.get("reponse"))

@@ -152,16 +152,10 @@ verifier("la sortie se suit pendant que la commande tourne",
 
 # 6. la règle
 for niveau in ("prudent", "confiance"):
-    verifier(f"distant, harnais, {niveau} : demandée",
-             niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=False, harnais=True) == niveaux.DEMANDER)
-verifier("distant, harnais, autonome : accordée, comme un modèle local (2026-12-27)",
-         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=False, harnais=True) == niveaux.ACCORDER)
-verifier("distant, harnais, dangereux : accordée",
-         niveaux.decider("dangereux", "commande", lecture_seule=False, modele_local=False, harnais=True) == niveaux.ACCORDER)
-verifier("local, harnais, autonome : accordée (inchangé)",
-         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=True, harnais=True) == niveaux.ACCORDER)
-verifier("ACP (distant, hors harnais), autonome : accordée (inchangé)",
-         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=False) == niveaux.ACCORDER)
+    verifier(f"{niveau} : demandée",
+             niveaux.decider(niveau, "commande", lecture_seule=False) == niveaux.DEMANDER)
+verifier("autonome : accordée, modèle en ligne ou local (2026-12-27)",
+         niveaux.decider("autonome", "commande", lecture_seule=False) == niveaux.ACCORDER)
 
 # 7. le réseau
 # /proc/net/dev, pas /sys/class/net : /sys est remonté de l'hôte et montre

@@ -4,14 +4,16 @@ Pour chaque catégorie de demande (`permissions.classer`), le niveau dit s'il
 faut **accorder** d'office, **demander** à l'utilisateur ou **refuser**. Ce
 module ne lit rien et n'écrit rien : c'est le tableau, et lui seul.
 
-Deux bornes qu'aucun niveau ne franchit :
-- un **secret nommé** n'est jamais accordé d'office, et ne se demande qu'au
-  niveau Dangereux avec un modèle local — branche aujourd'hui inatteignable :
-  seuls les agents ACP demandent, et ils comptent comme distants ; elle sert
-  le jour où un modèle local agira lui-même — le contrat du coffre (§4) veut qu'un secret
-  ne sorte pas de la machine ;
+Trois niveaux (US-126, 2026-12-27) : **Prudent**, tout se demande ; **Confiance**, les
+écritures, les commandes et les outils qui modifient ; **Autonome**, les seules actions
+importantes. La règle est la même pour un modèle en ligne et un modèle local.
+
+Trois bornes qu'aucun niveau ne franchit :
+- un **secret nommé** est refusé ;
 - un agent en **lecture seule** n'obtient d'office que la lecture : tout le
-  reste se demande, au mieux.
+  reste se demande, au mieux ;
+- écrire **hors de sa zone** n'est jamais accordé d'office : refusé en Prudent et
+  en Confiance, demandé en Autonome.
 
 **Ce que vaut Autonome** (décision de l'utilisateur, 2026-12-27) : seules les
 actions importantes se demandent (`actions_importantes`), modèle en ligne et
@@ -25,19 +27,19 @@ import ipaddress
 import os
 import shlex
 import re
-import time
-from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from . import masquage, permissions
 
-NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
+NIVEAUX = ("prudent", "confiance", "autonome")
 PAR_DEFAUT = "prudent"
+#: Le niveau retiré le 2026-12-27 : il ne se pose plus, il se relit en Autonome.
+_ANCIEN = "dangereux"
 
 ACCORDER, DEMANDER, REFUSER = "accorder", "demander", "refuser"
 
 # Outils MCP d'un modèle direct (2026-11-16) : la classe vient de la fiche ;
-# effet externe et non déclaré se demandent à tous les niveaux, Dangereux compris.
+# effet externe et non déclaré se demandent à tous les niveaux.
 _TABLEAU = {
     #               lecture_coffre lecture_hors ecriture_zone ecriture_hors commande autre
     "prudent":   {"lecture_coffre": DEMANDER, "lecture_hors_coffre": DEMANDER,
@@ -45,7 +47,7 @@ _TABLEAU = {
                   "commande": DEMANDER, "autre": DEMANDER,
                   "mcp_lecture": DEMANDER, "mcp_ecriture_locale": DEMANDER,
                   "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
-    "confiance": {"lecture_coffre": ACCORDER, "lecture_hors_coffre": DEMANDER,
+    "confiance": {"lecture_coffre": ACCORDER, "lecture_hors_coffre": ACCORDER,
                   "ecriture_zone": DEMANDER, "ecriture_hors_zone": REFUSER,
                   "commande": DEMANDER, "autre": DEMANDER,
                   "mcp_lecture": ACCORDER, "mcp_ecriture_locale": DEMANDER,
@@ -55,11 +57,6 @@ _TABLEAU = {
                   "commande": ACCORDER, "autre": DEMANDER,
                   "mcp_lecture": ACCORDER, "mcp_ecriture_locale": ACCORDER,
                   "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
-    "dangereux": {"lecture_coffre": ACCORDER, "lecture_hors_coffre": ACCORDER,
-                  "ecriture_zone": ACCORDER, "ecriture_hors_zone": ACCORDER,
-                  "commande": ACCORDER, "autre": ACCORDER,
-                  "mcp_lecture": ACCORDER, "mcp_ecriture_locale": ACCORDER,
-                  "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
 }
 
 _LECTURES = ("lecture_coffre", "lecture_hors_coffre", "mcp_lecture")
@@ -67,17 +64,17 @@ _LECTURES = ("lecture_coffre", "lecture_hors_coffre", "mcp_lecture")
 
 def normaliser(niveau) -> str:
     """Un niveau connu, ou le niveau par défaut."""
-    return niveau if niveau in NIVEAUX else PAR_DEFAUT
+    return niveau if isinstance(niveau, str) and niveau in NIVEAUX else PAR_DEFAUT
+
+
+def relire(niveau) -> str:
+    """Le niveau lu dans un fichier : l'ancien « dangereux » s'ouvre en Autonome."""
+    return "autonome" if niveau == _ANCIEN else normaliser(niveau)
+
 
 def est_une_elevation(ancien, nouveau) -> bool:
-    """`nouveau` monte-t-il au-dessus de `ancien` ?
-
-    Dangereux compte toujours comme une élévation : il s'atteint par un mot
-    écrit, jamais depuis un canal qui se déclare (T4-4). Un niveau inconnu
-    n'est pas une élévation — c'est `regler_niveau` qui le refuse.
-    """
-    if nouveau == "dangereux":
-        return True
+    """`nouveau` monte-t-il au-dessus de `ancien` ? Un niveau inconnu n'est pas
+    une élévation — c'est `regler_niveau` qui le refuse."""
     if nouveau not in NIVEAUX:
         return False
     return NIVEAUX.index(nouveau) > NIVEAUX.index(normaliser(ancien))
@@ -474,67 +471,20 @@ def commande_sans_carte(commande: str, zones=()) -> bool:
     return all(m and _morceau_permis(m, zones) for m in morceaux)
 
 
-def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
-            harnais: bool = False, commande: str = "", important: bool = False,
-            sorties_assumees: bool = False) -> str:
+def decider(niveau: str, categorie: str, *, lecture_seule: bool, important: bool = False) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
-    `important` (2026-12-27) : la commande porte une action importante
-    (`actions_importantes.juger`) — en Autonome, elle se demande ; toute autre
-    commande y passe, que le modèle soit en ligne ou local.
-    `sorties_assumees` (2026-11-22) : le cran du même nom — posé sur une
-    session Autonome par son mot écrit, valable en vigueur 2 heures — lit le
-    tableau **Dangereux** : plus aucune carte ne se pose, hors ce qui se
-    refuse toujours (les secrets ; le refus), ce qui se demande même en
-    Dangereux (un MCP non déclaré ou à effet externe) et la lecture seule
-    d'un agent, qui n'obtient toujours pas d'écriture d'office."""
+    `important` : la commande porte une action importante
+    (`actions_importantes.examiner`) — en Autonome, elle se demande ; toute autre
+    commande y passe."""
     niveau = normaliser(niveau)
-    cran = sorties_assumees and niveau == "autonome"
-    if categorie == "refus":
+    if categorie in ("refus", "secret"):
         return REFUSER
-    if categorie == "secret":
-        return DEMANDER if niveau == "dangereux" and modele_local else REFUSER
-    verdict = _TABLEAU["dangereux" if cran else niveau].get(categorie, DEMANDER)
-    if lecture_seule and verdict == ACCORDER and categorie not in _LECTURES:
-        return DEMANDER
-    if important and niveau == "autonome" and not cran and verdict == ACCORDER:
+    verdict = _TABLEAU[niveau].get(categorie, DEMANDER)
+    if verdict == ACCORDER and (important or (lecture_seule and categorie not in _LECTURES)):
         return DEMANDER
     return verdict
 
-
-#: Le mot qui pose une session Autonome au cran « sorties assumées » : plus
-#: aucune carte pendant deux heures, l'utilisateur ayant assumé que les
-#: sorties partent chez le fournisseur. Les secrets restent refusés.
-NOM_SORTIES_ASSUMEES = "sorties assumées"
-CONFIRMATION_SORTIES_ASSUMEES = "sorties assumées"
-#: Combien de secondes durent le cran.
-DUREE_SORTIES_ASSUMEES = 2 * 3600
-
-#: L'horloge du cran, remplaçable par les tests.
-horloge = time.time
-
-
-def expiration_des_sorties_assumees(maintenant: float | None = None) -> str:
-    """L'échéance ISO (UTC) du cran posé à cet instant : deux heures plus tard."""
-    t = horloge() if maintenant is None else maintenant
-    return datetime.fromtimestamp(t + DUREE_SORTIES_ASSUMEES, timezone.utc).isoformat()
-
-
-def sorties_assumees_en_vigueur(expiration, maintenant: float | None = None) -> bool:
-    """Le cran dont c'est l'échéance vit-il encore ? Une échéance illisible ou
-    vide ne vaut pas un cran : dans le doute, la carte se pose."""
-    try:
-        moment = datetime.fromisoformat(str(expiration or ""))
-    except (TypeError, ValueError):
-        return False
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment > datetime.fromtimestamp(horloge() if maintenant is None else maintenant,
-                                            timezone.utc)
-
-
-#: Le mot qu'il faut écrire pour passer une session en Dangereux.
-CONFIRMATION_DANGEREUX = "dangereux"
 
 _TAILNET = ipaddress.ip_network("100.64.0.0/10")
 

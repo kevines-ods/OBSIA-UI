@@ -46,8 +46,8 @@ for c in PERMISES:
 for c in DEMANDEES:
     verifier(f"demandée : {c!r}", not niveaux.commande_sans_carte(c))
 
-d = lambda niveau, c, local=False, harnais=True: niveaux.decider(
-    niveau, "commande", lecture_seule=False, modele_local=local, harnais=harnais, commande=c,
+d = lambda niveau, c: niveaux.decider(
+    niveau, "commande", lecture_seule=False,
     important=actions_importantes.juger(c) is not None)
 verifier("autonome + distant + commande de la liste : accordée", d("autonome", "git status") == niveaux.ACCORDER)
 verifier("autonome + distant + commande non reconnue : accordée (2026-12-27)", d("autonome", "outil x") == niveaux.ACCORDER)
@@ -55,7 +55,6 @@ verifier("autonome + distant + secret : demandée", d("autonome", "cat .env") ==
 verifier("autonome + distant + ssh : demandée", d("autonome", "ssh hote uptime") == niveaux.DEMANDER)
 verifier("confiance : la liste ne change rien", d("confiance", "git status") == niveaux.DEMANDER,
          d("confiance", "git status"))
-verifier("sans le harnais (agent ACP) : la même règle", d("autonome", "cat .env", harnais=False) == niveaux.DEMANDER)
 
 # La configuration git qui exécute est neutralisée par l'environnement : un
 # hook posé dans le dépôt ne se lance pas sous l'environnement du harnais.

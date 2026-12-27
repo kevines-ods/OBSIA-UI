@@ -164,7 +164,7 @@ def main():
 
     # ------------------------------ 2. le départ normal, à chaque niveau
     if bac.disponible():
-        for niveau in ("prudent", "confiance", "autonome", "dangereux"):
+        for niveau in ("prudent", "confiance", "autonome"):
             journal = journal_de(f"j-{niveau}.jsonl")
             env = {"FAUX_OPENC_JOURNAL": journal}
             env = sous_agents.barriere_opencode_depuis_niveau(env, niveau)

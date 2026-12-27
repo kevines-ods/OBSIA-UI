@@ -821,13 +821,11 @@ function libellerLeNiveau() {
   const LIBELLES = catalogue === "sous-agent" ? {
     prudent: "Prudent — lecture seule",
     confiance: "Confiance — écritures validées sur la carte",
-    autonome: "Autonome — écritures libres, commandes validées sur la carte",
-    dangereux: "Dangereux — sans validation, sur mot écrit",
+    autonome: "Autonome — seules les actions importantes se demandent",
   } : {
     prudent: "Prudent — tout se demande",
-    confiance: "Confiance — lecture du coffre libre",
-    autonome: "Autonome — coffre et commandes libres",
-    dangereux: "Dangereux — hors du coffre aussi, sur confirmation",
+    confiance: "Confiance — la lecture est libre",
+    autonome: "Autonome — seules les actions importantes se demandent",
   };
   for (const option of selectNiveau.options) {
     option.textContent = LIBELLES[option.value] || option.textContent;
@@ -1035,12 +1033,6 @@ document.getElementById("bouton-creer-version").onclick = () => tenter(async () 
   if (blocOutils && !blocOutils.hidden) corps.outils_harnais = document.getElementById("version-outils-harnais").checked;
   const blocDistant = document.getElementById("bloc-version-acces-distant");
   if (blocDistant && !blocDistant.hidden) corps.acces_distant = document.getElementById("version-acces-distant").checked;
-  // Dangereux ne s'enregistre pas sans son mot écrit (le même que pour une
-  // session) : un accident de select ne doit pas pouvoir l'armer.
-  if (corps.niveau === "dangereux") {
-    const mot = prompt("Niveau Dangereux : l'écriture et le terminal du sous-agent y passent sans validation.\nÉcrivez « dangereux » pour confirmer.");
-    if (mot && mot.trim().toLowerCase() === "dangereux") corps.confirmation = "dangereux";
-  }
   const mcpChoisis = mcpEnAttente();
   let enregistree = null;
   try {

@@ -229,7 +229,9 @@ COMPTE_RENDU_FIN = "---- fin du compte rendu"
 #: (`reponse`, `avant`, `chemin_absolu`, `contenu`) reste dans le processus : un
 #: `Event` ne se sérialise pas, et le navigateur n'a que faire de l'empreinte.
 CHAMPS_ECRITURE = ("id", "chemin", "zone", "genre", "plus", "moins", "diff", "etat",
-                   "raison", "copie", "apercu", "quand")
+                   "raison", "copie", "apercu", "quand",
+                   # Une commande : ce que la carte dit avant de la montrer.
+                   "explication", "longueur", "motif", "consequences")
 
 #: Plafond d'écritures proposées sur une même carte : au-delà, la demande est
 #: refusée sans être publiée (elle ne serait plus lisible) et le journal la nomme.
@@ -347,7 +349,7 @@ GENRES_DE_LECTURE = ("read", "search")
 #: terminal n'est jamais accordé en prudent ni confiance.
 GENRES_D_ECRITURE = ("edit", "write", "move")
 #: Les genres d'une **commande** du terminal, accordés au seul niveau autonome
-#: et validés sur la carte, puis sans validation au niveau dangereux. La
+#: et jugés (`actions_importantes`) : une action importante a sa carte. La
 #: commande de claude arrive en `kind: "execute"` (mesure ACP 2026-11-14) ; celle
 #: d'opencode aussi : son outil s'appelle `shell`, mais c'est bien un
 #: `kind: "execute"` qu'il met dans sa demande (source opencode v2.0.32,
@@ -481,7 +483,7 @@ def declenche_le_bac(version: dict) -> bool:
     - niveau **prudent** → bac : c'est le socle de la lecture seule ;
     - **vibe** → toujours dans le bac, quel que soit son niveau : il contourne
       un refus de lecture par le shell (mesuré), le bac seul le borne ;
-    - claude et opencode en confiance / autonome / dangereux → **hors bac** :
+    - claude et opencode en confiance / autonome → **hors bac** :
       ils demandent avant d'agir et respectent le refus (mesuré), le juge des
       niveaux suffit : les worktrees de l'agent, jamais le coffre (O2).
     """
@@ -562,7 +564,7 @@ def _permission_opencode(environnement: dict[str, str], permission: dict) -> dic
         contenu = {}
     contenu["permission"] = {**permission}
     # La recherche web ne se rouvre jamais : chaque barrière la redit `deny`,
-    # même « dangereux » (option A, 2026-11-16) — le barème par défaut
+    # à aucun niveau (option A, 2026-11-16) — le barème par défaut
     # laisserait `webfetch`/`websearch` au choix de l'outil sinon.
     for cle_web in WEB_OUVERT:
         contenu["permission"][cle_web] = "deny"
@@ -622,12 +624,9 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
       en `allow`, opencode n'envoie **aucune** demande — le juge ne tournait
       plus, zones, secrets et dossier de données n'étaient plus vérifiés) ;
       le juge l'accorde **sans carte** ce que `classer` accepte, refuse le
-      reste. Et `shell` passe à `ask` — chaque commande validée sur la carte
-      (`execute` reste à `deny` : le Code Mode appelle d'autres outils, le
-      juge ne le voit pas) ;
-    - dangereux : `shell` et `execute` à `allow`, sans validation — c'est le
-      niveau, assumé et confirmé par son mot écrit, qui le porte. L'écriture
-      reste en `ask` (O2) : le juge l'accorde sans carte, sauf dans le coffre.
+      reste. Et `shell` passe à `ask` — chaque commande est jugée, une action
+      importante a sa carte (`execute` reste à `deny` : le Code Mode appelle d'autres outils, le
+      juge ne le voit pas).
 
     Les niveaux dont la barrière est `ask` laissent le juge décider : c'est lui
     qui borne les zones et montre la carte. « Libre » en autonome veut dire
@@ -640,10 +639,6 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
         return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
                                                     "patch": "ask", "shell": "ask",
                                                     "execute": "deny"})
-    if niveau == "dangereux":
-        return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
-                                                    "patch": "ask", "shell": "allow",
-                                                    "execute": "allow"})
     return barriere_opencode(environnement)
 
 
@@ -672,7 +667,7 @@ CLES_BARRIERE_OPENCODE = ("write", "edit", "patch", "shell", "execute")
 def barriere_opencode_presente(environnement: dict) -> bool:
     """L'environnement **final** d'un pont opencode en bac porte-t-il la
     barrière de son niveau ? Les cinq clés comptent, pas leurs valeurs :
-    chaque niveau en pose une (`prudent` tout deny, `dangereux` écriture ask)
+    chaque niveau en pose une (`prudent` tout deny, `autonome` écriture ask)
     et c'est ce règlement-là — pas une absence laissée à opencode — qui doit
     atteindre le bac. Une configuration absente, vide, sans `permission`,
     ou dont la `permission` ne porte pas les cinq clés du niveau : non."""
@@ -720,19 +715,12 @@ ROLES = {
     "autonome": (
         "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
         "le droit d'écrire librement des fichiers hors du coffre et de lancer des commandes du "
-        "terminal : chaque commande sera validée par la personne, pas les écritures. "
+        "terminal : seules les actions importantes (supprimer hors de ton dossier, publier, agir sur "
+        "une autre machine…) seront validées par la personne. "
         "Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
         "s'applique à toi, il est chargé dans ton dossier de travail. Tu ne vois pas "
         "sa conversation. Fais ce que demande la tâche, puis rends un compte rendu "
         "sourcé."
-    ),
-    "dangereux": (
-        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », au "
-        "niveau Dangereux : tu peux écrire des fichiers hors du coffre et lancer des commandes du "
-        "terminal, sans validation. Le contrat de poche du coffre (extrait de son "
-        "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
-        "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
-        "puis rends un compte rendu sourcé."
     ),
 }
 
@@ -758,9 +746,8 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     `niveau` (décision du 2026-11-14 : la case « peut écrire » disparaît, le
     niveau de la version est le seul réglage de permission) — prudent : lecture
     seule ; confiance : écritures validées, jamais de terminal ; autonome :
-    écritures **libres** et commandes validées sur la carte (décision
-    2026-11-15) ; dangereux : écritures et commandes sans validation. À partir
-    de confiance, le sous-agent charge le contrat du coffre et écrit **dans
+    écritures et commandes **libres**, sauf les actions importantes, validées
+    sur la carte (2026-12-27). À partir de confiance, le sous-agent charge le contrat du coffre et écrit **dans
     ses règles**. Le prompt annonce le droit ; c'est le juge, côté serveur,
     qui le borne.
 
@@ -1126,10 +1113,11 @@ class Pupitre:
 
     def demander_commande(self, demande: dict, permission: dict, racine: str,
                           agent: str = "", delai: float = 600.0,
-                          publier: Optional[Callable[[dict], None]] = None) -> bool:
+                          publier: Optional[Callable[[dict], None]] = None,
+                          motif: str = "", consequences: Optional[list] = None) -> bool:
         """Montre une **commande** du sous-agent (niveau autonome) et attend la
-        réponse de la personne (décision 2026-11-14 : « chaque commande validée
-        sur la carte »).
+        réponse de la personne. `motif` et `consequences` viennent de l'interface,
+        comme sur la carte d'une conversation.
 
         La commande vit dans la même liste que les écritures — les boutons de
         la carte sont les mêmes, la route qui tranche aussi (`_post_sous_agent`,
@@ -1149,6 +1137,7 @@ class Pupitre:
             "id": f"cmd-{len(demande.get('ecritures') or []) + 1}",
             "chemin": entiere[:limite_montree], "genre": "commande",
             "explication": module_permissions.explication_de(permission),
+            "motif": motif, "consequences": list(consequences or []),
             "longueur": len(entiere) if len(entiere) > limite_montree else 0, "plus": 0, "moins": 0,
             "diff": "", "zone": "terminal", "etat": "attente", "raison": "",
             "copie": "", "apercu": "", "quand": ecritures_temoin.maintenant(),

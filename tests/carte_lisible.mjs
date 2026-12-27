@@ -18,7 +18,10 @@ const CARTES = {
   fichier: attente({ titre: "Écrire une note", genre: "edit", chemins: ["EN-VRAC/note.md"], apercu: "ligne 1\nligne 2", niveau: "prudent" }),
   "sous-agent": { agent: "batisseur", instruction: "délègue", reponse: "…", termine: false,
     sous_agent: { id: "sa", statut: "en_cours", appelant: "batisseur", tache: "pousser", niveau: "autonome", evenements: [],
-      ecritures: [{ id: "cmd-1", genre: "commande", chemin: douze, explication: "Pousser la branche", zone: "terminal", etat: "attente" }] } },
+      ecritures: [{ id: "cmd-1", genre: "commande", chemin: douze, explication: "Pousser la branche", zone: "terminal", etat: "attente",
+        motif: "la commande agit sur une autre machine, « <img src=q> »", consequences: ["Un service peut s'arrêter."] },
+        { id: "cmd-2", genre: "commande", chemin: "ls", explication: "Lister", zone: "terminal", etat: "accordee",
+          motif: "", consequences: ["CONSEQUENCE_PASSEE"] }] } },
 };
 // Le bouton se touche-t-il vraiment, la carte amenée à l'écran ?
 const TOUCHER = `(() => {

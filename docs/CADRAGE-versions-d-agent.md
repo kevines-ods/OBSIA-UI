@@ -30,7 +30,7 @@ Les champs viennent de `obsia_ui/versions.py`. Le registre est
 | `agent` | l'agent OBSIA (sa fiche, son prompt) | non : nouvelle conversation |
 | `outil` | `acp:<harnais>`, `openai_compat` ou `enregistre:<fournisseur>` | oui, par changement de version |
 | `modele` | le modèle | oui, par changement de version |
-| `niveau` | autorisation par défaut (prudent → dangereux) | **déjà** réglable dans le « + » |
+| `niveau` | autorisation par défaut (prudent → autonome) | **déjà** réglable dans le « + » |
 | `mcp` | les MCP branchés | non |
 | `effort` | aucun / faible / normal / élevé | non |
 | `outils_harnais`, `acces_distant` | terminal et réseau pour les outils non ACP | non |

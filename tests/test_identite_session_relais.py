@@ -161,11 +161,12 @@ import shutil  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 from obsia_ui import arbitre_reseau, harnais  # noqa: E402
 
-sessions = {"dang": SimpleNamespace(niveau="dangereux", sorties_assumees=""),
-            "prud": SimpleNamespace(niveau="prudent", sorties_assumees="")}
-r.arbitre = arbitre_reseau.fabriquer(SimpleNamespace(obtenir=sessions.get))
+#: « ouv » : la personne a accepté la carte réseau de cette conversation.
+sessions = {"ouv": SimpleNamespace(niveau="autonome"), "prud": SimpleNamespace(niveau="prudent")}
+r.arbitre = arbitre_reseau.fabriquer(SimpleNamespace(
+    obtenir=sessions.get, carte_reseau=lambda *a: ("autorisee", None)))
 verifier("arbitre : un sous-agent inconnu du magasin ne sort pas hors liste (D9 bis)",
-         r.arbitre("dang/sa-1", "direct", "x", 443)[0] == "refuse")
+         r.arbitre("ouv/sa-1", "direct", "x", 443)[0] == "refuse")
 verifier("arbitre : conversation inconnue refusée",
          r.arbitre("inconnue/agent", "direct", "x", 443)[0] == "refuse")
 if shutil.which("bwrap"):
@@ -177,27 +178,27 @@ if shutil.which("bwrap"):
         ctx = harnais.ContexteTerminal(dossier=travail, socket_relais=principal, identite_relais=qui)
         return harnais.lancer(json.dumps({"commande": sonde}), lambda d: True, ctx)
 
-    rep = commande("dang/batisseur")
-    verifier("bac, conversation Dangereux : la destination hors liste passe (200)",
+    rep = commande("ouv/batisseur")
+    verifier("bac, carte acceptée : la destination hors liste passe (200)",
              "REPONSE HTTP/1.1 200" in rep, rep[-300:])
     rep = commande("prud/batisseur")
     verifier("bac, conversation Prudent : 403 qui dit le niveau",
              "REPONSE HTTP/1.1 403" in rep and "prudent" in rep, rep[-400:])
-    rep = commande(arbitre_reseau.identite("dang", "v1", sous_agent=True))
-    verifier("bac, sous-agent d'une conversation Dangereux : inconnu du magasin, refusé (D9 bis)",
+    rep = commande(arbitre_reseau.identite("ouv", "v1", sous_agent=True))
+    verifier("bac, sous-agent d'une conversation Autonome : inconnu du magasin, refusé (D9 bis)",
              "REPONSE HTTP/1.1 403" in rep and "sous-agent" in rep, rep[-300:])
     # Relecture de #292 : la place se rend même quand la commande lève.
     def suivi_qui_casse(etat):
         raise RuntimeError("suivi cassé")  # dès le premier suivi, commande en cours
     ctx = harnais.ContexteTerminal(dossier=travail, socket_relais=principal,
-                                   identite_relais="dang/casse", suivi=suivi_qui_casse)
+                                   identite_relais="ouv/casse", suivi=suivi_qui_casse)
     try:
         harnais.lancer(json.dumps({"commande": "echo un; sleep 0.3; echo deux"}), lambda d: True, ctx)
     except RuntimeError:
         pass
     verifier("une commande qui lève rend quand même sa place",
-             not [c for c in r._ponts if c[1] == "dang/casse"], list(r._ponts))
-    restantes = [c for c in r._ponts if c[1] in ("dang/batisseur", "prud/batisseur", "dang/sa-v1")]
+             not [c for c in r._ponts if c[1] == "ouv/casse"], list(r._ponts))
+    restantes = [c for c in r._ponts if c[1] in ("ouv/batisseur", "prud/batisseur", "ouv/sa-v1")]
     verifier("après chaque commande, la place est rendue : plus de socket d'identité",
              restantes == [], restantes)
     shutil.rmtree(travail, ignore_errors=True)

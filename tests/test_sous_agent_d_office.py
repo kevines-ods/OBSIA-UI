@@ -4,7 +4,7 @@
 Décision de l'utilisateur : le lancement d'office d'une version prudente depuis
 une conversation en autonome ou plus (S8, 2026-11-21) est retiré. Tout
 sous-agent passe par la carte de choix et le clic de la personne, à **tous**
-les niveaux de conversation — Autonome et Dangereux compris, même pour une
+les niveaux de conversation — Autonome compris, même pour une
 version Prudent —, pour qu'elle maîtrise le coût du fournisseur. Le niveau de
 la version choisie borne toujours ses droits.
 
@@ -26,7 +26,7 @@ from obsia_ui import sous_agents  # noqa: E402
 from obsia_ui.gestionnaire.agents import AgentsMixin  # noqa: E402
 
 ECHECS = []
-NIVEAUX = ("prudent", "confiance", "autonome", "dangereux")
+NIVEAUX = ("prudent", "confiance", "autonome")
 
 
 def verifier(nom, condition, detail=""):
@@ -89,13 +89,13 @@ def main():
                  all("d_office" not in c and "raison_d_office" not in c for c in poses))
         pupitre.arreter_session(f"s-{niveau}")
 
-    # Une version de niveau plus haut ne part pas non plus.
-    texte, _, poses, lances, pupitre = proposer_depuis("dangereux", "autonome")
+    # Une version de même niveau ne part pas non plus.
+    texte, _, poses, lances, pupitre = proposer_depuis("autonome", "autonome")
     time.sleep(0.2)
-    verifier("dangereux + version autonome : la carte attend le clic",
+    verifier("autonome + version autonome : la carte attend le clic",
              texte == sous_agents.ACCUSE and poses and poses[-1].get("statut") == "proposee"
              and not lances)
-    pupitre.arreter_session("s-dangereux")
+    pupitre.arreter_session("s-autonome")
 
     # ------------------------------------------- 2. le clic lance, au niveau de la version
     texte, _, poses, lances, pupitre = proposer_depuis("autonome")

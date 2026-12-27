@@ -23,9 +23,8 @@ def verifier(nom, condition, detail=""):
         ECHECS.append(nom)
 
 
-def local(commande, niveau="autonome", harnais=True, modele_local=True):
-    return niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=modele_local,
-                           harnais=harnais, commande=commande,
+def local(commande, niveau="autonome"):
+    return niveaux.decider(niveau, "commande", lecture_seule=False,
                            important=actions_importantes.juger(commande, dossier="/tmp/x") is not None)
 
 
@@ -53,9 +52,6 @@ for c in EN_ARGUMENT:
 for c in LOCALES:
     verifier(f"local, autonome : accordée — {c}", local(c) == A, local(c))
 
-verifier("local, dangereux : ssh accordé", local("ssh hote", "dangereux") == A)
-verifier("local, confiance : ssh demandé (comme avant)", local("ssh hote", "confiance") == D)
-verifier("hors harnais (ACP) : demandé aussi", local("ssh hote", harnais=False, modele_local=False) == D)
-verifier("distant, autonome : ssh toujours demandé", local("ssh hote", modele_local=False) == D)
+verifier("confiance : ssh demandé (comme avant)", local("ssh hote", "confiance") == D)
 print(f"\n{len(ECHECS)} échec(s)")
 sys.exit(1 if ECHECS else 0)

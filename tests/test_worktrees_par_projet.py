@@ -90,7 +90,7 @@ def categorie(chemin, projet, genre="edit", agent="batisseur", noms=NOMS):
 verifier("projet : écrire dans son worktree est en zone", categorie(a_moi, "Appli") == "ecriture_zone")
 verifier("… y lire aussi", categorie(a_moi, "Appli", "read") == "lecture_coffre")
 verifier("… donc sans carte en Autonome", niveaux.decider(
-    "autonome", categorie(a_moi, "Appli"), lecture_seule=False, modele_local=False) == "accorder")
+    "autonome", categorie(a_moi, "Appli"), lecture_seule=False) == "accorder")
 for libelle, chemin in (("d'un autre projet", dautre_projet), ("d'un autre agent", a_lautre_agent),
                         ("d'un agent au nom plus long", au_nom_plus_long), ("du dossier réglé", du_produit)):
     verifier(f"… pas dans le worktree {libelle}", categorie(chemin, "Appli") == "ecriture_hors_zone")
@@ -206,8 +206,8 @@ verifier("conversation du projet, en Autonome : aucune carte", porte_rend(ecrit,
 verifier("… d'un autre projet : une carte", porte_rend(ecrit, "PROJETS/Autre/carnets/x.md") == "en_attente")
 efface = {"kind": "execute", "title": "Lancer", "rawInput": {"command": f"rm {a_moi}/a.md"}}
 verifier("modèle direct en ligne : il supprime dans le worktree du projet sans carte",
-         porte_rend(efface, "PROJETS/Appli/carnets/x.md", harnais=True) == "acceptee_auto")
-verifier("… une carte dans un autre projet", porte_rend(efface, "PROJETS/Autre/carnets/x.md", harnais=True) == "en_attente")
+         porte_rend(efface, "PROJETS/Appli/carnets/x.md") == "acceptee_auto")
+verifier("… une carte dans un autre projet", porte_rend(efface, "PROJETS/Autre/carnets/x.md") == "en_attente")
 
 shutil.rmtree(temp)
 print("\nTout passe." if not echecs else f"\n{echecs} échec(s).")

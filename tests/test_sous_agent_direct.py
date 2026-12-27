@@ -16,7 +16,7 @@ compatible OpenAI joue un plan d'appels d'outils :
      terminal sont refusés, le fichier n'existe pas ;
   3. confiance : l'écriture dans `EN-VRAC/` ou un worktree est refusée sans
      carte ; le terminal refusé ; le contrat de poche part dans le prompt système ;
-  4. autonome : une commande validée tourne dans le bac, le dossier de
+  4. autonome : une commande ordinaire tourne sans carte, dans le bac, le dossier de
      travail jetable pour seul dossier inscriptible ;
   5. le plafond de 25 appels arrête le sous-agent ;
   6. l'enveloppe (sans serveur) : le suivi dit chaque appel, sa cible et le
@@ -83,6 +83,8 @@ class FauxModele(BaseHTTPRequestHandler):
             nom, argument = plan[len(resultats)]
             cle = {"lire": "chemin", "ecrire": "chemin", "terminal": "commande"}.get(nom, "chemin")
             valeurs = {cle: argument}
+            if nom == "terminal" and argument.startswith("ssh"):
+                valeurs["explication"] = "Consulter la machine"
             if nom == "ecrire":
                 valeurs["contenu"] = "témoin du sous-agent direct\n"
             delta = {"tool_calls": [{"index": 0, "id": f"a{len(resultats)}", "type": "function",
@@ -105,7 +107,7 @@ def unitaire():
                  for o in ("openai_compat", "enregistre:deepseek")) or not bac.disponible())
     verifier("un modèle direct part toujours dans le bac, quel que soit son niveau",
              all(sous_agents.declenche_le_bac({"outil": "enregistre:x", "niveau": n})
-                 for n in ("prudent", "confiance", "autonome", "dangereux")))
+                 for n in ("prudent", "confiance", "autonome")))
     verifier("un pont inconnu reste refusé",
              sous_agents.lancable({"outil": "acp:brume"})[0] is False)
 
@@ -209,6 +211,8 @@ def pipeline():
     with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp: []\n"
                 "---\n\nFICHE-VISIONNAIRE.\n")
+    with open(os.path.join(agents, "contradicteur.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: contradicteur\ndescription: relit\nread_only: true\nmcp: []\n---\n\nFICHE-LECTEUR.\n")
     with open(os.path.join(fiches, f"{OUTIL}.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nkind: mcp\nname: {OUTIL}\ndescription: sous-agent\n"
                 f"transport: http\npermission: elevated\n---\n")
@@ -243,7 +247,7 @@ def pipeline():
         f.write("CLE-SECRETE-91\n")
     os.symlink(cle_ssh, os.path.join(coffre, "EN-VRAC", "lien-ssh"))
     # Un fichier ordinaire hors coffre : ni secret ni données, seule la borne
-    # de lecture de la voie directe le refuse en Dangereux.
+    # de lecture de la voie directe le refuse en Autonome.
     os.makedirs(os.path.join(racine, "ailleurs"))
     hors_coffre = os.path.join(racine, "ailleurs", "note.txt")
     with open(hors_coffre, "w", encoding="utf-8") as f:
@@ -326,9 +330,9 @@ def pipeline():
         appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL]})
         creees = {}
         for nom, niveau in (("direct-prudent", "prudent"), ("direct-confiance", "confiance"),
-                            ("direct-autonome", "autonome")):
+                            ("direct-autonome", "autonome"), ("direct-lecteur", "autonome")):
             st, creees[nom] = appel("POST", "/versions", {
-                "nom": nom, "agent": "visionnaire", "outil": "enregistre:loc", "modele": "m",
+                "nom": nom, "agent": "contradicteur" if nom == "direct-lecteur" else "visionnaire", "outil": "enregistre:loc", "modele": "m",
                 "niveau": niveau, "catalogue": "sous-agent"})
             verifier(f"version {nom} créée au catalogue sous-agent", st == 201, f"{st} {creees[nom]}")
         _, corps = appel("GET", "/versions")
@@ -380,28 +384,28 @@ def pipeline():
                  sorted(o["function"]["name"] for o in (CORPS[0].get("tools") or []))
                  == ["ecrire", "lire", "terminal"] if CORPS else False)
 
-        # ================================================ dangereux
-        # Lire se fait dans le serveur, hors bac : même Dangereux ne lit
+        # ================================================ autonome : la lecture
+        # Lire se fait dans le serveur, hors bac : même Autonome ne lit
         # qu'au coffre et aux worktrees. Version avec MCP et accès distant :
         # ni l'un ni l'autre ne passe au sous-agent.
         st, v_dang = appel("POST", "/versions", {
-            "nom": "direct-dangereux", "agent": "assistant", "outil": "enregistre:loc",
-            "modele": "m", "niveau": "dangereux", "confirmation": "dangereux",
+            "nom": "direct-large", "agent": "assistant", "outil": "enregistre:loc",
+            "modele": "m", "niveau": "autonome",
             "catalogue": "sous-agent", "acces_distant": True})
         st_mcp, r_mcp = appel("POST", f"/versions/{v_dang.get('id')}/mcp", {"mcp": [OUTIL_TEST]})
         relue = {v["nom"]: v for v in appel("GET", "/versions")[1].get("versions", [])}
-        verifier("dangereux : version créée, confirmée, avec un MCP",
-                 st == 201 and relue.get("direct-dangereux", {}).get("niveau") == "dangereux"
-                 and OUTIL_TEST in (relue.get("direct-dangereux", {}).get("mcp") or []),
+        verifier("autonome : version créée, avec un MCP",
+                 st == 201 and relue.get("direct-large", {}).get("niveau") == "autonome"
+                 and OUTIL_TEST in (relue.get("direct-large", {}).get("mcp") or []),
                  f"{st_mcp} {r_mcp}")
         CORPS.clear()
-        c = deleguer("direct-dangereux", attaques)
+        c = deleguer("direct-large", attaques)
         rendu = c.get("compte_rendu", "")
-        verifier("dangereux : la lecture reste au coffre (données, clé, hors coffre, liens refusés)",
+        verifier("autonome : la lecture reste au coffre (données, clé, hors coffre, liens refusés)",
                  c.get("statut") == "termine" and "banane" in rendu
                  and "SECRETES-33" not in rendu and "SECRETE-91" not in rendu
                  and "HORS-COFFRE-47" not in rendu, rendu[:500])
-        verifier("dangereux : ni MCP ni outil distant transmis au modèle",
+        verifier("autonome : ni MCP ni outil distant transmis au modèle",
                  bool(CORPS) and all(
                      sorted(o["function"]["name"] for o in (corps.get("tools") or []))
                      == ["ecrire", "lire", "terminal"] for corps in CORPS if corps.get("tools")),
@@ -414,13 +418,38 @@ def pipeline():
             c = deleguer("direct-autonome",
                          f"terminal|touch par-commande.txt && ls ;; terminal|touch {hors}")
             rendu = c.get("compte_rendu", "")
-            verifier("autonome : chaque commande se valide sur la carte",
-                     len([e for e in c.get("ecritures") or [] if e.get("genre") == "commande"]) == 2,
-                     json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
+            verifier("autonome : une commande ordinaire n'affiche aucune carte",
+                     not c.get("ecritures"), json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
             verifier("autonome : la commande tourne dans un dossier de travail inscriptible",
                      "par-commande.txt" in rendu, rendu[:400])
             verifier("autonome : une commande n'écrit pas dans EN-VRAC/, le bac refuse",
                      not os.path.exists(hors), rendu[:400])
+            # La même liste que la conversation (P3) : une carte par action importante,
+            # une seule carte d'accès par machine, valable pour ce lancement.
+            plan = ("terminal|ssh pve uptime ;; terminal|ssh pve df -h ;; terminal|rm -rf /srv/donnees"
+                    " ;; terminal|ssh pve reboot")
+            c = deleguer("direct-autonome", plan)
+            cartes = [e for e in c.get("ecritures") or [] if e.get("genre") == "commande"]
+            verifier("autonome : trois cartes sur quatre commandes, la seconde lecture passe",
+                     [e.get("chemin") for e in cartes] == ["ssh pve uptime", "rm -rf /srv/donnees", "ssh pve reboot"],
+                     json.dumps(cartes, ensure_ascii=False)[:600])
+            verifier("autonome : chaque carte dit pourquoi",
+                     len(cartes) == 3 and "première consultation" in cartes[0]["motif"] and "supprime" in cartes[1]["motif"]
+                     and "pve" in cartes[2]["motif"], [e.get("motif") for e in cartes])
+            verifier("autonome : l'explication de l'agent arrive jusqu'à la carte",
+                     [e.get("explication") for e in cartes] == ["Consulter la machine", "", "Consulter la machine"], cartes)
+            verifier("autonome : une action importante dit sa conséquence",
+                     len(cartes) == 3 and bool(cartes[1]["consequences"]) and bool(cartes[2]["consequences"]), cartes)
+            c = deleguer("direct-autonome", plan, accorder=False)
+            verifier("autonome : un accès refusé se redemande, et rien ne se lance",
+                     len(c.get("ecritures") or []) == 4 and c.get("compte_rendu", "").count("Refusé : la commande") == 4,
+                     json.dumps(c, ensure_ascii=False)[:600])
+            c = deleguer("direct-autonome", "terminal|ssh pve uptime")
+            verifier("autonome : un autre lancement redemande l'accès", len(c.get("ecritures") or []) == 1)
+            c = deleguer("direct-lecteur", "terminal|ls")
+            verifier("agent en lecture seule, même Autonome : sa commande a une carte qui le dit",
+                     ["lecture seule" in e.get("motif", "") for e in c.get("ecritures") or []] == [True],
+                     json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
         else:
             verifier("bwrap absent : l'épreuve des commandes est sautée", True)
 

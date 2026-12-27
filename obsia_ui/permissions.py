@@ -454,7 +454,7 @@ def juger(
         chemin_coffre, nom_agent, lecture_seule, dossier_worktrees, chemins, genre,
         ecrit=ecrit, noms_agents=noms_agents,
     )
-    if niveaux.decider("prudent", categorie, lecture_seule=lecture_seule, modele_local=False) == "refuser":
+    if niveaux.decider("prudent", categorie, lecture_seule=lecture_seule) == "refuser":
         return raison or "la demande est refusée d'office."
     return ""
 

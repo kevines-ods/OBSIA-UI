@@ -96,8 +96,6 @@
        tiroir temporaire posé par-dessus, la saisie et la barre d'état. -->
   <section id="module-fil" data-module="fil" aria-label="Le fil">
   <div id="zone-fil">
-    <!-- Niveau Dangereux (tranche D) : tant qu'il est posé, il se voit. -->
-    <div id="bandeau-dangereux" class="bandeau-dangereux" role="alert" hidden></div>
     <!-- Isolation : sous quel utilisateur Linux tourne l'agent de la conversation. -->
     <div id="ligne-utilisateur" class="ligne-utilisateur" hidden></div>
   <!-- Un refus s'annonce ici, et **hors de `#tache`** : `rendreTache` remplace ce
@@ -266,13 +264,11 @@
         <!-- Décision 2026-11-14 : plus de case « peut écrire » — le niveau est
              le seul réglage de permission. Les libellés suivent le catalogue
              (agent : niveau d'ouverture des conversations ; sous-agent : droit
-             du sous-agent), et Dangereux demande son mot écrit au moment
-             d'enregistrer (terminal-voix.js). -->
+             du sous-agent). -->
         <label class="ou">niveau d'autorisation <select id="version-niveau" aria-label="Niveau d'autorisation de la version">
           <option value="prudent">Prudent</option>
           <option value="confiance">Confiance</option>
           <option value="autonome">Autonome</option>
-          <option value="dangereux">Dangereux</option>
         </select></label>
         <!-- 2026-11-16 : le catalogue n'est plus choisi à l'écran. Il suit le
              chemin d'ouverture (panneau Agents → agent, page Sous-agents →
@@ -452,13 +448,11 @@
             <!-- 2026-12-13 : le niveau est une ligne comme les autres ; la liste
                  native reste dans la page, cachée, pilotée par la ligne. -->
             <div id="niveau-session">
-              <button type="button" class="ligne-plus" id="titre-niveau" aria-expanded="false" aria-controls="liste-niveau" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled><span class="ligne-libelle">Niveau</span><span class="ligne-valeur" id="valeur-niveau">Prudent</span><span class="ligne-chevron" aria-hidden="true">▸</span></button>
+              <button type="button" class="ligne-plus" id="titre-niveau" aria-expanded="false" aria-controls="liste-niveau" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : la lecture est libre ; Autonome : seules les actions importantes se demandent" disabled><span class="ligne-libelle">Niveau</span><span class="ligne-valeur" id="valeur-niveau">Prudent</span><span class="ligne-chevron" aria-hidden="true">▸</span></button>
               <ul id="liste-niveau" class="sous-liste-plus" hidden>
                 <li><button type="button" class="nom-version" data-niveau="prudent" aria-pressed="false">Prudent</button></li>
                 <li><button type="button" class="nom-version" data-niveau="confiance" aria-pressed="false">Confiance</button></li>
                 <li><button type="button" class="nom-version" data-niveau="autonome" aria-pressed="false">Autonome</button></li>
-                <li><button type="button" class="nom-version" data-niveau="sorties assumées" aria-pressed="false">Sorties assumées (2 h)</button></li>
-                <li><button type="button" class="nom-version" data-niveau="dangereux" aria-pressed="false">⚠ Dangereux</button></li>
               </ul>
             </div>
             <!-- Les pièces jointes (2026-12-13) : une photo, une capture ou un
@@ -478,14 +472,11 @@
             </div>
             <!-- Le niveau ne vaut que pour la session ouverte (niveaux,
                  tranche B) ; le défaut de la version se règle dans Agents. -->
-            <select id="choix-niveau" hidden aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : lecture du coffre libre ; Autonome : coffre et commandes libres ; Dangereux : hors du coffre aussi, sur confirmation" disabled>
+            <select id="choix-niveau" hidden aria-label="Niveau d'autorisation de cette conversation" title="Niveau d'autorisation de cette conversation (cette session seulement) — Prudent : tout se demande ; Confiance : la lecture est libre ; Autonome : seules les actions importantes se demandent" disabled>
               <option value="prudent">Prudent</option>
               <option value="confiance">Confiance</option>
               <option value="autonome">Autonome</option>
-              <option value="sorties assumées">Sorties assumées (2 h)</option>
-              <option value="dangereux">⚠ Dangereux</option>
             </select>
-            <span id="sorties-assumees" class="aide" aria-live="polite" hidden></span>
             <!-- Au téléphone (2026-12-10) : le contexte se lit et se
                  réinitialise ici, au lieu d'une rangée sous la saisie. -->
             <div id="contexte-menu" class="contexte-menu">

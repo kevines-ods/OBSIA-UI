@@ -15,8 +15,7 @@ Trois règles, et elles sont le sujet :
   2. **Une phrase répétée n'ouvre pas deux sessions.** La dictée répète :
      même instruction et même origine dans la fenêtre → la même demande.
   3. **Le niveau a un plafond, et c'est le serveur qui le pose** (`plafonner`) :
-     une demande ne dépasse jamais `autonome`, quelle que soit son origine —
-     Dangereux exige une confirmation écrite, que cette route n'a pas.
+     une demande ne dépasse jamais `autonome`, quelle que soit son origine.
   4. **La file et le journal sont bornés** (T4-5) : passé `RETENTION_JOURS` une
      demande n'est plus lue, et disparaît du fichier à la première écriture —
      sauf si une session vivante la retient (en attente ou en cours). Le
