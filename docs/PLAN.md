@@ -2237,6 +2237,8 @@ le borne. L'interface lui applique donc elle-même les règles.
 
 Cadrage : US-126 à US-133, critères 20 à 26, « Les permissions en trois niveaux »
 dans les décisions produit. Découpage validé par l'utilisateur le 2026-12-27.
+Contrôle de cap du `visionnaire` le même jour : aucune porte fermée ; deux précisions
+ajoutées au cadrage (carte des sous-agents, modèle en ligne signalé).
 Une PR par tranche.
 
 ### Décisions structurantes

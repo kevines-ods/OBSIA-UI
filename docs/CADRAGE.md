@@ -542,6 +542,8 @@ Validé en entier par l'utilisateur (US-126 à US-133). Le constat : trop de car
 - **« Dangereux » et « sorties assumées » disparaissent.** Une version réglée sur « Dangereux » passe en Autonome.
 - **Même règle pour un modèle en ligne et un modèle local.** Conséquence acceptée : davantage de résultats de commandes partent chez le fournisseur d'un modèle en ligne. Les accès par dossier restent plus stricts pour lui.
 - **Ce qui ne change pas** : un secret est refusé à tous les niveaux ; un agent en lecture seule n'écrit jamais sans carte.
+- **Lancer un sous-agent garde sa carte**, à tout niveau (critère 18) : seules la relecture d'une PR, ci-dessous, et les départs de l'orchestrateur (US-122) font exception.
+- **Un modèle en ligne reste signalé dans le fil** à chaque tour, qu'une carte soit posée ou non (vision Q9).
 - **La relecture d'une PR** par le `contradicteur` part sans carte si la PR est ouverte et cette version pas encore relue, deux relectures au plus par PR ; sinon, une carte. L'agent demande, l'interface vérifie.
 - **Dans une tâche planifiée**, une action importante est refusée et notée au compte rendu, et la tâche continue. Une exception s'autorise d'avance, pour cette tâche seulement.
 - **Les mails** : lire passe sans carte ; écrire ou envoyer demande l'accord.
