@@ -166,12 +166,15 @@ try:
             verifier(f"mal formée, sans exception : {c!r}", True)
         except Exception as exc:
             verifier(f"mal formée, sans exception : {c!r}", False, repr(exc))
+    # Sous le traceur de couverture, chaque ligne coûte environ quinze fois plus : le
+    # délai suit. Une lecture au carré (44 s sans traceur) dépasse l'un et l'autre.
+    delai = 45 if os.environ.get("OBSIA_UI_TRACEUR") else 3
     for longue in ("echo a; " * 20000 + "git push -f", "(" * 5000 + "ls", "$(" * 5000 + "ls", "(" * 150000, "((a " * 40000, "`" * 100001,
                    "cat <<E;" * 5000, "$((" * 40000, "\"$(" * 40000, "((a)" * 40000, "echo '" + "a" * 500000 + "'"):
         debut = time.monotonic()
         juger(longue)
         duree = time.monotonic() - debut
-        verifier(f"très longue ({len(longue)} car.) : jugée en moins de 3 s", duree < 3, duree)
+        verifier(f"très longue ({len(longue)} car.) : jugée en moins de {delai} s", duree < delai, duree)
     verifier("l'action au bout d'une très longue commande se voit", genre("echo a; " * 20000 + "git push -f") == "push_force")
     verifier("trop longue pour être lue : une carte", genre("echo a; " * 60000) == "illisible")
     imbriquee = "git push -f"
