@@ -18,6 +18,7 @@ import shlex
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 
@@ -113,19 +114,44 @@ try:
     for c in AUTRES:
         verifier(f"pas une lecture : {c!r}", lu(c) == "autre_machine", lu(c))
     for c in ("ssh pve cat /etc/shadow", "ssh pve cat /home/x/.ssh/id_rsa", "ssh pve 'cat .env'", "ssh pve 'grep x < /etc/shadow'",
-              "ssh pve cat ~/.ssh/config", "ssh pve \"awk 1 /etc/shadow\"", "ssh pve cat /proc/1/environ"):
+              "ssh pve cat ~/.ssh/config", "ssh pve \"awk 1 /etc/shadow\"", "ssh pve cat /proc/1/environ",
+              # Un joker, une recherche récursive, un `cd` : le secret n'est pas écrit en toutes lettres.
+              "ssh pve 'cat /etc/shad*'", "ssh pve 'cat /etc/sh?dow'", "ssh pve 'tail /etc/*'", "ssh pve 'cat /e*/ssh/*'",
+              "ssh pve 'cat /home/x/.ss*/id*'", "ssh pve 'cat /srv/x/.e*'", "ssh pve 'cat /srv/x/.?nv'", "ssh pve 'cd /srv; cat credentials'", "ssh pve 'cat /srv/id_*'", "ssh pve 'cat < /etc/shad*'",
+              "ssh pve 'cat .ss*/config'", "ssh pve 'cat /root/*'", "ssh pve 'cat /home/x/.netr[c]'",
+              "ssh pve 'grep -r . /etc'", "ssh pve 'grep -rn mot /'", "ssh pve 'grep -R mot /home/x'", "ssh pve 'grep -rn mot /root'",
+              "ssh pve 'grep --recursive mot /etc/'", "ssh pve 'grep -rn mot'", "ssh pve 'grep -rn mot .'", "ssh pve 'grep -d recurse mot /etc'",
+              "ssh pve 'grep -r -e mot /etc'", "ssh pve 'cd /srv; grep -r -emot /etc'", "ssh pve 'grep -r --regexp=mot /etc'", "ssh pve 'grep -A 3 -r mot /etc'", "ssh pve 'diff -r /etc /srv/x'", "ssh pve 'grep -r mot /et*'",
+              "ssh pve 'cd /etc; cat shadow'", "ssh pve 'cd /etc && cat shad*'", "ssh pve 'cd /root/.ssh; cat config'",
+              "ssh pve 'cd /etc; cd ssh; cat ssh_host_x'", "ssh pve 'cd /etc; grep -r mot'", "ssh pve 'cd /srv; cat ../etc/ssh/x'",
+              "ssh pve 'cd /etc/ssh; cat < x'", "ssh pve 'bash -c \"cd /etc/ssh; cat x\"'", "ssh pve 'cd /srv; cd; grep -r mot .'"):
         verifier(f"un secret distant : une carte à lui — {c!r}", lu(c) == "secret", lu(c))
+    for c in ("ssh pve 'cat /var/log/*.log'", "ssh pve 'tail -n 5 /var/log/*'", "ssh pve 'grep -rn mot /var/log'", "ssh pve 'grep -rn . /srv/x'",
+              "ssh pve 'ls /etc/*'", "ssh pve 'ls -la /root'", "ssh pve 'cat /etc/*.conf'", "ssh pve 'cat /srv/app/*.yml'", "ssh pve 'cd /srv/x; grep -rn mot .'",
+              "ssh pve 'cd /srv/x && cat ./*.yml'", "ssh pve 'grep -rn mot srv'", "ssh pve 'cd /etc; ls; cat hosts'", "ssh pve 'cd /etc; ps aux | grep shadow'",
+              "ssh pve 'cd /root; systemctl status nginx; uptime | tail -n 3'", "ssh pve 'cd /etc/ssh; cd /srv; cat x'", "ssh pve 'cat /etc/network/*'", "ssh pve 'cat /et*'", "ssh pve 'grep -r -e . /srv/x'", "ssh pve 'grep -r -e x -e . /srv/x'",
+              "ssh pve 'grep -r --include=*.log mot /var/log'"):
+        verifier(f"un joker, une recherche ou un `cd` sans secret : une lecture — {c!r}", lu(c) == PVE, lu(c))
     verifier("écrire ici ce qu'on lit là-bas se juge ici", lu("ssh pve cat /x > /etc/x") == "hors_zone", lu("ssh pve cat /x > /etc/x"))
     verifier("une autre action importante l'emporte", lu("ssh pve ls; git push -f") == "push_force", lu("ssh pve ls; git push -f"))
     verifier("`juger` rend encore une action", (ai.juger("ssh pve ls") or [""])[0] == "autre_machine", ai.juger("ssh pve ls"))
-    debut = time.monotonic()
-    ai.examiner("ssh pve ls;" * 15000, dossier=base)
-    ai.examiner("ssh pve '" + "ls;" * 60000 + "'", dossier=base)
+    # Des textes tous différents : un même `ssh` répété n'est jugé qu'une fois. Et sous
+    # `LONGUEUR`, au-delà de quoi rien ne se lit.
+    LONGUES = [("ssh pve '" + "ls;" * 60000 + "'", PVE), (";".join(f"ssh pve ls /{i}" for i in range(9000)), PVE),
+               ("ssh pve '" + "".join(f"cat /x{i}/a*;" for i in range(5000)) + "'", PVE),
+               ("ssh pve '" + "cd a;" * 39000 + "cat b'", PVE), ("ssh pve 'cat /" + "a*" * 2000 + "x'", PVE)]
     delai = 45 if os.environ.get("OBSIA_UI_TRACEUR") else 3
-    verifier(f"très longue : jugée en moins de {delai} s", time.monotonic() - debut < delai, time.monotonic() - debut)
+    for longue, attendu in LONGUES:
+        debut = time.monotonic()
+        rendu = lu(longue)
+        duree = time.monotonic() - debut
+        verifier(f"longue ({longue[:24]!r}…) : lue pour de bon, en moins de {delai} s",
+                 len(longue) < ai.LONGUEUR and rendu == attendu and duree < delai, (rendu, duree))
 
     # --- 2. la même machine sous deux noms ------------------------------------------
     for c, attendu in (("ssh hyperviseur ls", PVE), ("ssh 10.0.0.5 ls", PVE), ("ssh root@10.0.0.5 ls", PVE), ("ssh PVE. ls", ["pve"]),
+                       # Comme `ssh -G` : un alias tient à sa casse, et le premier port gagne.
+                       ("ssh PVE ls", ["pve"]), ("ssh -p 22 -p 2222 pve ls", PVE), ("ssh -p 2222 -p 22 pve ls", ["10.0.0.5:2222"]),
                        ("ssh nas ls", ["nas.maison:2222"]), ("ssh -p 2222 nas.maison ls", ["nas.maison:2222"]), ("ssh nas.maison ls", ["nas.maison"]),
                        ("ssh -p22 pve ls", PVE), ("ssh ct-web ls", ["ct-web.maison"]), ("ssh inconnue ls", ["inconnue"]),
                        ("ssh pve ls; ssh nas ls; ssh hyperviseur df", ["10.0.0.5", "nas.maison:2222"])):
@@ -177,6 +203,23 @@ try:
     verifier("une autre machine : une carte", lancer(s, "ssh nas uptime") and not lancer(s, "ssh nas uptime"))
     verifier("une autre conversation : une carte", lancer(ouvrir(), "ssh pve uptime"))
     verifier("pour un modèle direct « accès distant » aussi", lancer(ouvrir(), "ssh pve uptime", harnais=True))
+
+    # Deux demandes parties ensemble : deux cartes, un seul accord gardé, et rien de perdu.
+    s, porte_fermee = ouvrir(), threading.Barrier(2, timeout=20)
+    simple = magasin.demander_permission
+
+    def ensemble(*a, **k):
+        porte_fermee.wait()
+        return simple(*a, **k)
+    magasin.demander_permission = ensemble
+    fils = [threading.Thread(target=lancer, args=(s, c)) for c in ("ssh pve uptime", "ssh pve ls; ssh nas ls")]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join()
+    magasin.demander_permission = simple
+    verifier("deux demandes ensemble : les deux accords, sans doublon", sorted(s.machines_consultees) == ["10.0.0.5", "nas.maison:2222"],
+             s.machines_consultees)
 
     s = ouvrir()
     for non in (False, None):

@@ -25,7 +25,7 @@ import tempfile
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-from . import lecture_distante, masquage, permissions
+from . import lecture_distante, masquage, permissions, secrets_distants
 
 SUPPRESSION, PUSH_FORCE, PUBLICATION = "suppression", "push_force", "publication"
 AUTRE_MACHINE, HORS_ZONE, ENVOI = "autre_machine", "hors_zone", "envoi"
@@ -691,14 +691,19 @@ class _Juge:
         self._ssh_vus[vu] = lues is not None
         if lues is None:
             return False
-        for mots, lus in lues:
-            regardes = mots[1:] if mots[0].texte not in _NOMMENT_SANS_LIRE else []
-            for mot in [*regardes, *lus]:
-                # Un chemin de là-bas : rien ne s'y rapporte au dossier d'ici.
-                ailleurs = _Juge("", (), ())
-                ailleurs.lire(mot)
-                if ailleurs.trouves or re.search(r"/proc/.*environ", mot.texte):
-                    self.noter(SECRET, f"elle peut lire un secret de « {hote} » : « {mot.texte} »")
+        # Un chemin de là-bas : rien ne s'y rapporte au dossier d'ici.
+        regardes = {mot.texte: mot.texte for mots, lus in lues
+                    for mot in [*(mots[1:] if mots[0].texte not in _NOMMENT_SANS_LIRE else []), *lus]}
+        atteints = set()
+        for ecrit, entier, atteint in secrets_distants.chemins(lues, _FICHIERS_D_IDENTIFIANTS):
+            regardes.setdefault(entier, ecrit)
+            if atteint:
+                atteints.add(entier)
+        for chemin, ecrit in regardes.items():
+            ailleurs = _Juge("", (), ())
+            ailleurs.lire(_Mot(chemin))
+            if ailleurs.trouves or chemin in atteints or re.search(r"/proc/.*environ", chemin):
+                self.noter(SECRET, f"elle peut lire un secret de « {hote} » : « {ecrit} »")
         if self._blocs_ssh is None:
             self._blocs_ssh = lecture_distante.blocs()
         self.machines.setdefault(lecture_distante.machine(hote, port, self._blocs_ssh), hote)
