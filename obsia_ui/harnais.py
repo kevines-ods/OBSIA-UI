@@ -534,11 +534,12 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return "Refusé : jamais de sudo — une commande qui demande des droits se donne à la personne."
     if raison := _ferme(contexte.murs, contexte.dossier):
         return _refus_du_mur(raison, "la commande")
+    explication = valeurs.get("explication")
     demande = {
         "toolCall": {
             "kind": "execute",
             "title": f"Lancer dans {contexte.dossier}",
-            "rawInput": {"command": commande, "description": valeurs.get("explication")},
+            "rawInput": {"command": commande, **({"description": explication} if explication else {})},
         },
         "options": _OPTIONS,
         # Marque du harnais : la commande part du dossier du projet, et le pont
