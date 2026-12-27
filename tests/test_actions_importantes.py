@@ -35,6 +35,13 @@ def verifier(libelle, condition, detail=""):
 
 base = tempfile.mkdtemp(prefix="obsia-actions-")
 verifier("le dossier temporaire du système est un brouillon", "/tmp" in ai.BROUILLONS)
+verifier("le dossier d'essais des agents aussi, et lui seul dans ~/.cache",
+         [b for b in ai.BROUILLONS if ".cache" in b] == [os.path.expanduser("~/.cache/obsia-essais")], ai.BROUILLONS)
+for commande, attendu in (("echo x > ~/.cache/obsia-essais/a; rm ~/.cache/obsia-essais/a", None),
+                          ("rm -rf ~/.cache/obsia-essais", "suppression"), ("rm ~/.cache/autre/a", "suppression"),
+                          ("echo x > ~/.cache/a", "hors_zone")):
+    rendu = ai.juger(commande, dossier=base)
+    verifier(f"dossier d'essais : {commande!r} → {attendu}", (rendu and rendu[0]) == attendu, rendu)
 # L'épreuve vit dans /tmp : son brouillon à elle est un sous-dossier.
 jetable = os.path.join(base, "tmp")
 ai.BROUILLONS = (jetable,)

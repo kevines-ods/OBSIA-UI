@@ -39,8 +39,9 @@ RAISONS = 3
 #: se recouvrent : `masquage` ralentit au carré sur un long mot sans espace.
 _SECRET_CHERCHE = 20_000
 BRANCHES_PRINCIPALES = ("main", "master")
-#: Les dossiers jetables du système : y écrire et y supprimer est toujours libre.
-BROUILLONS = ("/tmp", "/var/tmp", tempfile.gettempdir())
+#: Les dossiers jetables : ceux du système, et celui où les agents rangent leurs essais
+#: (accord de l'utilisateur, 2026-12-27). Y écrire et y supprimer est toujours libre.
+BROUILLONS = ("/tmp", "/var/tmp", tempfile.gettempdir(), os.path.expanduser("~/.cache/obsia-essais"))
 
 
 class _TropImbriquee(Exception):
