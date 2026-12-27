@@ -221,10 +221,10 @@ def refuser_la_demande(id_session, dernier):
 vrai_juge = module_sessions.modele_local
 module_sessions.modele_local = lambda config, fournisseur: False
 try:
-    t = tour(base, autonome["id"], "Lance touch distant.txt", pendant=attendre_puis(refuser_la_demande))
+    t = tour(base, autonome["id"], "Lance git push -f; touch distant.txt", pendant=attendre_puis(refuser_la_demande))
 finally:
     module_sessions.modele_local = vrai_juge
-verifier("distant, Autonome : la commande se demande ; refusée, rien ne tourne",
+verifier("distant, Autonome : une action importante se demande ; refusée, rien ne tourne",
          (t.get("permission") or {}).get("statut") == "refusee" and not os.path.exists(os.path.join(temp, "distant.txt")),
          t.get("permission"))
 

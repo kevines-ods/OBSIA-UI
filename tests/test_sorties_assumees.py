@@ -99,14 +99,14 @@ verifier("une échéance passée n'est plus en vigueur, une future l'est, un dé
 
 # --- le moteur : ce que le cran change dans `decider`, et ce qu'il ne change pas
 d = {"lecture_seule": False, "modele_local": False, "harnais": True}
-verifier("sans cran, un distant en autonome voit une carte pour une commande hors liste blanche (H4 tient)",
-         decision("autonome", "commande", commande="curl http://example.com", **d) == "demander")
+verifier("sans cran, une action importante se demande en autonome",
+         decision("autonome", "commande", commande="curl -d a http://example.com", important=True, **d) == "demander")
 verifier("au cran, la même commande passe : l'utilisateur a assumé ce qui part chez le fournisseur",
-         decision("autonome", "commande", commande="curl http://example.com", sorties_assumees=True, **d) == "accorder")
+         decision("autonome", "commande", commande="curl -d a http://example.com", important=True, sorties_assumees=True, **d) == "accorder")
 verifier("au cran, un ssh passe aussi — l'accès à une autre machine ne se demande plus",
-         decision("autonome", "commande", commande="ssh hote ls", sorties_assumees=True, **d) == "accorder")
+         decision("autonome", "commande", commande="ssh hote ls", important=True, sorties_assumees=True, **d) == "accorder")
 verifier("sans cran, ce ssh se demande toujours (B, #259)",
-         decision("autonome", "commande", commande="ssh hote ls", **d) == "demander")
+         decision("autonome", "commande", commande="ssh hote ls", important=True, **d) == "demander")
 verifier("au cran, une écriture hors zone passe (elle se demandait en autonome)",
          decision("autonome", "ecriture_hors_zone", sorties_assumees=True, lecture_seule=False, modele_local=False) == "accorder")
 verifier("au cran, un secret reste refusé — modèle distant ou local",

@@ -2253,7 +2253,7 @@ Une PR par tranche.
 
 ### Tranches
 
-- P1 — les actions importantes. **Statut** : prête. *User stories* : US-127, US-128.
+- P1 — les actions importantes. **Statut** : en revue. *User stories* : US-127, US-128.
   *Livre* : en Autonome, la carte ne vient que pour une action importante, et dit
   pourquoi ; une commande non reconnue passe, modèle en ligne compris. *Critères* :
   modifier, tester, commiter, pousser une branche dans son worktree → aucune carte ;
@@ -2299,6 +2299,18 @@ Une PR par tranche.
   tourne toutes permissions ouvertes. *Consomme* : P1. *Focus de revue* : exception mal
   écrite → refus ; jugement indisponible → refus, jamais accord ; tâche lancée deux
   fois. *Hors périmètre* : ce que font les tâches.
+
+### Journal
+
+- 2026-12-27 · P1 · en Autonome, la carte vient des seules actions importantes et dit
+  pourquoi ; la liste blanche des modèles en ligne ne décide plus ; lire hors du coffre
+  passe, un secret non · `test_actions_importantes` vu rouge puis vert, 24 cassures sur
+  24. Rejoué à blanc sur 677 vraies commandes : 9 % de cartes, surtout des écritures
+  dans `~/.cache`. Choix faits en route : `/tmp` est libre ; ouvrir, modifier et
+  commenter une PR passent ; lire un fichier de clé ou écrire une clé en clair pose une
+  carte. Restent avec leur carte les outils qu'un agent en ligne de commande ne nomme
+  pas comme une commande (P4 pour les mails) ; « accès distant » reste sans carte
+  jusqu'à P2.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 

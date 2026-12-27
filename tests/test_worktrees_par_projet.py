@@ -183,6 +183,7 @@ try:
 finally:
     os.listdir = vrai_listdir
 
+module_sessions.actions_importantes.BROUILLONS = ()  # l'épreuve vit dans /tmp
 # --- 6. la porte des demandes d'une conversation ----------------------------------------
 statuts = []
 porte = SimpleNamespace(deps=SimpleNamespace(
@@ -203,10 +204,10 @@ def porte_rend(outil, chantier, **plus):
 ecrit = {"kind": "edit", "title": "Écrire", "locations": [{"path": os.path.join(a_moi, "a.md")}]}
 verifier("conversation du projet, en Autonome : aucune carte", porte_rend(ecrit, "PROJETS/Appli/carnets/x.md") == "acceptee_auto")
 verifier("… d'un autre projet : une carte", porte_rend(ecrit, "PROJETS/Autre/carnets/x.md") == "en_attente")
-lit = {"kind": "execute", "title": "Lancer", "rawInput": {"command": f"cat {a_moi}/a.md"}}
-verifier("modèle direct en ligne : il lit le worktree du projet sans carte",
-         porte_rend(lit, "PROJETS/Appli/carnets/x.md", harnais=True) == "acceptee_auto")
-verifier("… une carte dans un autre projet", porte_rend(lit, "PROJETS/Autre/carnets/x.md", harnais=True) == "en_attente")
+efface = {"kind": "execute", "title": "Lancer", "rawInput": {"command": f"rm {a_moi}/a.md"}}
+verifier("modèle direct en ligne : il supprime dans le worktree du projet sans carte",
+         porte_rend(efface, "PROJETS/Appli/carnets/x.md", harnais=True) == "acceptee_auto")
+verifier("… une carte dans un autre projet", porte_rend(efface, "PROJETS/Autre/carnets/x.md", harnais=True) == "en_attente")
 
 shutil.rmtree(temp)
 print("\nTout passe." if not echecs else f"\n{echecs} échec(s).")

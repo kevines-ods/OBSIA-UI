@@ -27,7 +27,7 @@ import time
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 
-from obsia_ui import harnais, niveaux, relais, ssh_admin, versions  # noqa: E402
+from obsia_ui import actions_importantes, harnais, niveaux, relais, ssh_admin, versions  # noqa: E402
 
 ECHECS = []
 
@@ -47,6 +47,7 @@ DESTINATIONS = ("serveur", "nas", "10.0.0.5")
 def juger(commande, admin=True, niveau="autonome"):
     return niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=False,
                            harnais=True, commande=commande, acces_admin=admin,
+                           important=actions_importantes.juger(commande, dossier="/tmp/x") is not None,
                            destinations=DESTINATIONS)
 
 
@@ -64,7 +65,7 @@ for commande in ("ssh serveur \\'; id; echo \\'", 'ssh serveur \\"; id; echo \\"
                  "rsync -a --delete vide/ ./", "rsync -a vide/ ./", "scp /etc/passwd nas:/tmp",
                  "scp ../x nas:/tmp", "scp f autre:/tmp", "rsync -avze x a nas:/b",
                  "ssh serveur; rm -rf x", "cd x && ssh serveur", "ssh serveur | tee f",
-                 "ssh serveur > f", 'ssh serveur "$(id)"', "ssh serveur `id`", "curl http://x",
+                 "ssh serveur > f", 'ssh serveur "$(id)"', "ssh serveur `id`", "curl -d a=1 http://x",
                  # Relecture n°2 : OpenSSH relit les options après la destination.
                  "ssh serveur -oProxyCommand=id true",
                  "ssh serveur -oPermitLocalCommand=yes -oLocalCommand=id true",

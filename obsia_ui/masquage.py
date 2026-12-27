@@ -15,8 +15,8 @@ Ce que ce module garde :
   le jeton isolé à forte entropie.
 
 Limite dite : c'est une garde par la forme. Un secret sans forme
-reconnaissable passe — c'est pourquoi une commande d'un modèle distant se
-demande toujours (décision de l'utilisateur, 2026-11-15).
+reconnaissable passe, y compris dans la sortie d'une commande lancée sans
+carte par un modèle distant (accepté par l'utilisateur, 2026-12-27).
 """
 from __future__ import annotations
 

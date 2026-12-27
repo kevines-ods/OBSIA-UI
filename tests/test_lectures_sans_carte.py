@@ -1,5 +1,8 @@
 """Lectures sans carte pour un modèle distant (décision de l'utilisateur, 2026-11-20).
 
+Depuis le 2026-12-27, la carte suit `actions_importantes` ; cette liste ne sert plus
+qu'à `exclusions_du_grep`, qui ne réécrit que des commandes au découpage sûr.
+
 Au niveau autonome, `cat`, `head`, `wc`, `grep` et `find` passent sans carte
 quand ils restent dans le dossier de travail : chemin relatif, sans `..`, sans
 élément caché (`.env`, `.git/`), sans nom de fichier secret, sans motif que
@@ -14,7 +17,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from obsia_ui import harnais, niveaux  # noqa: E402
+from obsia_ui import actions_importantes, harnais, niveaux  # noqa: E402
 
 ECHECS = []
 
@@ -83,7 +86,9 @@ d = lambda niveau, c, local=False: niveaux.decider(
 verifier("autonome + distant + lecture confinée : accordée", d("autonome", "grep -n x a.py") == niveaux.ACCORDER)
 verifier("confiance + distant + lecture : demandée (la liste ne change rien)",
          d("confiance", "cat README.md") == niveaux.DEMANDER)
-verifier("autonome + distant + cat .env : demandée", d("autonome", "cat .env") == niveaux.DEMANDER)
+verifier("autonome + distant + cat .env : demandée",
+         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=False, harnais=True,
+                         important=actions_importantes.juger("cat .env") is not None) == niveaux.DEMANDER)
 verifier("autonome + local + cat /etc/hosts : inchangé (accordée)",
          d("autonome", "cat /etc/hosts", local=True) == niveaux.ACCORDER)
 
@@ -114,9 +119,10 @@ with tempfile.TemporaryDirectory() as tmp:
                             capture_output=True, text=True).stdout.split()
     verifier("bout à bout : ./src est cherché, pas exclu", sortie == ["./src/a.py"], str(sortie))
 
-# Le modèle connaît la liste : elle est dite dans la description de l'outil.
+# Le modèle sait ce qui se demande : c'est dit dans la description de l'outil.
 desc = next(o["function"]["description"] for o in harnais.OUTILS if o["function"]["name"] == "terminal")
-for mot in ("git status", "ls", "pwd", "cd", "cat", "head", "wc", "grep", "find"):
+for mot in ("supprimer", "git reset", "git clean", "forcer un push", "fusionner", "publier", "ssh", "service",
+            "hors de ta zone", "extérieur", "clé"):
     verifier(f"description du terminal : nomme {mot!r}", mot in desc, desc)
 verifier("description du terminal : dit l'accord pour le reste", "accord" in desc, desc)
 verifier("description du terminal : ne nomme pas le niveau",

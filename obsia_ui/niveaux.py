@@ -13,11 +13,10 @@ Deux bornes qu'aucun niveau ne franchit :
 - un agent en **lecture seule** n'obtient d'office que la lecture : tout le
   reste se demande, au mieux.
 
-**Ce que vaut Autonome** (décision de l'utilisateur, 2026-10-31) : les
-commandes passent sans question. Une commande n'a pas de chemin à juger —
-`cat ~/.ssh/…` passe comme `git status` : à partir d'Autonome, l'agent a la
-main sur la machine, dans les limites de l'utilisateur qui fait tourner le
-serveur. La borne des secrets ne vaut que pour les chemins nommés.
+**Ce que vaut Autonome** (décision de l'utilisateur, 2026-12-27) : seules les
+actions importantes se demandent (`actions_importantes`), modèle en ligne et
+modèle local compris ; une commande non reconnue passe. Ce que l'agent peut
+atteindre se borne ailleurs : bac, utilisateur Linux, accès par dossier.
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ _TABLEAU = {
                   "commande": DEMANDER, "autre": DEMANDER,
                   "mcp_lecture": ACCORDER, "mcp_ecriture_locale": DEMANDER,
                   "mcp_effet_externe": DEMANDER, "mcp_non_declare": DEMANDER},
-    "autonome":  {"lecture_coffre": ACCORDER, "lecture_hors_coffre": DEMANDER,
+    "autonome":  {"lecture_coffre": ACCORDER, "lecture_hors_coffre": ACCORDER,
                   "ecriture_zone": ACCORDER, "ecriture_hors_zone": DEMANDER,
                   "commande": ACCORDER, "autre": DEMANDER,
                   "mcp_lecture": ACCORDER, "mcp_ecriture_locale": ACCORDER,
@@ -84,9 +83,10 @@ def est_une_elevation(ancien, nouveau) -> bool:
     return NIVEAUX.index(nouveau) > NIVEAUX.index(normaliser(ancien))
 
 
-# Liste blanche des commandes qu'un modèle **distant** fait lancer par le
-# harnais sans carte, au niveau où le tableau les accorde (autonome) —
-# décision de Kev, 2026-11-20, resserrée après relecture adverse (#256).
+# Liste blanche des commandes dont le découpage est sûr. Elle décidait des
+# cartes d'un modèle **distant** jusqu'au 2026-12-27 ; il en reste ce que
+# `exclusions_du_grep` en tire : quels `grep -r` se réécrivent sans risque.
+# Resserrée après relecture adverse (#256).
 # **Liste unique** du dépôt. Pas de SSH (il exécute n'importe quoi ailleurs),
 # pas de tests (un modèle qui écrit peut piéger un conftest ou une suite) :
 # ils restent demandés. Chaque argument est contrôlé, pas seulement la
@@ -474,16 +474,6 @@ def commande_sans_carte(commande: str, zones=()) -> bool:
     return all(m and _morceau_permis(m, zones) for m in morceaux)
 
 
-#: Les commandes qui ouvrent un accès à une autre machine : demandées même à
-#: un modèle **local** en autonome (décision de Kev, 2026-11-20). Liste unique.
-COMMANDES_ACCES_DISTANT = ("ssh", "scp", "sftp", "rsync", "sshfs", "mosh",
-                           "autossh", "sshuttle", "pssh", "ansible")
-#: Le mot, suivi ou non d'un tiret (`ssh-copy-id`, `ansible-playbook`) ; et la
-#: configuration qui fait lancer ssh à git (`core.sshCommand`, `GIT_SSH…`).
-_ACCES_DISTANT = re.compile(r"(?<![\w.-])(" + "|".join(COMMANDES_ACCES_DISTANT) + r")(?![\w.])"
-                            r"|(?i:sshcommand|\bgit_ssh)")
-
-
 #: Pont `admin` : ce qu'une version « accès distant » lance sans carte. Une
 #: **liste blanche** stricte (relecture de #280) — tout le reste se demande.
 COMMANDES_ADMIN = ("ssh", "scp", "rsync")
@@ -578,43 +568,21 @@ def ssh_simple(commande: str, destinations=()) -> bool:
             and all(_chemin_local_sur(a) for a in locaux))
 
 
-def acces_distant(commande: str) -> bool:
-    """Vrai si l'une des `COMMANDES_ACCES_DISTANT` paraît comme un mot, n'importe
-    où dans la commande (`bash -c "ssh …"`, `/usr/bin/ssh`, `env ssh` compris),
-    ou si git est réglé pour lancer ssh. Détection **lexicale**, limites
-    assumées (relecture de #259) :
-    - faux positifs : le mot en argument (`git commit -m "fix ssh"`,
-      `grep ssh`) pose une carte pour rien — préféré à une détection par
-      position, que `bash -c` contourne ;
-    - lui échappent : le mot recollé ou fabriqué (`s''sh`, `${S}h`, un glob,
-      `base64 -d | sh`, `$(…)`), un outil qui lance ssh sans le nommer, git sur
-      un dépôt distant en `git@hote:` ;
-    - hors décision : `nc`, `curl`, `socat`… joignent aussi une autre machine,
-      et le terminal du harnais n'est pas coupé du réseau."""
-    return bool(_ACCES_DISTANT.search(str(commande or "")))
-
-
 def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: bool,
-            harnais: bool = False, commande: str = "", git_executant: bool = False,
-            zones=(), sorties_assumees: bool = False, acces_admin: bool = False,
+            harnais: bool = False, commande: str = "", important: bool = False,
+            sorties_assumees: bool = False, acces_admin: bool = False,
             destinations=()) -> str:
     """`accorder`, `demander` ou `refuser` pour cette catégorie à ce niveau.
 
-    `harnais` (H4, décision de l'utilisateur 2026-11-15) : une commande qu'un
-    modèle **distant** fait lancer par le harnais d'outils se demande toujours,
-    sauf en Dangereux — le masquage ne reconnaît pas tout ce qu'une commande
-    peut sortir. Un modèle **local** se voit demander les seules commandes
-    d'accès à une autre machine (`acces_distant`, décision du 2026-11-20).
+    `important` (2026-12-27) : la commande porte une action importante
+    (`actions_importantes.juger`) — en Autonome, elle se demande ; toute autre
+    commande y passe, que le modèle soit en ligne ou local.
     `sorties_assumees` (2026-11-22) : le cran du même nom — posé sur une
     session Autonome par son mot écrit, valable en vigueur 2 heures — lit le
     tableau **Dangereux** : plus aucune carte ne se pose, hors ce qui se
     refuse toujours (les secrets ; le refus), ce qui se demande même en
     Dangereux (un MCP non déclaré ou à effet externe) et la lecture seule
-    d'un agent, qui n'obtient toujours pas d'écriture d'office.
-    `git_executant` : le dépôt déclare un filtre git qui exécute — pas de
-    liste blanche, mais la commande reste lue pour l'accès distant.
-    `zones` (N1) : où un chemin absolu d'une lecture sans carte peut tomber.
-    Les agents ACP ne passent pas par là : rien ne change pour eux."""
+    d'un agent, qui n'obtient toujours pas d'écriture d'office."""
     niveau = normaliser(niveau)
     cran = sorties_assumees and niveau == "autonome"
     if categorie == "refus":
@@ -631,13 +599,8 @@ def decider(niveau: str, categorie: str, *, lecture_seule: bool, modele_local: b
     if acces_admin and harnais and categorie == "commande" and verdict == ACCORDER \
             and ssh_simple(commande, destinations):
         return ACCORDER
-    if not cran:
-        if harnais and categorie == "commande" and not modele_local and niveau != "dangereux" \
-                and verdict == ACCORDER and (git_executant or not commande_sans_carte(commande, zones)):
-            return DEMANDER
-        if harnais and categorie == "commande" and modele_local and niveau != "dangereux" \
-                and verdict == ACCORDER and acces_distant(commande):
-            return DEMANDER
+    if important and niveau == "autonome" and not cran and verdict == ACCORDER:
+        return DEMANDER
     return verdict
 
 

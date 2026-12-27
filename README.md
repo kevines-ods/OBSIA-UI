@@ -391,11 +391,11 @@ python3 tests/test_tiroir_derniere_colonne.py    # le tiroir des modules recouvr
 python3 tests/test_fil_garde_sa_place.py         # le fil garde sa place quand la disposition change : en bas s'il y était, sinon où on l'avait laissé
 python3 tests/test_redemarrage_sans_perte.py     # /occupation (le déployeur attend la fin des tours), tour interrompu repris d'un geste, bandeau « nouvelle version »
 python3 tests/test_titre_de_secours.py          # un carnet sans titre: s'affiche sous un titre tiré de son nom (date et projet retirés)
-python3 tests/test_liste_blanche_commandes.py    # liste blanche des commandes d'un modèle distant en autonome (git, ls, tests) ; ssh et le reste demandés
-python3 tests/test_lectures_sans_carte.py        # cat, head, wc, grep (-r sans cachés ni clés), find sans carte en autonome, confinés au dossier
+python3 tests/test_liste_blanche_commandes.py    # les commandes au découpage sûr, dont `grep -r` saute cachés et clés ; un crochet git du dépôt ne se lance pas
+python3 tests/test_lectures_sans_carte.py        # les lectures au découpage sûr, `grep -r` sans cachés ni clés, et ce que la description du terminal annonce
 python3 tests/test_sorties_assumees.py             # le cran « sorties assumées » : mot écrit, 2 heures, retombée à Autonome, secrets toujours refusés — moteur, domaine, route et écran
-python3 tests/test_lecture_bornee.py              # en autonome, un modèle distant lit sans carte dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
-python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés aussi à un modèle local en autonome
+python3 tests/test_lecture_bornee.py              # lectures au découpage sûr dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
+python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés en autonome à tout agent ; le mot en argument ne pose pas de carte
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord et d'une carte de sous-agent (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
@@ -438,6 +438,7 @@ python3 tests/test_mode_claude.py   # claude ouvert en mode « default », jamai
 python3 tests/test_jetons_mcp_hors_ligne_de_commande.py   # les jetons des MCP hors de la ligne de commande de claude
 python3 tests/test_variables_des_agents.py   # un agent ne reçoit que les variables d'une liste permise
 python3 tests/test_isolation.py   # un agent isolé part sous son utilisateur Linux, par le lanceur ; sinon il ne part pas
+python3 tests/test_actions_importantes.py   # en Autonome, une carte pour les seules actions importantes, qui dit pourquoi ; le travail courant n'en pose aucune
 python3 tests/test_acces_directs.py   # accès par dossier d'un modèle direct : lire, ecrire, terminal et serveurs MCP ; un modèle en ligne n'a que le défaut
 python3 tests/test_montage_du_coffre.py   # sous un vrai systemd : l'historique du coffre invisible à un agent isolé, ses chemins fermés, les évasions refusées
 python3 tests/test_commiter.py   # l'outil `commiter` d'un agent isolé : ses fichiers seuls, chemins fermés et liens refusés, crochet du dépôt respecté

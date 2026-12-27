@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import acces, arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import acces, actions_importantes, arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -1790,9 +1790,10 @@ class SessionsMixin:
            demandé pour `tour.agent` — **son** agent, jamais celui de la
            session : un délégataire n'écrit que chez lui (phase 4).
            `permissions.classer` range la demande (lecture du coffre ou
-           hors, écriture en zone ou hors, secret, commande), puis le
-           **niveau de la session** (`niveaux.decider`) l'accorde d'office,
-           la pose à l'écran ou la refuse. Au niveau Prudent, une écriture
+           hors, écriture en zone ou hors, secret, commande),
+           `actions_importantes` lit la commande, puis le **niveau de la
+           session** (`niveaux.decider`) l'accorde d'office, la pose à
+           l'écran ou la refuse. Au niveau Prudent, une écriture
            hors zone est refusée d'office ; en Autonome elle se demande, en
            Dangereux elle s'accorde. Un secret ne s'accorde jamais d'office.
         2. **Montrer sans exécuter.** On publie de quoi juger sur pièces —
@@ -1844,6 +1845,23 @@ class SessionsMixin:
                     interdits=[self.deps.config.dossier_donnees],
                     projet=projet,
                 )
+            # P1 (2026-12-27) : la commande entière se juge, pas l'extrait que
+            # l'écran montre, et même quand la demande nomme un fichier.
+            commande = permissions.commande_entiere(demande)
+            importante = None
+            if commande and niveau == "autonome" and categorie_imposee is None:
+                importante = actions_importantes.juger(
+                    commande,
+                    # Où elle part : le dossier du harnais, ou la racine du
+                    # coffre pour un agent en ligne de commande.
+                    dossier=(harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier)
+                             if demande.get("harnais") is True else self.deps.config.chemin_coffre),
+                    zones=permissions.zones_autorisees(
+                        self.deps.config.chemin_coffre, tour.agent, self.deps.config.dossier_worktrees,
+                        noms_agents, projet),
+                    worktrees=permissions.worktrees_de(
+                        self.deps.config.chemin_coffre, tour.agent, self.deps.config.dossier_worktrees,
+                        noms_agents, projet))
             # Le modèle local (niveau Dangereux, secrets) : tranche D.
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,
@@ -1857,14 +1875,14 @@ class SessionsMixin:
                 # (vision, Q9 ; relecture de cap, PR #268).
                 modele_local=modele_local(self.deps.config, fournisseur or session.fournisseur),
                 harnais=demande.get("harnais") is True,
-                commande=str(((demande.get("toolCall") or {}).get("rawInput") or {}).get("command") or ""),
-                # Un dépôt qui déclare un filtre git exécutant : pas de liste blanche.
-                git_executant=demande.get("git_executant") is True,
-                zones=zones_de_lecture(self.deps.config, tour.agent, projet),
+                commande=commande,
+                important=importante is not None,
                 acces_admin=acces_admin,
                 destinations=(module_ssh_admin.agent().destinations
                               if acces_admin and module_ssh_admin.agent() else ()),
             )
+            if importante is not None:
+                raison = raison or f"Action importante : {importante[1]}."
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée
             # sans réponse ni accordée.

@@ -443,6 +443,8 @@ jobs:
           lancer python3 tests/test_isolation.py
           # Les mêmes accès par dossier, tenus par l'interface pour les modèles directs.
           lancer python3 tests/test_acces_directs.py
+          # En Autonome, une carte pour les seules actions importantes, avec sa raison.
+          lancer python3 tests/test_actions_importantes.py
           # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
           # liens refusés, un commit par agent, aucun jeton de l'interface remis.
           lancer python3 tests/test_commiter.py
