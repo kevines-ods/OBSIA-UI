@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(ICI))
@@ -51,6 +52,23 @@ try:
 finally:
     os.environ.clear()
     os.environ.update(avant)
+
+
+# Un serveur lent, comme sous la CI chargée (4 suites sur 4 cœurs) : la page
+# d'appairage attendait une durée fixe, et le bouton « Copier le lien » n'était
+# pas encore là (CI de la #383). Le scénario doit attendre ce qu'il mesure.
+LENTEUR = 2.5
+LENTES = {"/appairage", "/sessions"}
+
+
+class Lent(srv.RequestHandlerClass):
+    def do_GET(self):  # noqa: N802 — nom imposé par http.server
+        if self.path.partition("?")[0] in LENTES:
+            time.sleep(LENTEUR)
+        super().do_GET()
+
+
+srv.RequestHandlerClass = Lent
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_address[1]}"
 

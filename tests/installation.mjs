@@ -4,7 +4,7 @@
 // une fois le serveur d'accord ; un jeton rangé que le serveur refuse est oublié
 // et l'appairage redemandé (relecture 2026-12-09).
 // Usage : node tests/installation.mjs <base sans jeton> <jeton>
-import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+import { attendre, attendreQue, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
 const [base, jeton] = process.argv.slice(2);
 const MESURE = `(() => {
@@ -30,10 +30,30 @@ const MESURE = `(() => {
              bouton: Math.round(r("bouton-appairer-ici").height) },
   };
 })()`;
-const coller = (texte) => `(() => { document.getElementById("lien-appairage").value = ${JSON.stringify(texte)};
+// Chaque envoi efface l'aide du précédent et marque le document : on reconnaît
+// ainsi la réponse de cet envoi-ci, et la page rechargée (sans la marque).
+const coller = (texte) => `(() => { window.avantEnvoi = true;
+  document.getElementById("aide-appairage").textContent = "";
+  document.getElementById("lien-appairage").value = ${JSON.stringify(texte)};
   document.getElementById("form-appairage").requestSubmit(); })()`;
 const n = await ouvrirNavigateur();
 const recharger = async () => { await n.s("Page.navigate", { url: base + "/" }); await attendre(1800); };
+// On attend ce qu'on va mesurer, pas une durée : sous la CI chargée, 0,8 s ne
+// suffisait plus au lien d'appairage (CI de la #383). Une lecture peut échouer
+// pendant que la page se recharge : elle se refait. Le délai passé, on dit quoi.
+const voir = async (quoi, expression) => {
+  if (!await attendreQue((e) => n.evaluer(e).catch(() => false), expression, 20000)) throw new Error(`toujours pas là après 20 s : ${quoi}`);
+};
+const present = (id) => voir(id, `!!document.getElementById("${id}")`);
+const refuser = async (texte) => {
+  await n.evaluer(coller(texte));
+  await voir("la raison du refus", `document.getElementById("aide-appairage").textContent.trim() !== ""`);
+};
+const accepter = async (texte) => {
+  await n.evaluer(coller(texte));
+  await voir("la page rechargée, appairée", `!window.avantEnvoi && document.readyState === "complete" && !!localStorage.getItem("obsia_ui_token")`);
+  await attendre(1500); // le temps qu'un refus indu se montre : on mesure son absence
+};
 try {
   await n.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await n.s("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -49,19 +69,18 @@ try {
   // Un mot ordinaire, puis un jeton tronqué (sélection incomplète au doigt) :
   // le serveur les refuse, rien n'est rangé.
   for (const [nom, texte] of [["mot", "bonjours"], ["tronque", jeton.slice(0, 20)], ["sans-jeton", "Bonjour à tous"]]) {
-    await n.evaluer(coller(texte));
-    await attendre(500);
+    await refuser(texte);
     emettre({ scenario: nom, ...(await n.evaluer(MESURE)) });
   }
   // Le lien d'une autre adresse : la page n'en garde que le jeton et recharge sa racine.
-  await n.evaluer(coller(`http://ailleurs.example:9/?token=${jeton}`));
-  await attendre(2200);
+  await accepter(`http://ailleurs.example:9/?token=${jeton}`);
   emettre({ scenario: "lien-colle", ...(await n.evaluer(MESURE)) });
   // Le module Appairer offre de copier le lien en entier.
   await n.evaluer(`document.getElementById("onglet-reglages").click()`);
-  await attendre(300);
+  await present("bouton-appairer");
   await n.evaluer(`document.getElementById("bouton-appairer").click()`);
-  await attendre(800);
+  await present("bouton-copier-lien");
+  await attendre(300); // la mise en page se pose avant de viser le bouton
   // Un vrai toucher (geste de l'utilisateur), et le presse-papiers permis :
   // sans cela, Chromium refuse toute copie. Un refus de la permission fait
   // échouer le test ici, avec sa raison, plutôt que plus loin sans elle.
@@ -70,22 +89,21 @@ try {
     const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   await n.s("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: centre[0], y: centre[1] }] });
   await n.s("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await attendre(600);
+  await voir("le résultat de la copie", `document.getElementById("lien-copie").textContent.trim() !== ""`);
   const copie = await n.evaluer(`navigator.clipboard.readText().catch((e) => "lecture impossible : " + e.message)`);
   emettre({ scenario: "copier", copie, dit: await n.evaluer(`document.getElementById("lien-copie").textContent.trim()`),
             hauteur: await n.evaluer(`Math.round(document.getElementById("bouton-copier-lien").getBoundingClientRect().height)`) });
   // Un jeton rangé que le serveur refuse (jeton changé) : oublié, panneau rendu.
   await n.evaluer(`localStorage.setItem("obsia_ui_token", "un-ancien-jeton-qui-ne-vaut-plus-rien-du-tout")`);
   await recharger();
+  await voir("l'appairage redemandé", `!document.getElementById("sans-jeton").hidden`);
   emettre({ scenario: "jeton-perime", ...(await n.evaluer(MESURE)) });
   // « token=… » collé seul, puis le jeton brut : acceptés.
-  await n.evaluer(coller(`token=${jeton}`));
-  await attendre(2200);
+  await accepter(`token=${jeton}`);
   emettre({ scenario: "token-egal", ...(await n.evaluer(MESURE)) });
   await n.evaluer(`localStorage.clear()`);
   await recharger();
-  await n.evaluer(coller(jeton));
-  await attendre(2200);
+  await accepter(jeton);
   emettre({ scenario: "jeton-brut", ...(await n.evaluer(MESURE)) });
 } finally {
   n.fermer();
