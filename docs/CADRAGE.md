@@ -245,6 +245,14 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-123** — En tant qu'utilisateur, je veux **couper l'orchestration de tous les projets d'un seul bouton** du menu Configuration, et revenir aussitôt au comportement sans orchestrateur — sans perdre les réglages des projets, qui reprennent quand je le rallume.
 - **US-124** — En tant qu'utilisateur, je veux un **module « Orchestrateur »** qui montre les projets suivis et leur niveau, la file d'attente, les messages à valider et le journal, sans conversation à ouvrir.
 - **US-125** — En tant qu'utilisateur, je veux qu'un projet en attente ouvre **une page à lui**, la même au téléphone et au bureau : l'agent d'abord, puis sa version, et la conversation s'ouvre. Les réglages du projet (US-111) s'y ajouteront.
+- **US-126** — En tant qu'utilisateur, je veux **choisir entre trois niveaux, Prudent, Confiance et Autonome**, afin de savoir ce qui me sera demandé.
+- **US-127** — En tant qu'utilisateur, je veux qu'**en Autonome seules les actions importantes me soient demandées**, afin de ne plus valider pour rien.
+- **US-128** — En tant qu'utilisateur, je veux **lire sur la carte pourquoi l'action est importante**, afin de décider vite.
+- **US-129** — En tant qu'utilisateur, je veux que **la relecture d'une PR parte sans carte**, afin de ne pas la retarder.
+- **US-130** — En tant qu'utilisateur, je veux qu'**une tâche planifiée refuse et note une action importante**, puis continue, afin qu'elle ne bloque pas la nuit.
+- **US-131** — En tant qu'utilisateur, je veux **autoriser d'avance une action importante pour une seule tâche**, afin qu'elle aille au bout.
+- **US-132** — En tant qu'utilisateur, je veux que **mes mails se lisent sans carte**, mais ne s'écrivent ni ne s'envoient sans mon accord.
+- **US-133** — En tant qu'utilisateur, je veux **une seule carte d'accès pour consulter une autre machine**, puis une carte pour chaque modification, afin de surveiller ce qui change sans valider chaque lecture.
 
 ## Critères de succès
 
@@ -268,6 +276,13 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 18. **Un sous-agent ne part pas sans accord, ne fait rien sans qu'on le voie, et n'écrit pas sans droit.** Refuser la carte n'envoie rien ; validée, le bloc du fil montre son travail en direct et Arrêter le coupe ; une version sans le droit d'écrire voit **toute** tentative d'écriture refusée, par les outils d'écriture coupés au lancement — mesuré sur opencode, qui écrit sans demander de permission (une permission refusée n'y suffit pas) ; les autres ponts dits non mesurés ; son compte rendu s'affiche **sur la carte**, et l'appel a rendu un accusé depuis longtemps (T2, 2026-11-03 : un appel qui ne répond qu'à la fin du travail est le blocage qu'on a retiré) ; **il revient aussi à l'agent**, dans un tour suivant, pour qu'il puisse enchaîner (T2b, 2026-11-04 : un contrat qui ne rend le résultat qu'à la personne paralyse l'agent qui délègue).
 
 19. **Ce qui s'affiche est ce que l'agent reçoit.** Modifier l'étape en cours d'un carnet, puis lancer la discussion sans recharger la page : le message injecté porte la **nouvelle** étape, au mot près — observable dans le fil et le module Contexte.
+20. **En Autonome, le travail courant ne demande rien.** Modifier, tester, commiter et pousser une branche dans son worktree n'affiche aucune carte.
+21. **Une action importante se demande toujours.** Chaque type reconnu affiche une carte qui dit pourquoi, quel que soit l'agent.
+22. **« Dangereux » et « sorties assumées » n'existent plus.** Ni l'un ni l'autre n'apparaît à l'écran ; une version ou une conversation réglée sur « Dangereux » se retrouve en Autonome.
+23. **La relecture automatique est bornée.** Une troisième relecture de la même PR, ou celle d'une version déjà relue, affiche une carte.
+24. **Une tâche planifiée ne force rien.** Celle qui tente une action importante continue, et son compte rendu cite le refus.
+25. **Le résumé des mails du matin arrive sans carte.**
+26. **Une autre machine se consulte après un seul accord.** Dix lectures de suite sur la même machine affichent une carte ; deux modifications en affichent deux de plus.
 
 ## Hors périmètre
 
@@ -515,6 +530,23 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-111 à US-124, ques
 - **Le modèle de l'orchestrateur se mesure** : un banc de 10 cas, seuil 9/10 ; un modèle local est plausible dans cette forme.
 - **Vision Q9** : un départ sans carte n'est jamais plus large pour un modèle distant que pour un modèle local, et il se voit à l'écran.
 - **Hors périmètre** : fusionner une PR ; sonder GitHub sans demande d'un agent ; réglages par conversation ; un plafond de jetons ou d'euros.
+
+### Les permissions en trois niveaux (2026-12-27)
+
+Validé en entier par l'utilisateur (US-126 à US-133). Le constat : trop de cartes pour des actions sans danger, même en Autonome, et à l'inverse des suppressions, push forcés ou fusions qui passaient sans carte. Ce qu'un agent peut **atteindre** est fixé par son utilisateur Linux et les accès par dossier ; le niveau ne règle que **quand il demande**. Cette section l'emporte sur les mentions de « Dangereux » et de « sorties assumées » plus haut.
+
+- **Prudent** : tout se demande. **Confiance** : les écritures, les commandes et les appels d'outils qui modifient se demandent. **Autonome** : seules les actions importantes se demandent.
+- **Les actions importantes** : supprimer hors du worktree ou sans retour possible, forcer un push, fusionner ou publier, agir sur une autre machine ou un service, écrire hors zone, envoyer à l'extérieur.
+- **Une commande non reconnue passe en Autonome.**
+- **Une autre machine** : une carte d'accès à la première consultation, valable pour cette machine et cette conversation ; ensuite, les lectures passent. Chaque modification a sa carte. Une commande qu'on ne reconnaît pas comme une simple lecture y compte comme une modification.
+- **« Dangereux » et « sorties assumées » disparaissent.** Une version réglée sur « Dangereux » passe en Autonome.
+- **Même règle pour un modèle en ligne et un modèle local.** Conséquence acceptée : davantage de résultats de commandes partent chez le fournisseur d'un modèle en ligne. Les accès par dossier restent plus stricts pour lui.
+- **Ce qui ne change pas** : un secret est refusé à tous les niveaux ; un agent en lecture seule n'écrit jamais sans carte.
+- **La relecture d'une PR** par le `contradicteur` part sans carte si la PR est ouverte et cette version pas encore relue, deux relectures au plus par PR ; sinon, une carte. L'agent demande, l'interface vérifie.
+- **Dans une tâche planifiée**, une action importante est refusée et notée au compte rendu, et la tâche continue. Une exception s'autorise d'avance, pour cette tâche seulement.
+- **Les mails** : lire passe sans carte ; écrire ou envoyer demande l'accord.
+- **Limite connue** : une action importante cachée dans un script peut passer sans carte, tant que l'agent qui code n'est pas isolé.
+- **Hors périmètre** : reconnaître une action cachée dans un script ; l'isolation de l'agent qui code ; refaire les niveaux de l'orchestrateur, qui se pliera à ces règles ; la relecture automatique par le `visionnaire`.
 
 ## Notes
 
