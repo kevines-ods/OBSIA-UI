@@ -1,8 +1,9 @@
 """Le pont `admin` (2026-11-24, décision de l'utilisateur) — ssh par le relais.
 
 Une version cochée « accès distant » (`versions._acces_distant`) lance ssh,
-scp et rsync vers les machines du homelab **sans carte**, depuis le bac du
-harnais. Ce module tient ce qui rend cela possible sans rien ouvrir d'autre :
+scp et rsync vers les machines du homelab depuis le bac du harnais. Depuis le
+2026-12-27 (P2), la case n'ôte plus les cartes : une par machine consultée, une par
+modification, comme pour tout agent (`lecture_distante`). Ce module tient ce qui rend cela possible sans rien ouvrir d'autre :
 
 - **un agent ssh propre à l'interface** (`ssh-agent -a`), démarré avec elle,
   chargé des clés que `~/.ssh/config` nomme (`IdentityFile`). Le bac reçoit sa
@@ -32,6 +33,7 @@ from typing import Optional
 from . import relais as module_relais
 
 PONT = "admin"
+CONFIG_SSH = os.path.expanduser("~/.ssh/config")
 
 #: Le client de proxy, exécuté par ssh dans le bac : un tunnel CONNECT vers le
 #: transféreur du relais, puis la copie des octets dans les deux sens.
@@ -118,7 +120,7 @@ class AgentAdmin:
 
     def __init__(self, dossier: str, config_ssh: str = "") -> None:
         self.dossier = os.path.abspath(dossier)
-        self.config_ssh = config_ssh or os.path.expanduser("~/.ssh/config")
+        self.config_ssh = config_ssh or CONFIG_SSH
         self.socket = os.path.join(self.dossier, "agent.sock")
         self.dossier_bac = os.path.join(self.dossier, "bac")
         self._pid = 0
@@ -200,17 +202,6 @@ class AgentAdmin:
                     "  PermitLocalCommand no\n"
                     f"Include {reelle}\n")
         os.chmod(config, 0o600)
-
-    @property
-    def destinations(self) -> tuple:
-        """Ce qu'une commande peut nommer comme machine : les alias de
-        `~/.ssh/config` (sans motif) et leurs `HostName`."""
-        noms = []
-        for b in lire_config(self.config_ssh):
-            for nom in [*b["alias"].split(), b["hostname"]]:
-                if nom and not any(c in nom for c in "*?%!") and nom not in noms:
-                    noms.append(nom)
-        return tuple(noms)
 
     def recharger_si_vide(self) -> None:
         """Un processus du bac peut vider l'agent, y glisser une autre clé ou

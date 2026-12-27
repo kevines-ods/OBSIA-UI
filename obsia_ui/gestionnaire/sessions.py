@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import acces, actions_importantes, arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import acces, actions_importantes, arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -958,8 +958,7 @@ class SessionsMixin:
                             if arretable["arret"].is_set():
                                 return False
                             return self._demander_permission(session, tour, demande,
-                                                             fournisseur=fournisseur,
-                                                             acces_admin=acces_admin)
+                                                             fournisseur=fournisseur)
                         # Une fiche illisible : aucun worktree accordé plutôt
                         # qu'un tour qui meurt (contre-relecture de #283).
                         noms_agents = commun.noms_des_agents(self.deps.config)
@@ -1778,8 +1777,7 @@ class SessionsMixin:
 
     def _demander_permission(self, session, tour, demande: dict,
                              categorie_imposee: str | None = None,
-                             fournisseur: str | None = None,
-                             acces_admin: bool = False) -> bool | None:
+                             fournisseur: str | None = None) -> bool | None:
         """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
 
         Trois responsabilités, dans cet ordre, et pas une de plus :
@@ -1848,9 +1846,9 @@ class SessionsMixin:
             # P1 (2026-12-27) : la commande entière se juge, pas l'extrait que
             # l'écran montre, et même quand la demande nomme un fichier.
             commande = permissions.commande_entiere(demande)
-            importante = None
+            importante, a_ouvrir = None, {}
             if commande and niveau == "autonome" and categorie_imposee is None:
-                importante = actions_importantes.juger(
+                jugement = actions_importantes.examiner(
                     commande,
                     # Où elle part : le dossier du harnais, ou la racine du
                     # coffre pour un agent en ligne de commande.
@@ -1862,6 +1860,12 @@ class SessionsMixin:
                     worktrees=permissions.worktrees_de(
                         self.deps.config.chemin_coffre, tour.agent, self.deps.config.dossier_worktrees,
                         noms_agents, projet))
+                importante = jugement.importante
+                if importante is None and not lecture_seule:
+                    # P2 : une machine jamais consultée dans cette conversation. Une
+                    # carte qui porte aussi une modification n'ouvre rien.
+                    a_ouvrir = {m: nom for m, nom in jugement.machines.items()
+                                if m not in session.machines_consultees}
             # Le modèle local (niveau Dangereux, secrets) : tranche D.
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,
@@ -1875,18 +1879,16 @@ class SessionsMixin:
                 # (vision, Q9 ; relecture de cap, PR #268).
                 modele_local=modele_local(self.deps.config, fournisseur or session.fournisseur),
                 harnais=demande.get("harnais") is True,
-                commande=commande,
-                important=importante is not None,
-                acces_admin=acces_admin,
-                destinations=(module_ssh_admin.agent().destinations
-                              if acces_admin and module_ssh_admin.agent() else ()),
+                important=importante is not None or bool(a_ouvrir),
             )
             if importante is not None:
                 raison = raison or f"Action importante : {importante[1]}."
+            elif a_ouvrir:
+                raison = raison or f"Autre machine : {actions_importantes.raison_d_acces(a_ouvrir.values())}"
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée
             # sans réponse ni accordée.
-            categorie, verdict = "refus", module_niveaux.REFUSER
+            categorie, verdict, a_ouvrir = "refus", module_niveaux.REFUSER, {}
             raison = "la demande n'a pas pu être jugée : refusée par précaution."
         # Le motif d'une demande qui se pose (écriture hors zone en
         # autonome…) reste à l'écran : c'est ce qui la distingue d'une autre.
@@ -1936,6 +1938,10 @@ class SessionsMixin:
                           tour.instruction or permission["commande"] or permission["titre"],
                           session.agent, niveau, titre="accord attendu",
                           journal=self.deps.journal_demandes)
-        return self.deps.magasin.demander_permission(session, tour, permission, statut,
-                                                      delai=self.deps.config.delai_permission)
+        accord = self.deps.magasin.demander_permission(session, tour, permission, statut,
+                                                       delai=self.deps.config.delai_permission)
+        # Seul un « oui » de la personne ouvre, jamais un accord d'office.
+        if accord is True and statut == "en_attente" and a_ouvrir:
+            self.deps.magasin.ouvrir_machines(session, a_ouvrir)
+        return accord
 

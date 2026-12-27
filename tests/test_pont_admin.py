@@ -2,9 +2,8 @@
 
 Ce que ce fichier prouve :
 
-  1. la règle : une version « accès distant » lance `ssh`/`scp`/`rsync` sans
-     carte en Autonome — une commande simple seulement ; rien d'enchaîné, ni
-     d'option qui fasse lancer un programme local ; sans la case, carte ;
+  1. la règle : depuis P2, la case n'ôte plus les cartes ; aucune option qui
+     fasse lancer un programme local ne passe pour une consultation ;
   2. la case : une version directe la prend, un pont ACP jamais ; l'édition
      sans la case la garde ;
   3. l'agent : démarré avec les clés de la configuration ssh, la liste du pont
@@ -41,27 +40,27 @@ def verifier(libelle, condition, detail=""):
 
 
 # 1. la règle ------------------------------------------------------------------
-DESTINATIONS = ("serveur", "nas", "10.0.0.5")
+# Depuis P2 (2026-12-27), la case n'ôte plus les cartes : la règle est celle de tout
+# agent, éprouvée par `test_une_autre_machine.py`. Restent ici les tours qui
+# obtenaient une exécution locale (relectures de #280) : jamais une consultation.
+def consulte(commande):
+    j = actions_importantes.examiner(commande, dossier="/tmp/x")
+    return j.importante is None and bool(j.machines)
 
 
-def juger(commande, admin=True, niveau="autonome"):
+def juger(commande, niveau="autonome"):
     return niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=False,
-                           harnais=True, commande=commande, acces_admin=admin,
-                           important=actions_importantes.juger(commande, dossier="/tmp/x") is not None,
-                           destinations=DESTINATIONS)
+                           important=actions_importantes.juger(commande, dossier="/tmp/x") is not None)
 
 
-for commande in ("ssh serveur uptime", "ssh -t serveur htop", "ssh -p 2222 root@serveur true",
-                 "scp fichier.txt nas:/tmp/", "rsync -av dossier/ nas:/sauve/", "scp nas:/x ./y",
-                 "ssh serveur 'df -h; free'", "ssh serveur 'echo $HOME'"):
-    verifier(f"accès distant, Autonome : sans carte — {commande}",
-             juger(commande) == niveaux.ACCORDER, juger(commande))
-# Relecture de #280 : chacun de ces cas obtenait une exécution locale, une
-# sortie hors liste ou un geste local sans carte.
-for commande in ("ssh serveur \\'; id; echo \\'", 'ssh serveur \\"; id; echo \\"',
+for commande in ("ssh serveur uptime", "ssh -p 2222 root@serveur true", "ssh serveur 'df -h; free'"):
+    verifier(f"une lecture se consulte — {commande}", consulte(commande))
+    verifier(f"… et demande sa carte d'accès — {commande}", juger(commande) == niveaux.DEMANDER)
+for commande in ("ssh -t serveur htop", "scp fichier.txt nas:/tmp/", "rsync -av dossier/ nas:/sauve/", "scp nas:/x ./y",
+                 "ssh serveur \\'; id; echo \\'", 'ssh serveur \\"; id; echo \\"',
                  "./ssh serveur", "/srv/x/ssh serveur", "ssh -A serveur", "ssh -J serveur autre",
                  "ssh -L 8080:x:80 serveur", "ssh -D 1080 serveur", "ssh -W x:22 serveur",
-                 "ssh -I lib.so serveur", "ssh -o X=y serveur", "ssh autre uptime",
+                 "ssh -I lib.so serveur", "ssh -o X=y serveur",
                  "rsync -a --delete vide/ ./", "rsync -a vide/ ./", "scp /etc/passwd nas:/tmp",
                  "scp ../x nas:/tmp", "scp f autre:/tmp", "rsync -avze x a nas:/b",
                  "ssh serveur; rm -rf x", "cd x && ssh serveur", "ssh serveur | tee f",
@@ -74,11 +73,9 @@ for commande in ("ssh serveur \\'; id; echo \\'", 'ssh serveur \\"; id; echo \\"
                  "ssh nas {'-oProxyCommand=touch /tmp/x',} hostname",
                  "ssh nas {-oProxyCommand=id,}", "rsync -a {'--rsh=sh -c id',} nas:x .",
                  "scp {'-oProxyCommand=id',} nas:x .", "scp * nas:/tmp", "scp ~/x nas:/tmp"):
-    verifier(f"accès distant : carte pour « {commande} »",
-             juger(commande) == niveaux.DEMANDER, juger(commande))
-verifier("sans la case : ssh se demande", juger("ssh serveur uptime", admin=False) == niveaux.DEMANDER)
-verifier("en Confiance : ssh se demande, même avec la case",
-         juger("ssh serveur uptime", niveau="confiance") == niveaux.DEMANDER)
+    verifier(f"pas une consultation, et une carte à chaque fois : « {commande} »",
+             not consulte(commande) and juger(commande) == niveaux.DEMANDER, juger(commande))
+verifier("en Confiance : ssh se demande", juger("ssh serveur uptime", niveau="confiance") == niveaux.DEMANDER)
 
 # 2. la case -------------------------------------------------------------------
 donnees_versions = tempfile.mkdtemp(prefix="obsia-versions-")

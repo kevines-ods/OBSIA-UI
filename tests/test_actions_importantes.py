@@ -14,6 +14,7 @@ Usage : python3 tests/test_actions_importantes.py
 """
 import os
 import shutil
+import signal
 import sys
 import tempfile
 import time
@@ -178,13 +179,22 @@ try:
         verifier(f"se voit : {c!r}", genre(c) == "push_force", juger(c))
     verifier("les apostrophes protègent", juger("echo '$(git push -f)'") is None, juger("echo '$(git push -f)'"))
 
+    def sans_fin(*_):
+        raise TimeoutError("la lecture ne finit pas")
+    signal.signal(signal.SIGALRM, sans_fin)
+
     # --- entrées extrêmes ---------------------------------------------------------
-    for c in ("echo 'non fermé", "$(", "<<", "&&", "\x00", "((((", "cat <<E", "rm", "git", "bash -c", "git push -f 'x"):
+    for c in ("echo 'non fermé", "$(", "<<", "&&", "\x00", "((((", "cat <<E", "rm", "git", "bash -c", "git push -f 'x",
+              # Un guillemet jamais fermé et une barre à la fin : la lecture n'avançait plus.
+              '"x\\', '"\\', 'git push -f "x\\', "x\\", "$(\"x\\"):
+        signal.setitimer(signal.ITIMER_REAL, 5)
         try:
             juger(c)
             verifier(f"mal formée, sans exception : {c!r}", True)
         except Exception as exc:
             verifier(f"mal formée, sans exception : {c!r}", False, repr(exc))
+        signal.setitimer(signal.ITIMER_REAL, 0)
+    # En temps processeur : d'autres suites tournent à côté, l'horloge compterait leur part.
     # Sous le traceur de couverture, chaque ligne coûte environ quinze fois plus : le
     # délai suit. Une lecture au carré (44 s sans traceur) dépasse l'un et l'autre.
     delai = 45 if os.environ.get("OBSIA_UI_TRACEUR") else 3
@@ -192,10 +202,13 @@ try:
                    "cat <<E;" * 5000, "$((" * 40000, "\"$(" * 40000, "((a)" * 40000, "echo '" + "a" * 500000 + "'",
                    "env " + "-S" * 90000 + "x", "X='-S$X'; env -S\"$X\" ls",
                    "".join(f"ln -s a b{k};" for k in range(7000)) + "cat x;" * 14000):
-        debut = time.monotonic()
+        debut = time.process_time()
         juger(longue)
-        duree = time.monotonic() - debut
+        duree = time.process_time() - debut
         verifier(f"très longue ({len(longue)} car.) : jugée en moins de {delai} s", duree < delai, duree)
+    # Un fichier déjà lu se rejuge si le dossier ou les liens ont changé.
+    for c in ("cat config; cd ~/.ssh; cat config", "cat a; ln -s ~/.ssh/id_rsa a; cat a"):
+        verifier(f"relu après un changement : {c!r}", genre(c) == "secret", juger(c))
     verifier("l'action au bout d'une très longue commande se voit", genre("echo a; " * 20000 + "git push -f") == "push_force")
     verifier("trop longue pour être lue : une carte", genre("echo a; " * 60000) == "illisible")
     verifier("trop de liens pour être suivie : une carte", genre("".join(f"ln -s a b{k};" for k in range(60))) == "illisible")
