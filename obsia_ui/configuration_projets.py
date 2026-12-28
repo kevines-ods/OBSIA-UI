@@ -3,10 +3,9 @@
 Un objet par projet, clé = nom du dossier du projet sous `PROJETS/`. Deux
 champs, tous deux agent → identifiant de version : `equipe` (les conversations)
 et `versions_sous_agents` (O3 : la version proposée quand un agent délègue sans
-en nommer une). Et `seuil_reinitialisation`
-(O3b) : une part de la fenêtre du modèle, de 1 à 100, ou absent. Les champs des
-tranches suivantes s'y ajouteront, et ceux qu'on
-ne connaît pas se gardent.
+en nommer une). Et `seuil_reinitialisation` (O3b) : une part de la fenêtre du
+modèle, de 1 à 100, ou absent. Les champs des tranches suivantes s'y
+ajouteront, et ceux qu'on ne connaît pas se gardent.
 Rangé dans `configuration-projets.json`, au dossier de données de l'interface —
 jamais dans le coffre.
 
