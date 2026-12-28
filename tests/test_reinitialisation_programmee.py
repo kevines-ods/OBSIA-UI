@@ -171,6 +171,8 @@ def main():
         verifier("… sans aucune transcription", "PREMIER-MESSAGE" not in p and "Le tour qui finit" not in p and "MESSAGE-NEUF" in p, p)
         verifier("… et le fil ne dit ni « relais » ni « sans le contexte »",
                  "relais" not in " ".join(t["avis"]).lower() and "sans le contexte" not in " ".join(t["avis"]), str(t["avis"]))
+        verifier("… il dit la vraie raison, pas un redémarrage",
+                 "redémarré" not in " ".join(t["avis"]) and "réinitialisé" in " ".join(t["avis"]) and "carnet" in " ".join(t["avis"]), str(t["avis"]))
         verifier("le fil reste entier", etat(sid)["tours"][0]["instruction"] == "PREMIER-MESSAGE")
         tour(sid, "Après.")
         verifier("le bloc carnet ne part qu'une fois", "ÉTAPE EXACTE" not in dernier_message(), dernier_message())
@@ -209,6 +211,15 @@ def main():
         verifier("jamais au milieu d'un tour", not en_vol["termine"] and not en_vol.get("coupure"), str(en_vol))
         t = attendre(sid, avant)
         verifier("… mais à la fin de celui-ci", sha[:8] in (t.get("coupure") or ""), str(t))
+
+        # -- changer de version entre la coupure et le message suivant : « continuer » garde le bloc
+        _, v2 = appel("POST", "/versions", {"nom": "assistant (oc2)", "agent": "assistant", "outil": "acp:opencode", "modele": ""})
+        code, r = appel("POST", f"/sessions/{sid}/version", {"version": v2["id"], "reprise": "continuer"})
+        conduire(5)
+        tour(sid, "AUTRE-VERSION")
+        p = dernier_message()
+        verifier("autre version, « continuer » : le bloc carnet part quand même, seul",
+                 code == 200 and "ÉTAPE-PENDANT-LE-TOUR" in p and "Un tour long." not in p, f"{code} {r.get('erreur')} {p}")
 
         # -- carnet clos, dépôt absent, modèle sans fenêtre --------------------------------
         conduire(5)

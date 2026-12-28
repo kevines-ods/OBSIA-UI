@@ -157,7 +157,7 @@ function alerteDeContexte(usage) {
   if (!projet && mesure.valeur < mesure.limite * PART_DE_L_ALERTE) return "";
   const depasse = mesure.valeur >= mesure.limite;
   const tete = projet
-    ? `Le contexte a passé le seuil du projet (${usage.seuil_projet} %). L'agent repartira en session neuve au prochain commit de son carnet qui porte « Étape en cours ».`
+    ? `Le contexte a passé le seuil du projet (${usage.seuil_projet} %). L'agent repartira en session neuve à la fin d'un tour, dès que le dernier commit de son carnet, fait après ce passage, portera « Étape en cours ».`
     : depasse
     ? `Le contexte a atteint ${mesure.nomLimite}.`
     : `Le contexte approche ${mesure.nomLimite === "le seuil fixé" ? "du seuil fixé" : "de la fenêtre du modèle"}.`;

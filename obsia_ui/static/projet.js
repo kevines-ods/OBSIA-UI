@@ -168,7 +168,7 @@ function rendreSeuil() {
   return `
       <details class="section-projet" data-section-projet="contexte"${sectionsOuvertes.has("contexte") ? " open" : ""}>
         <summary>Contexte</summary>
-        <p class="aide">Passé ce seuil, l'agent repart en session neuve, avec son seul carnet, au prochain commit de ce carnet qui porte « Étape en cours », une fois son tour fini. Le fil reste. Ce qu'il faisait tourner en arrière-plan s'arrête.</p>
+        <p class="aide">Passé ce seuil, l'agent repart en session neuve, avec son seul carnet, à la fin d'un tour, dès que le dernier commit de ce carnet, fait après ce passage, porte « Étape en cours ». Le fil reste. Ce qu'il faisait tourner en arrière-plan s'arrête.</p>
         <form class="seuil-projet" data-seuil-du-projet>
           <label for="seuil-du-projet">Seuil, en % de la fenêtre du modèle</label>
           <input id="seuil-du-projet" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="aucun" value="${seuilDuProjet ?? ""}">

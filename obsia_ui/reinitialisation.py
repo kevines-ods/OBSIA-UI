@@ -15,7 +15,10 @@ from __future__ import annotations
 from . import chantiers
 from .ligne_de_tour import _git
 
-AVIS = "Session neuve : l'agent n'a reçu que l'étape en cours de son carnet et ce message."
+#: Pourquoi la session de l'agent est neuve : sans elle, la réserve croirait à un
+#: redémarrage de l'interface.
+RAISON = "le contexte a été réinitialisé après un commit du carnet"
+AVIS = "L'agent n'a reçu que l'étape en cours de son carnet et ce message."
 
 
 def depasse(tokens: int | None, fenetre: int | None, seuil: int | None) -> bool:

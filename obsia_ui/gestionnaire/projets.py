@@ -134,7 +134,7 @@ class ProjetsMixin:
             if en_cours and self.deps.magasin.repartir_au_carnet(
                     session, tour, reinitialisation.reprise(bloc), reinitialisation.AVIS,
                     f"Contexte réinitialisé après le commit {sha[:8]} du carnet."):
-                self.deps.reserve.oublier(session.id)
+                self.deps.reserve.oublier(session.id, raison=reinitialisation.RAISON)
         except Exception:  # noqa: BLE001 — une réinitialisation manquée ne tue jamais un tour
             traceback.print_exc()
 
