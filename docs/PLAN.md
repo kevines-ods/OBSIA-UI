@@ -2510,6 +2510,13 @@ la retirer plutôt que de l'intégrer.
   finit sans rien envoyer) ; niveau changé pendant un cycle (ordre : le
   cycle en cours garde le niveau lu à son entrée, le suivant prend le
   nouveau). *Bloquée par* : O1.
+  *Livrée en trois PR* (2026-12-28) : O4a, les réglages et l'interrupteur ;
+  O4b, les points clés, la file d'attente, le cycle et le journal ; O4c, le
+  module. Précisé avec O4a : seuls `non_suivi` et `observateur` se règlent,
+  `prudent` et `autonome` arrivent avec O6 et O9 ; priorité de 0 (défaut) à 9,
+  le plus grand d'abord ; carnets actifs au plus de 1 à 99, absent = sans
+  limite ; un interrupteur illisible vaut « éteint ». À trancher avant O4b : la
+  version qui fait tourner le cycle, que le banc d'O5 ne choisit qu'après.
 - O5 — le banc « orchestrateur ». *Livre* : dix cas écrits (entrée fixe →
   messages attendus), rejouables sur toute version ; un modèle retenu s'il en
   réussit 9. *Critères* : le banc tourne sur au moins un modèle local et un
@@ -2619,3 +2626,9 @@ la retirer plutôt que de l'intégrer.
   fil, alerte de la jauge · `test_reinitialisation_programmee`. Limites : un
   modèle sans fenêtre annoncée n'est jamais réinitialisé ; ce que l'agent
   faisait tourner en arrière-plan s'arrête avec sa session.
+- 2026-12-28 · O4a · niveau, priorité et carnets actifs au plus au sous-menu
+  « Orchestrateur » du projet, seuls les champs changés partent ; interrupteur
+  global au menu Configuration (`orchestration.json`), qui coupe déjà la
+  réinitialisation programmée sans toucher aux réglages · six suites étendues,
+  vues rouges puis vertes, huit cassures sur huit détectées. L'orchestrateur ne
+  tourne pas encore, et la page le dit.

@@ -124,7 +124,8 @@ def main():
             entrees = vu.get(f"{cle}:menu", {}).get("entrees")
             # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
             verifier(f"{cle} : n°11, Configuration porte une section « Contexte »",
-                     entrees == ["Contexte", "Agents", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾"], str(entrees))
+                     # O4a : le libellé de l'interrupteur porte son état, relu à l'ouverture : seul son début se fige.
+                     [e.split(" :")[0] for e in entrees or []] == ["Contexte", "Agents", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾", "Orchestration"], str(entrees))
             verifier(f"{cle} : n°11, le seuil vit dans la section Contexte (la bascule est partie en phase 20)",
                      vu.get(f"{cle}:contexte", {}).get("ouvert") is True
                      and vu.get(f"{cle}:contexte", {}).get("dedans") == ["seuil", "bouton-seuil"],

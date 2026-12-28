@@ -16,6 +16,9 @@ let equipeAffichee = null;
 let sousAgentsAffiches = [];
 let versionsDeSousAgent = [];
 let seuilDuProjet = null;
+// O4a : les réglages de l'orchestrateur tels que la page les montre, et l'interrupteur.
+let orchestrateurDuProjet = {};
+let orchestrationActive = true;
 let membreRegle = "";
 // Le sous-menu d'où vient l'agent touché, et ceux qui sont dépliés.
 let sectionReglee = "equipe";
@@ -93,7 +96,7 @@ function rendrePageProjet() {
   }
   bloc.innerHTML = `<h2>${echapper(projetAffiche)}</h2>${erreur ? `<p class="erreur-page" role="alert">${echapper(erreur)}</p>` : ""}${corps}
       <h3>Réglages du projet</h3>
-      <ul class="liste-page">${lignePage("data-equipe-du-projet", "Équipe, sous-agents, contexte", "›", "la version de chaque agent, le seuil")}</ul>`;
+      <ul class="liste-page">${lignePage("data-equipe-du-projet", "Équipe, sous-agents, contexte, orchestrateur", "›", "la version de chaque agent, le seuil, le suivi")}</ul>`;
   return undefined;
 }
 
@@ -103,6 +106,8 @@ function prendreConfiguration(configuration) {
   equipeAffichee = configuration.equipe;
   sousAgentsAffiches = configuration.sous_agents;
   seuilDuProjet = configuration.seuil_reinitialisation;
+  orchestrateurDuProjet = Object.fromEntries(CHAMPS_ORCHESTRATEUR.map((c) => [c, configuration[c]]));
+  orchestrationActive = configuration.orchestration_active;
 }
 
 function ouvrirEquipe() {
@@ -174,24 +179,66 @@ function rendreSeuil() {
           <input id="seuil-du-projet" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="aucun" value="${seuilDuProjet ?? ""}">
           <button type="submit">Enregistrer</button>
         </form>
-        ${bas}
+        ${bas}${mentionEteinte("aucun agent n'est réinitialisé")}
         <p class="aide">Vide : jamais. Un modèle qui n'annonce pas sa fenêtre n'est jamais réinitialisé.</p>
       </details>`;
 }
 
-function reglerSeuil(texte) {
+// O4a (US-117) : l'orchestrateur du projet. Les niveaux « prudent » et
+// « autonome » s'ajouteront avec les tranches qui les livrent.
+const CHAMPS_ORCHESTRATEUR = ["niveau", "priorite", "carnets_actifs_max"];
+const NIVEAUX_ORCHESTRATEUR = { non_suivi: "Non suivi", observateur: "Observateur" };
+
+function mentionEteinte(effet) {
+  return orchestrationActive ? "" : `<p class="aide orchestration-eteinte" role="status">Orchestration éteinte au menu Configuration : ${effet}. Ce réglage est gardé.</p>`;
+}
+
+function rendreOrchestrateur() {
+  const { niveau, priorite, carnets_actifs_max: actifs } = orchestrateurDuProjet;
+  return `
+      <details class="section-projet" data-section-projet="orchestrateur"${sectionsOuvertes.has("orchestrateur") ? " open" : ""}>
+        <summary>Orchestrateur</summary>
+        <p class="aide">L'orchestrateur n'est pas encore en service : ces réglages sont gardés pour lui. Observateur : il lira les carnets du projet et montrera ce qu'il enverrait, sans rien envoyer.</p>
+        ${mentionEteinte("aucun projet n'est suivi")}
+        <form class="seuil-projet orchestrateur-projet" data-orchestrateur-du-projet>
+          <label for="orchestrateur-niveau">Niveau</label>
+          <select id="orchestrateur-niveau" name="niveau">${Object.entries(NIVEAUX_ORCHESTRATEUR).map(([id, nom]) =>
+            `<option value="${id}"${id === niveau ? " selected" : ""}>${nom}</option>`).join("")}</select>
+          <label for="orchestrateur-priorite">Priorité, de 0 à 9 (9 passe d'abord)</label>
+          <input id="orchestrateur-priorite" name="priorite" type="number" min="0" max="9" step="1" inputmode="numeric" value="${priorite}">
+          <label for="orchestrateur-actifs">Carnets actifs au plus</label>
+          <input id="orchestrateur-actifs" name="carnets_actifs_max" type="number" min="1" max="99" step="1" inputmode="numeric" placeholder="sans limite" value="${actifs ?? ""}">
+          <button type="submit">Enregistrer</button>
+        </form>
+      </details>`;
+}
+
+// Seuls les champs changés partent : un autre appareil a pu régler les autres.
+function reglerOrchestrateur(formulaire) {
+  const nombre = (texte) => (texte.trim() === "" ? null : Number(texte));
+  const saisis = { niveau: formulaire.elements.niveau.value, priorite: nombre(formulaire.elements.priorite.value),
+    carnets_actifs_max: nombre(formulaire.elements.carnets_actifs_max.value) };
+  const changes = Object.fromEntries(Object.entries(saisis).filter(([c, v]) => v !== orchestrateurDuProjet[c]));
+  if (!Object.keys(changes).length) return undefined;
+  return reglerChamps(changes, "orchestrateur-niveau");
+}
+
+const reglerSeuil = (texte) => reglerChamps(
+  { seuil_reinitialisation: texte.trim() === "" ? null : Number(texte) }, "seuil-du-projet");
+
+function reglerChamps(champs, focus) {
   if (reglageEnCours) return undefined;
   reglageEnCours = true;
   const projet = projetAffiche;
   return tenter(async () => {
     try {
       const configuration = await appel("POST", "/projets/configuration",
-        { projet, seuil_reinitialisation: texte.trim() === "" ? null : Number(texte) });
+        { projet, ...champs });
       if (projet !== projetAffiche || !equipeAffichee) return;
       prendreConfiguration(configuration);
       erreurDuProjet = "";
       rendreEquipe();
-      document.getElementById("seuil-du-projet")?.focus();
+      document.getElementById(focus)?.focus();
     } catch (e) {
       if (e instanceof Refus && projet === projetAffiche && equipeAffichee) {
         erreurDuProjet = e.raison;
@@ -220,7 +267,7 @@ function rendreEquipe() {
       <h3>${section.question}</h3>
       <ul class="liste-page">${choix("", "Version par défaut", section.defaut)}${versions.map((v) => choix(v.id, v.nom, outilEtModele(v))).join("")}</ul>`;
   } else {
-    corps = `${SECTIONS_DU_PROJET.map(rendreSection).join("")}${rendreSeuil()}
+    corps = `${SECTIONS_DU_PROJET.map(rendreSection).join("")}${rendreSeuil()}${rendreOrchestrateur()}
       <ul class="liste-page retour-projet">${lignePage("data-retour-au-projet", "Retour au projet", "›", "ouvrir une conversation")}</ul>`;
   }
   document.getElementById("page-projet").innerHTML =
@@ -330,6 +377,10 @@ document.getElementById("page-projet").addEventListener("toggle", (e) => {
 }, true);
 
 document.getElementById("page-projet").addEventListener("submit", (e) => {
+  if (e.target.dataset.orchestrateurDuProjet !== undefined) {
+    e.preventDefault();
+    return reglerOrchestrateur(e.target);
+  }
   if (e.target.dataset.seuilDuProjet === undefined) return undefined;
   e.preventDefault();
   return reglerSeuil(e.target.querySelector("input").value);

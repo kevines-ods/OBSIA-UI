@@ -69,7 +69,7 @@ def main():
         ORDRE_MENU = ["§Pendant le travail", "bouton-contexte", "bouton-agents", "bouton-sous-agents",
                       "bouton-voix", "bouton-fichiers", "bouton-terminal",
                       "§Réglés une fois", "bouton-fournisseurs", "bouton-mcp", "bouton-appairer", "bouton-installer", "bouton-mise-a-jour",
-                      "bouton-tests", "bouton-apparence"]
+                      "bouton-tests", "bouton-apparence", "bouton-orchestration"]
         entrees = ["bouton-contexte", "bouton-mcp", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]
         for app in ("telephone", "bureau"):
             g = lambda s: m.get(f"{app}:{s}", {})
@@ -137,8 +137,8 @@ def main():
             kc = g("clavier-choisi")
             verifier(f"{app} : Entrée sur une entrée l'ouvre et ferme le menu",
                      "sous-agents" in kc.get("panneaux", []) and not kc.get("menuOuvert"), str(kc))
-            verifier(f"{app} : aucune entrée ne porte un rôle de menu (motif disclosure, aria-pressed valide)",
-                     not o.get("roles"), str(o.get("roles")))
+            verifier(f"{app} : aucune entrée ne porte un rôle de menu (motif disclosure), l'interrupteur seul a le sien (O4a)",
+                     o.get("roles") == ["switch"], str(o.get("roles")))
             ts = g("tab-sort")
             verifier(f"{app} : Tab qui quitte la liste la referme", not ts.get("menuOuvert") and ts.get("focus") not in entrees, str(ts))
             verifier(f"{app} : Appairer ouvre son panneau depuis la liste", "appairage" in g("appairer-choisi").get("panneaux", []),

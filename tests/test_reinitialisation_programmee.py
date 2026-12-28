@@ -153,6 +153,34 @@ def main():
         tour(sid, "Commit sans étape.")
         verifier("un commit du carnet sans « Étape en cours » : rien", not coupures(sid))
 
+        # -- l'interrupteur de l'orchestration (O4a, US-123) -----------------------------
+        appel("POST", "/orchestration", {"active": False})
+        seconde_suivante()
+        commiter("ÉTAPE-INTERRUPTEUR-ÉTEINT")
+        tour(sid, "Interrupteur éteint.")
+        verifier("interrupteur éteint : aucune coupure, et la jauge n'en annonce pas",
+                 not coupures(sid) and etat(sid)["usage_contexte"].get("seuil_projet") is None, f"{coupures(sid)} {etat(sid)['usage_contexte']}")
+        verifier("… le seuil du projet reste réglé",
+                 appel("GET", "/projets/configuration?projet=essai")[1].get("seuil_reinitialisation") == 50)
+        appel("POST", "/orchestration", {"active": True})
+        tour(sid, "Interrupteur rallumé.")
+        verifier("rallumé : le commit fait pendant la coupure ne compte pas, le contexte étant pourtant au-dessus",
+                 not coupures(sid) and etat(sid)["usage_contexte"].get("seuil_projet") == 50 and etat(sid)["tours"][-1]["tokens"] == FENETRE * 60 // 100,
+                 f"{coupures(sid)} {etat(sid)['usage_contexte']}")
+        seconde_suivante()
+        conduire(60, lent=2.2)
+        avant = lancer(sid, "Éteint en cours de tour.")
+        commiter("ÉTAPE-ÉTEINT-PENDANT-LE-TOUR")
+        appel("POST", "/orchestration", {"active": False})
+        en_vol = not etat(sid)["tours"][-1]["termine"]
+        attendre(sid, avant)
+        verifier("éteint pendant un tour, après le commit : ce tour ne coupe rien", en_vol and not coupures(sid), f"{en_vol} {coupures(sid)}")
+        conduire(60)
+        tour(sid, "Un tour entier éteint : le franchissement s'oublie.")
+        appel("POST", "/orchestration", {"active": True})
+        tour(sid, "Rallumé de nouveau.")
+        seconde_suivante()
+
         # -- la coupure ----------------------------------------------------------------
         commiter("ÉTAPE-INTERMÉDIAIRE")
         sha = commiter("ÉTAPE EXACTE : « au mot près », 100 %.")

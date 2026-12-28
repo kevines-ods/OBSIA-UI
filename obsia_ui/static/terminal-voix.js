@@ -265,6 +265,8 @@ fetch("/terminal", { headers: { "Authorization": "Bearer " + jeton } })
   const ouvrir = () => {
     const panneaux = panneauDe();
     for (const e of menu.querySelectorAll("button")) {
+      // Un interrupteur n'ouvre aucun panneau : son état est `aria-checked` (O4a).
+      if (e.getAttribute("role") === "switch") continue;
       const panneau = document.getElementById(panneaux[e.id]);
       // Un module placé n'est ni ouvert ni fermé : il est placé, et l'entrée
       // ne prétend pas le contraire (constat 3 de la relecture #72).

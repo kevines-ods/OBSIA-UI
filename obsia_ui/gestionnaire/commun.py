@@ -103,6 +103,7 @@ SCRIPTS_DE_LA_PAGE = (
     "coupure.js",               # rattraper une coupure du flux
     "terminal.js",              # l'écran du terminal
     "terminal-voix.js",         # le câblage de la voix au terminal
+    "orchestration.js",         # l'interrupteur de l'orchestration (O4a)
     "courrier.js",              # la carte d'un message à envoyer (tranche 2)
     "coque.js",                 # coque grand écran, et l'amorçage
 )

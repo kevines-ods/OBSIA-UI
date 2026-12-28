@@ -72,6 +72,8 @@ CONNUES = {
     ("favoris",),
     # O1 (US-111) : la configuration d'un projet ; sans projet, 404 qui le dit.
     ("projets", "configuration"),
+    # O4a (US-123) : l'interrupteur de l'orchestration.
+    ("orchestration",),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui

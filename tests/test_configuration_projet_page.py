@@ -125,10 +125,10 @@ def juger(vu, ids):
         return {x["agent"]: x for x in page(cle).get("sousAgents", [])}
 
     verifier("6. la page range ses réglages en sous-menus, l'équipe ouverte, les autres repliés",
-             sections("sections") == [("equipe", True), ("sous-agents", False), ("contexte", False)] and equipe("sections") and not sous("sections"),
+             sections("sections") == [("equipe", True), ("sous-agents", False), ("contexte", False), ("orchestrateur", False)] and equipe("sections") and not sous("sections"),
              page("sections").get("sections"))
     verifier("6. déplié au toucher : une ligne par agent, sa version par défaut ; sans version, sans bouton",
-             sections("sous-agents") == [("equipe", True), ("sous-agents", True), ("contexte", False)]
+             sections("sous-agents") == [("equipe", True), ("sous-agents", True), ("contexte", False), ("orchestrateur", False)]
              and "sous-un" in sous("sous-agents").get("visionnaire", {}).get("texte", "")
              and "par défaut" in sous("sous-agents")["visionnaire"]["texte"]
              and sous("sous-agents").get("veilleur", {}).get("bouton") is False, sous("sous-agents"))
@@ -137,7 +137,7 @@ def juger(vu, ids):
     verifier("6. la version touchée est réglée, le sous-menu reste ouvert, l'équipe ne bouge pas",
              "sous-deux" in sous("sous-agents-reglee").get("visionnaire", {}).get("texte", "") and "réglée" in sous("sous-agents-reglee")["visionnaire"]["texte"]
              and equipe("sous-agents-reglee") == equipe("sections") and page("sous-agents-reglee").get("focusSous") == "visionnaire", page("sous-agents-reglee"))
-    verifier("6. Entrée replie le sous-menu", sections("sous-agents-clavier") == [("equipe", True), ("sous-agents", False), ("contexte", False)], page("sous-agents-clavier").get("sections"))
+    verifier("6. Entrée replie le sous-menu", sections("sous-agents-clavier") == [("equipe", True), ("sous-agents", False), ("contexte", False), ("orchestrateur", False)], page("sous-agents-clavier").get("sections"))
     verifier("6. téléphone : les titres des sous-menus se touchent sur 44 px, les sous-agents se voient",
              all(x["haut"] >= 44 for x in page("tel-ligne").get("sections", [{"haut": 0}])) and sous("tel-ligne"), page("tel-ligne").get("sections"))
 
@@ -152,6 +152,36 @@ def juger(vu, ids):
              "50 %" in al.get("dessus", "") and al.get("dessous") == "" and al.get("sans") == "" and "50 %" in al.get("plein", ""), al)
     verifier("7. la ligne de coupure se lit, sans HTML venu d'ailleurs",
              (vu.get("seuils") or {}).get("coupure") == {"texte": "Contexte <img src=x> réinitialisé", "images": 0, "vide": ""}, vu.get("seuils"))
+
+    # -- O4a : l'orchestrateur et son interrupteur --------------------------------------
+    o = vu.get("orchestrateur") or {}
+    r = o.get("releves") or {}
+    verifier("8. l'orchestrateur : non suivi, priorité 0, sans limite ; seuls les niveaux livrés se choisissent",
+             (r.get("avant") or {}).get("valeurs") == ["non_suivi", "0", ""] and r["avant"].get("niveaux") == ["non_suivi", "observateur"], r.get("avant"))
+    verifier("8. … réglé en un envoi, le sous-menu restant ouvert, et gardé par le serveur",
+             (r.get("regle") or {}).get("valeurs") == ["observateur", "4", "2"] and r["regle"].get("ouvert")
+             and o.get("serveur") == ["observateur", 4, 2], o)
+    verifier("8. … seuls les champs changés partent : le réglage d'un autre appareil n'est pas écrasé",
+             o.get("envoi") == ["priorite", "projet"] and o.get("apresAutre") == ["non_suivi", 5, 2], o)
+    verifier("8. … la page ne promet pas un orchestrateur qui n'est pas là",
+             "pas encore en service" in (r.get("avant") or {}).get("texte", ""), r.get("avant"))
+    b = o.get("bouton") or {}
+    verifier("9. l'interrupteur : une entrée du menu Configuration, un vrai interrupteur, allumé",
+             b.get("avant") == {"role": "switch", "coche": "true", "presse": None, "texte": "Orchestration : activée", "groupe": "groupe-reglages", "menu": True}, b)
+    verifier("9. … un toucher l'éteint, le menu reste ouvert et le dit",
+             (b.get("eteint") or {}).get("coche") == "false" and b["eteint"].get("texte") == "Orchestration : éteinte" and b["eteint"].get("menu"), b)
+    verifier("9. … éteint par un autre appareil, il se relit à l'ouverture du menu",
+             (b.get("relu") or {}).get("coche") == "true", b)
+    verifier("9. éteint : la page du projet le dit au contexte et à l'orchestrateur, allumé non",
+             o.get("mentions") == {"eteint": ["contexte", "orchestrateur"], "allume": []}, o.get("mentions"))
+    p, l = o.get("panne") or {}, o.get("lent") or {}
+    verifier("9. lecture en échec : l'état est dit inconnu, jamais « éteint », et un toucher ne change rien",
+             "inconnu" in p.get("texte", "") and p.get("inerte") == "true" and p.get("serveur") is True, p)
+    verifier("9. touché pendant une relecture : le geste n'est pas perdu, et agit sur l'état montré",
+             l.get("inconnu") is True and l.get("serveur") is False and l.get("coche") == "false" and l.get("inerte") is None, l)
+    verifier("9. … son nom ne change pas avec l'état, que `aria-checked` porte", l.get("nom") == "Orchestration", l)
+    verifier("9. téléphone : l'interrupteur et les champs se touchent sur 44 px",
+             o.get("telephone") and all(x >= 44 for x in o["telephone"]), o.get("telephone"))
 
     # -- 4. ce qui casse -------------------------------------------------------------
     verifier("4. un projet renommé depuis l'affichage : la page le dit",

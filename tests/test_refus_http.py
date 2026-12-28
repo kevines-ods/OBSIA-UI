@@ -168,6 +168,8 @@ GESTES_ATTENDUS = [
     # 2026-11-16 : le « + » de la barre de conversation, local.
     "bouton-options:click",
     "bouton-options:keydown",
+    # O4a (US-123) : l'interrupteur de l'orchestration, au menu Configuration.
+    "bouton-orchestration:click",
     "bouton-plus-session:click",
     # M5 (US-106) : le titre « Projets en attente » replie ou déplie la section,
     # local ; ses projets passent par le panneau (panneau-gauche:click).

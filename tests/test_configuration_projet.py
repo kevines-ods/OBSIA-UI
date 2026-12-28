@@ -234,6 +234,79 @@ try:
     code, r = regler_seuil(None)
     verifier("seuil : vide, il se retire", code == 200 and r.get("seuil_reinitialisation") is None, f"{code} {r}")
 
+    # --- Les réglages de l'orchestrateur (O4a ; US-117) ---
+    def regler_orchestrateur(projet="alpha", **champs):
+        return appel("POST", "/projets/configuration", {"projet": projet, **champs})
+
+    def reglages(projet="alpha"):
+        r = lire(projet)[1]
+        return r.get("niveau"), r.get("priorite"), r.get("carnets_actifs_max", "absent")
+
+    verifier("orchestrateur : non suivi, priorité 0, sans limite, par défaut", reglages() == ("non_suivi", 0, None), str(reglages()))
+    equipe_avant = lire()[1]["equipe"]
+    code, r = regler_orchestrateur(niveau="observateur", priorite=7, carnets_actifs_max=2)
+    verifier("orchestrateur : les trois réglages s'enregistrent ensemble, pour ce projet seul, sans toucher l'équipe",
+             code == 200 and reglages() == ("observateur", 7, 2) and r["equipe"] == equipe_avant
+             and reglages("beta") == ("non_suivi", 0, None), f"{code} {r}")
+    code, _ = regler_orchestrateur(priorite=3)
+    verifier("orchestrateur : un seul champ envoyé ne change que lui", code == 200 and reglages() == ("observateur", 3, 2), str(reglages()))
+    regler_seuil(60)
+    verifier("orchestrateur : le seuil se règle à côté, sans rien effacer",
+             reglages() == ("observateur", 3, 2) and lire()[1]["seuil_reinitialisation"] == 60, str(reglages()))
+    regler_seuil(None)
+    tenu = open(fichier, encoding="utf-8").read()
+    for champ, mauvais in (("niveau", "prudent"), ("niveau", "autonome"), ("niveau", "x"), ("niveau", ["observateur"]), ("niveau", 1),
+                           ("priorite", -1), ("priorite", 10), ("priorite", "3"), ("priorite", True), ("priorite", 1.5),
+                           ("carnets_actifs_max", 0), ("carnets_actifs_max", 100), ("carnets_actifs_max", "2"), ("carnets_actifs_max", True)):
+        code, r = regler_orchestrateur(**{champ: mauvais})
+        verifier(f"orchestrateur, refus : {champ} = {mauvais!r} (400, rien ne change)",
+                 code == 400 and r.get("erreur") and open(fichier, encoding="utf-8").read() == tenu, f"{code} {r}")
+    verifier("orchestrateur : un niveau pas encore livré se dit tel",
+             "pas encore" in regler_orchestrateur(niveau="prudent")[1].get("erreur", ""), str(regler_orchestrateur(niveau="prudent")))
+    code, _ = regler_orchestrateur(priorite=9, carnets_actifs_max=0)
+    verifier("orchestrateur : un seul mauvais champ refuse tout l'envoi",
+             code == 400 and open(fichier, encoding="utf-8").read() == tenu, str(code))
+    verifier("orchestrateur : un projet inconnu est un 404", regler_orchestrateur("absent", niveau="observateur")[0] == 404)
+    a_la_main = json.loads(tenu)
+    a_la_main["projets"]["alpha"].update(niveau="autonome", priorite="haute", carnets_actifs_max=-4)
+    with open(fichier, "w", encoding="utf-8") as f:
+        json.dump(a_la_main, f)
+    verifier("orchestrateur : des valeurs fausses écrites à la main valent le défaut, jamais un suivi",
+             reglages() == ("non_suivi", 0, None), str(reglages()))
+    with open(fichier, "w", encoding="utf-8") as f:
+        f.write(tenu)
+    code, _ = regler_orchestrateur(niveau=None, priorite=None, carnets_actifs_max=None)
+    verifier("orchestrateur : vides, ils reviennent au défaut", code == 200 and reglages() == ("non_suivi", 0, None), str(reglages()))
+
+    # --- L'interrupteur de l'orchestration (O4a ; US-123) ---
+    interrupteur = os.path.join(donnees, "orchestration.json")
+    code, r = appel("GET", "/orchestration")
+    verifier("interrupteur : allumé par défaut, sans fichier", code == 200 and r == {"active": True, "erreur": ""}
+             and not os.path.exists(interrupteur), f"{code} {r}")
+    verifier("interrupteur : la page du projet le sait", lire()[1].get("orchestration_active") is True)
+    tenu = open(fichier, encoding="utf-8").read()
+    code, r = appel("POST", "/orchestration", {"active": False})
+    verifier("interrupteur : éteint, dit partout, les configurations intactes",
+             code == 200 and r.get("active") is False and appel("GET", "/orchestration")[1].get("active") is False
+             and lire()[1].get("orchestration_active") is False and open(fichier, encoding="utf-8").read() == tenu, f"{code} {r}")
+    for mauvais in ({}, {"active": "non"}, {"active": 0}, {"active": None}):
+        code, r = appel("POST", "/orchestration", mauvais)
+        verifier(f"interrupteur, refus : {mauvais} (400, il reste éteint)",
+                 code == 400 and r.get("erreur") and appel("GET", "/orchestration")[1].get("active") is False, f"{code} {r}")
+    for casse in ("{ cassé", "[]", '{"active": "oui"}'):
+        with open(interrupteur, "w", encoding="utf-8") as f:
+            f.write(casse)
+        code, r = appel("GET", "/orchestration")
+        verifier(f"interrupteur illisible ({casse}) : tenu pour éteint, et dit",
+                 code == 200 and r.get("active") is False and "illisible" in r.get("erreur", ""), f"{code} {r}")
+    code, r = appel("POST", "/orchestration", {"active": True})
+    verifier("interrupteur : le rallumer répare le fichier", code == 200 and r == {"active": True, "erreur": ""}, f"{code} {r}")
+    appel("POST", "/orchestration", {"active": False})
+    arreter()
+    srv = demarrer()
+    verifier("interrupteur : éteint, il le reste au redémarrage", appel("GET", "/orchestration")[1].get("active") is False)
+    appel("POST", "/orchestration", {"active": True})
+
     # --- Refus : rien ne change ---
     tenu = open(fichier, encoding="utf-8").read()
     for libelle, attendu, corps in (
