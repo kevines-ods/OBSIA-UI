@@ -154,7 +154,11 @@ def _version_du_projet(config, projet: str, agent: str, versions: list[dict]) ->
     phrase que la carte en dit ; sans version, la raison du refus. Une
     configuration illisible n'empêche pas de proposer : elle se dit."""
     # Comme la page du projet : un agent parti du coffre ne se propose pas.
-    if agent not in (commun.noms_des_agents(config) or []):
+    try:
+        declares = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+    except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
+        return None, f"Les agents du coffre ne se lisent pas : {exc}"
+    if agent not in declares:
         return None, f"L'agent « {agent} » n'est pas déclaré par le coffre."
     reglee = refus = ""
     try:
@@ -165,7 +169,7 @@ def _version_du_projet(config, projet: str, agent: str, versions: list[dict]) ->
     version, inutilisable = sous_agents.version_proposee(agent, reglee, versions)
     refus = refus or inutilisable
     if version is None:
-        return None, f"« {agent} » n'a aucune version lançable en sous-agent."
+        return None, f"« {agent} » n'a aucune version lançable en sous-agent. {refus}".rstrip()
     if reglee and not refus:
         return version, f"Version proposée : celle réglée pour « {agent} » dans ce projet."
     return version, "Version proposée : celle par défaut. " + (refus or (

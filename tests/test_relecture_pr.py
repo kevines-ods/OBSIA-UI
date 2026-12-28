@@ -340,6 +340,18 @@ def main():
     r = b.proposer(reference=None, nom=None, agent="assistant")
     verifier("un agent que le coffre ne déclare plus : aucune carte, comme sur la page du projet, et le tour est libéré",
              r[1] and not r[2] and "déclaré" in r[0] and len(b.liberes) == 2, str(r))
+    b.versions = [dict(v, outil="acp:inconnu") for v in b.versions]
+    with open(os.path.join(b.donnees, configuration_projets.FICHIER), "w", encoding="utf-8") as f:
+        f.write("{abîmé")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("aucune version lançable et configuration illisible : les deux se disent",
+             r[1] and not r[2] and "aucune version lançable" in r[0] and "illisible" in r[0], str(r))
+    b = banc()
+    with open(os.path.join(b.coffre, "OBSIA", "IA", "agents", "abimee.md"), "w", encoding="utf-8") as f:
+        f.write("sans frontmatter")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("une fiche abîmée : le refus la nomme, sans prétendre que l'agent n'existe pas, et le tour est libéré",
+             r[1] and not r[2] and "abimee" in r[0] and "déclaré" not in r[0] and len(b.liberes) == 1, str(r))
     b = banc()
     b.pr()
     verifier("la relecture d'une PR part aussi sans carte avec l'agent seul",
