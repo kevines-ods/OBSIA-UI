@@ -1161,7 +1161,7 @@ function rendreSousAgent(c) {
     const rang = Number(c.rang || 0);
     const ou = rang > 1
       ? `${rang}e dans la file : un autre sous-agent travaille, celui-ci attend qu'il ait fini.`
-      : "Départ en cours…";
+      : rang === 1 ? "Départ en cours…" : "En file…";
     return `<div class="action-card sous-agent">${tete}
       <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)}</div>
       <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>

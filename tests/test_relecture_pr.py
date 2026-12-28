@@ -3,14 +3,14 @@
 
 L'agent déclare la PR (`relecture_pr`), l'interface vérifie : dépôt du coffre,
 PR ouverte, version pas encore relue, deux départs au plus. Au moindre doute, la
-carte ordinaire. Un faux `gh`, dans le PATH, répond à la place de GitHub.
+carte ordinaire. Un faux GitHub local répond, et retient ce qu'on lui demande.
 
 Usage : python3 tests/test_relecture_pr.py
 """
 
+import http.server
 import json
 import os
-import stat
 import subprocess
 import sys
 import tempfile
@@ -49,14 +49,31 @@ def version(identifiant, agent):
             "catalogue": "sous-agent", "niveau": "prudent", "mcp": []}
 
 
+class FauxGitHub(http.server.BaseHTTPRequestHandler):
+    reponse = None  # (code, corps) ; None : panne
+    demandes = []  # (chemin, Authorization)
+
+    def do_GET(self):
+        FauxGitHub.demandes.append((self.path, self.headers.get("Authorization")))
+        code, corps = FauxGitHub.reponse or (500, "")
+        self.send_response(code)
+        if code == 302:
+            self.send_header("Location", "/ailleurs")
+        self.end_headers()
+        self.wfile.write(corps.encode())
+
+    def log_message(self, *a):
+        pass
+
+
 class Banc:
-    """Un coffre jetable, un faux `gh`, et l'outil appelé comme par le pont."""
+    """Un coffre jetable, le faux GitHub, et l'outil appelé comme par le pont."""
 
     def __init__(self, dossier, lecture_seule=True):
         self.coffre = os.path.join(dossier, "coffre")
         self.donnees = os.path.join(dossier, "donnees")
-        self.reponse = os.path.join(dossier, "gh.json")
-        self.appels = os.path.join(dossier, "gh.appels")
+        FauxGitHub.reponse = None
+        FauxGitHub.demandes.clear()
         code = os.path.join(self.coffre, "PROJETS", "essai", "code")
         os.makedirs(code)
         os.makedirs(self.donnees)
@@ -65,24 +82,13 @@ class Banc:
                         f"https://github.com/{DEPOT}.git"], check=True)
         fiche(self.coffre, "contradicteur", lecture_seule)
         fiche(self.coffre, "assistant", False)
-        binaires = os.path.join(dossier, "bin")
-        os.makedirs(binaires)
-        faux = os.path.join(binaires, "gh")
-        with open(faux, "w", encoding="utf-8") as f:
-            f.write(f"#!/bin/sh\necho \"$@\" >> '{self.appels}'\n[ -f '{self.reponse}' ] || exit 1\ncat '{self.reponse}'\n")
-        os.chmod(faux, os.stat(faux).st_mode | stat.S_IXUSR)
-        os.environ["PATH"] = binaires + os.pathsep + CHEMIN
         self.versions = [version("relecteur", "contradicteur"), version("aide", "assistant")]
-        self.config = types.SimpleNamespace(chemin_coffre=self.coffre, dossier_donnees=self.donnees)
+        self.config = types.SimpleNamespace(chemin_coffre=self.coffre, dossier_donnees=self.donnees, github_jeton="")
         self.numero = 0
 
-    def pr(self, etat="OPEN", sha=V1, brut=None):
-        if etat is None:
-            if os.path.exists(self.reponse):
-                os.unlink(self.reponse)
-            return
-        with open(self.reponse, "w", encoding="utf-8") as f:
-            f.write(brut if brut is not None else json.dumps({"state": etat, "headRefOid": sha}))
+    def pr(self, etat="open", sha=V1, brut=None, code=200):
+        FauxGitHub.reponse = None if etat is None else (
+            code, brut if brut is not None else json.dumps({"state": etat, "head": {"sha": sha}}))
 
     def proposer(self, reference=PR, nom="relecteur", niveau="autonome", clic=False):
         """Rend (texte, erreur, cartes posées, lancements)."""
@@ -120,9 +126,6 @@ class Banc:
             time.sleep(0.01)
         pupitre.arreter_session(session.id)
         return texte, erreur, poses, lances
-
-
-CHEMIN = os.environ.get("PATH", "")
 
 
 def sans_carte(r):
@@ -171,28 +174,41 @@ def main():
 
     # 3. Au moindre doute, la carte.
     for nom, etat, sha, brut in (
-            ("PR fusionnée", "MERGED", V1, None), ("PR fermée", "CLOSED", V1, None),
-            ("GitHub ne répond pas", None, V1, None), ("réponse illisible", "OPEN", V1, "<html>"),
-            ("réponse qui n'est pas un objet", "OPEN", V1, "[]"),
-            ("version absente", "OPEN", "", None), ("version mal formée", "OPEN", "x; rm", None)):
+            ("PR fermée ou fusionnée", "closed", V1, None),
+            ("GitHub ne répond pas", None, V1, None), ("réponse illisible", "open", V1, "<html>"),
+            ("réponse qui n'est pas un objet", "open", V1, "[]"),
+            ("version absente", "open", "", None), ("version mal formée", "open", "x; rm", None)):
         b = banc()
         b.pr(etat, sha, brut)
         r = b.proposer()
         verifier(f"{nom} : une carte, avec sa raison", une_carte(r) and bool(raison(r)), str(r))
-    for reference in ("", "12", "exemple/projet", "exemple/projet#0", "--repo/x#1", f"{PR} --web", f"{PR}\n--web", 12, ["x"], {}):
+    for reference in ("12", "exemple/projet", "exemple/projet#0", "--repo/x#1", f"{PR} --web", f"{PR}\n--web", 12, ["x"]):
         b = banc()
         b.pr()
         r = b.proposer(reference=reference)
         verifier(f"référence {reference!r} : une carte, GitHub n'est pas interrogé",
-                 une_carte(r) and not os.path.exists(b.appels), str(r))
+                 une_carte(r) and bool(raison(r)) and not FauxGitHub.demandes, str(r))
     b = banc()
     b.pr()
     r = b.proposer(reference="ailleurs/projet#1")
     verifier("dépôt étranger au coffre : une carte, GitHub n'est pas interrogé",
-             une_carte(r) and not os.path.exists(b.appels), str(r))
-    verifier("un autre agent que le contradicteur : une carte", une_carte(b.proposer(nom="aide")))
-    verifier("sans `relecture_pr` : une carte ordinaire, sans mention",
-             une_carte(r := b.proposer(reference=None)) and "relecture" not in r[2][0], str(r))
+             une_carte(r) and not FauxGitHub.demandes, str(r))
+    verifier("un autre agent que le contradicteur : une carte, GitHub n'est pas interrogé",
+             une_carte(b.proposer(nom="aide")) and not FauxGitHub.demandes)
+    for vide in (None, "", {}):
+        verifier(f"`relecture_pr` {vide!r} : une carte ordinaire, sans mention",
+                 une_carte(r := b.proposer(reference=vide)) and "relecture" not in r[2][0], str(r))
+    b.pr(code=302)
+    verifier("une redirection n'est pas suivie : une carte",
+             une_carte(b.proposer()) and len(FauxGitHub.demandes) == 1, str(FauxGitHub.demandes))
+    b = banc()
+    b.pr()
+    b.proposer()
+    b.config.github_jeton = "jeton-d-essai"
+    b.proposer(reference=f"{DEPOT}#13")
+    verifier("GitHub est interrogé sur cette PR, avec le jeton de l'interface s'il existe, sinon aucun",
+             FauxGitHub.demandes == [(f"/repos/{DEPOT}/pulls/12", None),
+                                     (f"/repos/{DEPOT}/pulls/13", "Bearer jeton-d-essai")], str(FauxGitHub.demandes))
     b = banc(lecture_seule=False)
     b.pr()
     verifier("un contradicteur qui peut écrire : une carte", une_carte(b.proposer()))
@@ -216,9 +232,9 @@ def main():
     b.pr(sha=V2)
     verifier("… et un seul", une_carte(b.proposer()))
     b = banc()
-    b.pr("CLOSED", V1)
+    b.pr("closed", V1)
     b.proposer(clic=True)
-    b.pr("OPEN", V1)
+    b.pr("open", V1)
     verifier("une version relue à la main est déjà relue", une_carte(b.proposer()))
 
     # 5. Deux demandes simultanées : un seul départ, et le compte survit.
@@ -238,7 +254,25 @@ def main():
     with open(os.path.join(b.donnees, relectures_pr.FICHIER), encoding="utf-8") as f:
         verifier("le compte est sur le disque", json.load(f)["relectures"] == {PR: [V1]})
 
-    # 6. L'outil le dit à l'agent.
+    # 6. Un arrêt tombé avant le départ l'emporte, sans lever.
+    pupitre, vues, partis = sous_agents.Pupitre(b.donnees), [], []
+    ouvrir = pupitre.ouvrir
+
+    def ouvrir_puis_couper(sid):
+        demande = ouvrir(sid)
+        pupitre.arreter_session(sid)
+        return demande
+
+    pupitre.ouvrir = ouvrir_puis_couper
+    pupitre.proposer("s-arret", vues.append, {"version_id": "relecteur", "versions": b.versions},
+                     lambda *a, **k: partis.append(a), sans_carte=True)
+    fin = time.monotonic() + 5
+    while time.monotonic() < fin and vues[-1]["statut"] != "arrete":
+        time.sleep(0.01)
+    verifier("un arrêt pendant le départ : rien ne part, la carte le dit",
+             not partis and vues[-1]["statut"] == "arrete", str(vues))
+
+    # 7. L'outil le dit à l'agent.
     schema = sous_agents.schema_avec_versions([{"nom": "relecteur"}])
     verifier("le schéma porte `relecture_pr`, facultatif",
              "relecture_pr" in schema["properties"] and "relecture_pr" not in schema["required"])
@@ -250,5 +284,9 @@ def main():
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="obsia-relecture-") as BASE:
-        code = main()
-    sys.exit(code)
+        github = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FauxGitHub)
+        threading.Thread(target=github.serve_forever, daemon=True).start()
+        relectures_pr.API_GITHUB = f"http://127.0.0.1:{github.server_address[1]}"
+        main()
+        github.shutdown()
+    sys.exit(1 if ECHECS else 0)

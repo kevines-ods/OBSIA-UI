@@ -1296,7 +1296,10 @@ class Pupitre:
         if sans_carte:
             # Tranchée avant d'être montrée : aucun clic ne peut la refuser à
             # moitié, et « Arrêter » reste offert.
-            self.decider(id_session, demande["id"], "valider", carte.get("version_id"))
+            # Pas `decider`, qui lève sur une demande déjà coupée par un arrêt :
+            # l'arrêt l'emporte, et le fil le publie.
+            demande["decision"], demande["version"] = "valider", carte.get("version_id")
+            demande["decidee"].set()
         poser_carte({**carte, "statut": "en_file", "rang": 1} if sans_carte
                     else {**carte, "statut": "proposee"})
         threading.Thread(

@@ -1794,6 +1794,8 @@ async function scenarioRelecturePr() {
     { ...base, id: "r3", statut: "termine", compte_rendu: "rien", relecture: { raison: partie } },
     { ...base, id: "r4", statut: "proposee", relecture: { raison: demandee } },
     { ...base, id: "r5", statut: "proposee" },
+    { ...base, id: "r6", statut: "en_file", rang: 2 },
+    { ...base, id: "r7", statut: "en_file" },
   ];
   const page = await ouvrirEtLaisserFaire((methode, chemin) => ({
     statut: 200,
@@ -1803,13 +1805,15 @@ async function scenarioRelecturePr() {
   }));
   const fil = page.htmlPanneau();
   const mention = (id) => (fil.split(`data-sous-agent-relecture="${id}">`)[1] || "").split("</div>")[0];
+  const rang = (id) => (fil.split(`data-sous-agent-rang="${id}">`)[1] || "").split("</div>")[0];
   const boutons = (id) => fil.includes(`data-sous-agent="${id}" data-geste="valider"`);
   return [
     verif("un départ sans carte se dit, en file, en cours et fini",
       ["r1", "r2", "r3"].every((id) => mention(id).startsWith("Partie sans carte")), mention("r1")),
     verif("sans bouton Valider", !["r1", "r2", "r3"].some(boutons)),
-    verif("et sans prétendre qu'un autre sous-agent travaille",
-      fil.includes("Départ en cours") && !fil.includes("un autre sous-agent travaille")),
+    verif("la file ne dit qu'un autre travaille, ou que ça part, que si c'est vrai",
+      rang("r1").startsWith("Départ en cours") && rang("r6").includes("un autre sous-agent travaille")
+        && rang("r7") === "En file…", [rang("r1"), rang("r6"), rang("r7")].join(" | ")),
     verif("la raison est échappée", !fil.includes("<b>abc</b>") && mention("r1").includes("&lt;b&gt;")),
     verif("la carte demandée dit pourquoi, et garde ses boutons",
       mention("r4").includes("pas ouverte") && boutons("r4"), mention("r4")),

@@ -104,7 +104,7 @@ Un secret de cette interface vit dans un fichier **chiffré sops+age** et s'inje
 | `~/.config/obsia/secrets.enc.yaml` | les secrets communs à la machine : **le jeton de l'interface (`OBSIA_UI_TOKEN`), une vraie clé de modèles (`OBSIA_UI_OPENAI_API_KEY`)**, et les secrets que d'autres outils y rangent |
 | `~/.config/obsia/obsia-ui.secrets.enc.yaml` | ceux de l'interface seule : le témoin, les clés de fournisseurs, `secret/messagerie/ntfy/token` |
 
-Un secret se désigne `secret/<cible>/<objet>/<clé>`, et chaque désignation correspond à une variable : `secret/messagerie/ntfy/token` → `OBSIA_UI_NTFY_JETON`, `secret/fournisseur/<identifiant>/cle` → `OBSIA_UI_CLE_<identifiant>`, le jeton d'accès → `OBSIA_UI_TOKEN`. Cette désignation dit **où** il vit, jamais ce qu'il vaut : ni une réponse, ni le journal, ni une capture ne portent la valeur.
+Un secret se désigne `secret/<cible>/<objet>/<clé>`, et chaque désignation correspond à une variable : `secret/messagerie/ntfy/token` → `OBSIA_UI_NTFY_JETON`, `secret/forge/github/lecture` → `OBSIA_UI_GITHUB_JETON` (lecture seule, facultatif : sans lui, seule une PR publique se relit sans carte), `secret/fournisseur/<identifiant>/cle` → `OBSIA_UI_CLE_<identifiant>`, le jeton d'accès → `OBSIA_UI_TOKEN`. Cette désignation dit **où** il vit, jamais ce qu'il vaut : ni une réponse, ni le journal, ni une capture ne portent la valeur.
 
 **D'où viennent la clé age et les règles** — une fois par machine. Elles sont décrites en entier par `IA/system/secrets-solutions.md` §4 et §5 : c'est cette solution qui fait autorité, le paragraphe ci-dessous n'en est qu'un rappel.
 

@@ -513,7 +513,7 @@ jobs:
           # quand même son compte rendu (depuis que l'appel ne bloque plus).
           lancer python3 tests/test_file_sous_agents_page.py
           # P5 : la relecture d'une PR part sans carte, deux fois au plus, et
-          # seulement si l'interface a vérifié la PR elle-même (faux `gh`).
+          # seulement si l'interface a vérifié la PR elle-même (faux GitHub).
           lancer python3 tests/test_relecture_pr.py
           # Une suite qui affiche [ÉCHEC] doit sortir non nulle : un `return`
           # tôt dans main() laissait la CI compter une suite de page pour

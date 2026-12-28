@@ -58,6 +58,9 @@ class Config:
     # Un téléphone qu'on n'a pas joint en cinq secondes ne sera pas joint : la
     # notification ne doit jamais retarder la demande qu'elle annonce.
     ntfy_delai: float = 5.0
+    # P5 : le jeton GitHub **en lecture seule** (`secret/forge/github/lecture`),
+    # injecté comme celui de ntfy. Vide : seules les PR publiques se lisent.
+    github_jeton: str = field(default="", repr=False)
     # Le terminal (US-16) ouvre un shell sur la machine à quiconque tient le
     # jeton : il est **éteint par défaut** et ne s'allume que par
     # `OBSIA_UI_TERMINAL=1` (US-47). Éteint, ses routes répondent 404 et la
@@ -371,6 +374,7 @@ def charger() -> Config:
         ntfy_sujet=os.environ.get("OBSIA_UI_NTFY_SUJET", "").strip() or "obsia-accords",
         ntfy_jeton=os.environ.get("OBSIA_UI_NTFY_JETON", "").strip(),
         ntfy_delai=float(os.environ.get("OBSIA_UI_NTFY_DELAI", "5")),
+        github_jeton=os.environ.get("OBSIA_UI_GITHUB_JETON", "").strip(),
         adresse_publique=_valider_adresse_publique(
             os.environ.get("OBSIA_UI_PUBLIC_URL", "")
         ),

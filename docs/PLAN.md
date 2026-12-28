@@ -2336,9 +2336,9 @@ Une PR par tranche.
   en Confiance, et à un sous-agent ; un « dangereux » écrit à la main sans sa confirmation
   reste Prudent ; l'accès à une autre machine vaut pour un lancement de sous-agent ; un
   sous-agent en lecture seule garde une carte par commande.
-- 2026-12-28 · P5 · l'agent annonce la PR (`relecture_pr`), l'interface lit son état par
-  `gh` et tient le compte dans `relectures-pr.json` ; au moindre doute, une carte qui dit
-  pourquoi · `test_relecture_pr`, 16 cassures sur 16. Choix faits en route : le compte est
+- 2026-12-28 · P5 · l'agent annonce la PR (`relecture_pr`), l'interface lit son état chez
+  GitHub (jeton en lecture seule facultatif, jamais la session `gh`) et tient le compte dans `relectures-pr.json` ; au moindre doute, une carte qui dit
+  pourquoi · `test_relecture_pr`, 20 cassures sur 20. Choix faits en route : le compte est
   celui des départs, donc une relecture en échec ou arrêtée ne repart pas sans clic ; un
   départ validé à la main compte aussi ; seuls les dépôts clonés dans le coffre (`OBSIA/`,
   `code/` d'un projet) y ont droit ; l'exception vaut à tout niveau, Prudent compris.

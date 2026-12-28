@@ -14,15 +14,17 @@ compte aussi.
 from __future__ import annotations
 
 import glob
+import http.client
 import json
 import os
 import re
 import subprocess
 import tempfile
 import threading
+import urllib.request
 from dataclasses import asdict, dataclass
 
-from . import vault
+from . import ntfy, vault
 from .chantiers import DOSSIER_PROJETS
 
 FICHIER = "relectures-pr.json"
@@ -30,6 +32,8 @@ AGENT = "contradicteur"
 MAXIMUM = 2
 #: L'agent attend la réponse de l'outil : GitHub répond en moins d'une seconde.
 DELAI_GITHUB = 15.0
+API_GITHUB = "https://api.github.com"
+REPONSE_MAX = 2_000_000
 
 _NOM = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
 _REFERENCE = re.compile(rf"(?:https://github\.com/)?({_NOM}/{_NOM})(?:#|/pull/)([1-9][0-9]{{0,8}})")
@@ -78,18 +82,26 @@ def depots_du_coffre(coffre: str) -> set[str]:
     return depots
 
 
-def etat_de_la_pr(depot: str, numero: int) -> tuple[bool, str]:
-    """(ouverte, commit de tête), lus chez GitHub."""
+def etat_de_la_pr(depot: str, numero: int, jeton: str = "") -> tuple[bool, str]:
+    """(ouverte, commit de tête), lus chez GitHub.
+
+    Jamais par la session `gh` de la machine, dont le jeton peut écrire (cadrage,
+    « GitHub se lit par un jeton en lecture seule ») : `jeton` est celui de
+    l'environnement, et sans lui seul un dépôt public se lit."""
+    entetes = {"Accept": "application/vnd.github+json", "User-Agent": "obsia-ui"}
+    if jeton:
+        entetes["Authorization"] = f"Bearer {jeton}"
+    requete = urllib.request.Request(f"{API_GITHUB}/repos/{depot}/pulls/{numero}", headers=entetes)
     try:
-        lu = subprocess.run(["gh", "pr", "view", str(numero), "--repo", depot, "--json", "state,headRefOid"],
-                            capture_output=True, text=True, timeout=DELAI_GITHUB, stdin=subprocess.DEVNULL)
-        etat = json.loads(lu.stdout) if lu.returncode == 0 else None
-    except (OSError, subprocess.SubprocessError, ValueError):
-        etat = None
-    version = etat.get("headRefOid") if isinstance(etat, dict) else None
-    if not isinstance(version, str) or not _VERSION.fullmatch(version):
-        raise Doute("l'état de la PR n'a pas pu se lire chez GitHub")
-    return etat.get("state") == "OPEN", version
+        # Sans redirection : `urllib` y recopierait `Authorization`.
+        with ntfy._ouvreur().open(requete, timeout=DELAI_GITHUB) as reponse:
+            etat = json.loads(reponse.read(REPONSE_MAX))
+        version = etat["head"]["sha"]
+        if _VERSION.fullmatch(version):
+            return etat["state"] == "open", version
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+        pass
+    raise Doute("l'état de la PR n'a pas pu se lire chez GitHub")
 
 
 def _lire(chemin: str) -> dict[str, list[str]]:
@@ -123,7 +135,8 @@ def _ecrire(chemin: str, relectures: dict[str, list[str]]) -> None:
 
 def _reserver(chemin: str, pr: str, version: str) -> int:
     """Compte le départ, ou dit pourquoi il lui faut une carte. Lire et écrire sont
-    un seul geste : deux demandes simultanées ne partent pas toutes les deux."""
+    un seul geste : deux demandes simultanées ne partent pas toutes les deux (une
+    seule interface par dossier de données)."""
     with _VERROU:
         relectures = _lire(chemin)
         faites = relectures.get(pr, [])
@@ -144,13 +157,13 @@ def juger(config, version_agent: dict | None, reference: object) -> Jugement:
         if depot not in depots_du_coffre(config.chemin_coffre):
             raise Doute("la PR n'est pas sur un dépôt du coffre")
         pr = f"{depot}#{numero}"
-        ouverte, version = etat_de_la_pr(depot, numero)
-        if not ouverte:
-            raise Doute("la PR n'est pas ouverte")
         if (version_agent or {}).get("agent") != AGENT:
             raise Doute(f"seul le {AGENT} relit une PR sans carte")
         if not vault.lire_agent(config.chemin_coffre, AGENT).read_only:
             raise Doute(f"la fiche du {AGENT} n'est pas en lecture seule")
+        ouverte, version = etat_de_la_pr(depot, numero, config.github_jeton)
+        if not ouverte:
+            raise Doute("la PR n'est pas ouverte")
         rang = _reserver(os.path.join(config.dossier_donnees, FICHIER), pr, version)
     except Doute as doute:
         return Jugement(False, f"Relecture d'une PR, avec votre accord : {doute}.", pr, version)
