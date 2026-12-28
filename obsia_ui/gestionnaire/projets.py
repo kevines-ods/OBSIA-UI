@@ -30,6 +30,15 @@ def _membres(reglees: dict[str, str], declares: list[str], juger) -> list[dict]:
     return membres
 
 
+def _version_de_sous_agent(agent: str, reglee: str, declares: list[str],
+                           catalogue: list[dict]) -> tuple[dict | None, str]:
+    """La version sur laquelle `agent` se propose en sous-agent, et ce qui
+    empêche `reglee` de servir."""
+    if agent not in declares:
+        return None, f"L'agent « {agent} » n'est plus déclaré par le coffre."
+    return sous_agents.version_proposee(agent, reglee, catalogue)
+
+
 class ProjetsMixin:
     """La configuration d'un projet"""
 
@@ -57,7 +66,7 @@ class ProjetsMixin:
                 if catalogue == "agent":
                     _, refus = self._version_de_l_equipe(agent, choisie, declares)
                 else:
-                    _, refus = self._version_de_sous_agent(agent, choisie, declares, self._catalogue_sous_agents())
+                    _, refus = _version_de_sous_agent(agent, choisie, declares, self._catalogue_sous_agents())
                 if refus:
                     self._json(400, {"erreur": refus})
                     return
@@ -100,7 +109,7 @@ class ProjetsMixin:
                 return version, refus
 
             def en_sous_agent(agent: str, reglee: str) -> tuple[dict | None, str]:
-                return self._version_de_sous_agent(agent, reglee, declares, catalogue)
+                return _version_de_sous_agent(agent, reglee, declares, catalogue)
 
             configuration = {
                 "projet": projet,
@@ -122,15 +131,6 @@ class ProjetsMixin:
                 ok, raison = sous_agents.lancable(v)
                 catalogue.append({"id": v["id"], "nom": v["nom"], "agent": v["agent"], "lancable": ok, "raison": raison})
         return catalogue
-
-    @staticmethod
-    def _version_de_sous_agent(agent: str, reglee: str, declares: list[str],
-                               catalogue: list[dict]) -> tuple[dict | None, str]:
-        """La version sur laquelle `agent` se propose en sous-agent, et ce qui
-        empêche `reglee` de servir."""
-        if agent not in declares:
-            return None, f"L'agent « {agent} » n'est plus déclaré par le coffre."
-        return sous_agents.version_proposee(agent, reglee, catalogue)
 
     def _version_de_l_equipe(self, agent: str, identifiant: str, declares: list[str]) -> tuple[dict | None, str]:
         """La version `identifiant` si l'équipe peut la donner à `agent`, ou
