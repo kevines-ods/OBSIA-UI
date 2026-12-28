@@ -8,7 +8,8 @@ au lieu de lancer l'agent :
 Il fait partir `claude` dans le mode `dontAsk`, où rien ne passe sans accord explicite,
 avec un crochet (`PreToolUse`) qui rappelle ce module avant chaque action. Le crochet
 suit les règles d'Autonome : ce qui s'y accorde passe, ce qui s'y demande est refusé, et
-la tâche continue. Un crochet en panne n'accorde rien, donc l'action est refusée aussi.
+la tâche continue. Un crochet qui échoue bloque l'action (code 2) ; s'il ne répond pas du
+tout, c'est `dontAsk` qui la refuse, sauf les lectures que ce mode permet seul.
 Les refus sont écrits à la suite du rapport de l'agent, par ce module et non par le modèle.
 
 Une exception s'autorise d'avance dans `exceptions-taches.json`, au dossier de données de
@@ -20,7 +21,8 @@ l'interface, jamais dans le coffre : un agent qui y écrit ne s'autorise rien lu
 `types` nomme tout ce que la commande fait d'important (`EXCEPTIONNELS`) : une action d'un
 autre type la fait refuser. Une seule exception mal écrite, et aucune de la tâche ne vaut.
 
-Limite : comme en conversation, une action importante cachée dans un script ne se voit pas.
+Limites, comme en conversation : une action importante cachée dans un script ne se voit pas,
+ni des données glissées dans l'adresse d'une lecture (`curl 'https://…?x=1'`, `curl -G -d`).
 """
 
 from __future__ import annotations
@@ -125,15 +127,19 @@ def lire_exceptions(donnees: str, tache: str) -> list[dict]:
     return siennes
 
 
-def _mot_couvert(modele: str, mot: str) -> bool:
+def _mot_couvert(modele: str, mot: str, coffre: str) -> bool:
     if "*" not in modele:
         return mot == modele
     if ".." in mot.split("/") or (mot.startswith("-") and not modele.startswith("-")):
         return False
+    # L'exception vise un nom : un lien posé là enverrait l'action ailleurs.
+    vise = os.path.normpath(os.path.join(coffre, mot))
+    if "/" in mot and os.path.realpath(vise) != vise:
+        return False
     return re.fullmatch(".+".join(re.escape(p) for p in modele.split("*")), mot) is not None
 
 
-def exception_valable(commande: str, types, exceptions) -> bool:
+def exception_valable(commande: str, types, exceptions, coffre: str) -> bool:
     """Une exception de la tâche couvre-t-elle cette commande, et tout ce qu'elle fait ?"""
     mots = None if _DEVELOPPE.search(commande) else _mots(commande)
     if not mots or not types:
@@ -141,7 +147,7 @@ def exception_valable(commande: str, types, exceptions) -> bool:
     for une in exceptions:
         modele = _mots(une["commande"]) or []
         if (len(modele) == len(mots) and set(types) <= set(une["types"])
-                and all(_mot_couvert(m, mot) for m, mot in zip(modele, mots))):
+                and all(_mot_couvert(m, mot, coffre) for m, mot in zip(modele, mots))):
             return True
     return False
 
@@ -175,7 +181,8 @@ def _juger_commande(commande: str, dossier: str, c: Contexte, noms, lecture_seul
     if jugement.importante is None and not jugement.machines:
         return True, ""
     # Les chemins d'une exception partent de la racine du coffre : ailleurs, ils en nommeraient d'autres.
-    if os.path.realpath(dossier) == os.path.realpath(c.coffre) and exception_valable(commande, types, c.exceptions):
+    coffre = os.path.realpath(c.coffre)
+    if os.path.realpath(dossier) == coffre and exception_valable(commande, types, c.exceptions, coffre):
         return True, "autorisée d'avance pour cette tâche"
     return False, raison
 
@@ -207,6 +214,8 @@ def juger(demande, contexte) -> tuple[bool, str]:
         if outil not in _COMMANDES + _LECTURES + _ECRITURES:
             return False, f"l'outil « {outil} » n'est pas permis dans une tâche planifiée"
         noms, lectures = _agents(contexte.coffre)
+        if noms is None and outil not in _LECTURES:
+            return False, "les fiches des agents ne se lisent pas : ses droits ne peuvent pas être établis"
         lecture_seule = lectures.get(contexte.agent, True)
         if outil in _COMMANDES:
             return _juger_commande(str(entree.get("command") or ""), dossier, contexte, noms, lecture_seule)
@@ -217,14 +226,20 @@ def juger(demande, contexte) -> tuple[bool, str]:
 
 def crochet(texte_du_contexte: str) -> int:
     """Appelé par `claude` avant chaque action : la demande sur l'entrée, le verdict en sortie."""
-    champs = json.loads(texte_du_contexte)
-    contexte = Contexte(**champs)
-    demande = json.load(sys.stdin)
-    accordee, raison = juger(demande, contexte)
+    try:
+        contexte = Contexte(**json.loads(texte_du_contexte))
+        demande = json.load(sys.stdin)
+        accordee, raison = juger(demande, contexte)
+    except Exception as exc:  # noqa: BLE001 — le code 2 bloque l'action, un autre la laisserait à Claude
+        print(f"Refusé : le jugement a échoué ({type(exc).__name__}).", file=sys.stderr)
+        return 2
     if not accordee:
+        # La raison cite des mots de la commande : un secret peut s'y trouver.
+        raison = masquage.masquer(raison)[0]
         # Une note perdue ne change pas le refus : Claude le rend aussi, sans sa raison.
-        with contextlib.suppress(OSError), open(contexte.journal, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"id": demande.get("tool_use_id"), "raison": raison}, ensure_ascii=False) + "\n")
+        with contextlib.suppress(Exception), open(contexte.journal, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"id": demande.get("tool_use_id"), "outil": demande.get("tool_name"),
+                                "cite": _citer(demande.get("tool_input")), "raison": raison}, ensure_ascii=False) + "\n")
         raison = f"Refusé dans une tâche planifiée : {raison}. Continue sans, et dis-le dans ton rapport."
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse", "permissionDecision": "allow" if accordee else "deny",
@@ -250,12 +265,15 @@ def _agent_de_la_tache(coffre: str, tache: str) -> str:
     raise DepartImpossible(f"La tâche « {tache} » n'est déclarée dans aucun registre.")
 
 
+def _racine() -> str:
+    return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+
+
 def _reglages(contexte: Contexte) -> str:
     """Le crochet, à passer par `--settings`. `-I` : rien ne s'importe du dossier où
     travaille l'agent, qui pourrait y poser son propre juge."""
-    racine = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     amorce = "import sys; sys.path.insert(0, sys.argv[1]); from obsia_ui import tache_planifiee as t; sys.exit(t.crochet(sys.argv[2]))"
-    commande = shlex.join([sys.executable, "-I", "-c", amorce, racine, json.dumps(asdict(contexte), ensure_ascii=False)])
+    commande = shlex.join([sys.executable, "-I", "-c", amorce, _racine(), json.dumps(asdict(contexte), ensure_ascii=False)])
     return json.dumps({"disableAllHooks": False, "hooks": {"PreToolUse": [
         {"matcher": "*", "hooks": [{"type": "command", "command": commande, "timeout": 60}]}]}}, ensure_ascii=False)
 
@@ -267,27 +285,35 @@ def _citer(entree) -> str:
     return texte if len(texte) <= _CITE else texte[:_CITE] + "…"
 
 
-def compte_rendu(sortie: str, journal: str) -> str:
-    """Le rapport de l'agent, puis chaque refus. Ce que Claude n'a pas rendu en JSON (une
-    panne, une limite atteinte) se montre tel quel."""
-    try:
-        rendu = json.loads(sortie)
-        refus = rendu["permission_denials"]
-        texte = str(rendu.get("result") or "L'agent n'a pas rendu de rapport.")
-    except (ValueError, KeyError, TypeError):
-        return sortie.strip() + "\n\nLes actions refusées, s'il y en a eu, n'ont pas pu être relues."
-    raisons = {}
-    with contextlib.suppress(OSError), open(journal, encoding="utf-8") as f:
+def _refus_notes(journal: str) -> list[dict]:
+    """Ce que le crochet a refusé ; une ligne abîmée s'ignore."""
+    notes = []
+    with contextlib.suppress(OSError), open(journal, encoding="utf-8", errors="replace") as f:
         for ligne in f:
             with contextlib.suppress(ValueError):
                 note = json.loads(ligne)
-                raisons[note["id"]] = note["raison"]
-    if not refus:
+                if isinstance(note, dict) and note.get("raison"):
+                    notes.append(note)
+    return notes
+
+
+def compte_rendu(sortie: str, journal: str) -> str:
+    """Le rapport de l'agent, puis chaque refus : ceux du crochet, et ceux que Claude a
+    décidés seul. Ce qu'il n'a pas rendu en JSON (une panne, une limite) se montre tel quel."""
+    notes = _refus_notes(journal)
+    lignes = [f"- {n.get('outil')} : {n.get('cite')} — {n['raison']}" for n in notes]
+    try:
+        rendu = json.loads(sortie)
+        texte = str(rendu.get("result") or "L'agent n'a pas rendu de rapport.")
+        deja = {str(n.get("id")) for n in notes}
+        lignes += [f"- {r.get('tool_name')} : {_citer(r.get('tool_input'))} — refusée par Claude Code, sans jugement de l'interface"
+                   for r in rendu["permission_denials"] if isinstance(r, dict) and str(r.get("tool_use_id")) not in deja]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        texte = sortie.strip() + "\n\nClaude n'a pas rendu sa liste de refus : seuls ceux de l'interface sont connus."
+    if not lignes:
         return f"{texte}\n\nAucune action refusée."
-    s = "s" if len(refus) > 1 else ""
-    lignes = [f"- {r.get('tool_name')} : {_citer(r.get('tool_input'))} — "
-              f"{raisons.get(r.get('tool_use_id'), 'refusée par Claude Code, sans jugement de l’interface')}" for r in refus]
-    return f"{texte}\n\n{len(refus)} action{s} refusée{s} pendant la tâche :\n" + "\n".join(lignes)
+    s = "s" if len(lignes) > 1 else ""
+    return f"{texte}\n\n{len(lignes)} action{s} refusée{s} pendant la tâche :\n" + "\n".join(lignes)
 
 
 def _verrouiller(chemin: str):
@@ -309,6 +335,15 @@ def _exiger(nom: str) -> str:
     return os.path.realpath(valeur)
 
 
+def _hors_de_portee(coffre: str, worktrees: str, donnees: str) -> None:
+    """Le juge se relit à chaque action, les exceptions à chaque départ : là où un agent
+    écrit, il pourrait les changer."""
+    ouverts = [os.path.realpath(d) for d in (coffre, worktrees, *actions_importantes.BROUILLONS) if d]
+    for nom, chemin in (("Le programme de l'interface", _racine()), ("Son dossier de données", donnees)):
+        if any(os.path.commonpath([chemin, d]) == d for d in ouverts):
+            raise DepartImpossible(f"{nom} ({chemin}) est à portée d'écriture d'un agent : la tâche ne part pas.")
+
+
 def lancer(chemin_instruction: str) -> int:
     from .providers.acp import environnement_de_l_agent
 
@@ -317,6 +352,8 @@ def lancer(chemin_instruction: str) -> int:
         raise DepartImpossible("Attendu : le fichier obsia-<tâche>.instruction.txt.")
     tache = trouve[1]
     coffre, donnees = _exiger("OBSIA_VAULT_PATH"), _exiger("OBSIA_UI_DATA")
+    worktrees = os.path.expanduser(os.environ.get("OBSIA_UI_WORKTREES", "").strip())
+    _hors_de_portee(coffre, worktrees, donnees)
     agent = _agent_de_la_tache(coffre, tache)
     try:
         with open(chemin_instruction, encoding="utf-8") as f:
@@ -337,8 +374,7 @@ def lancer(chemin_instruction: str) -> int:
         if exceptions:
             consigne += ("\nAutorisées d'avance, depuis la racine du coffre, une par appel, sous cette forme exacte "
                          "(* : une partie d'un nom) :\n" + "".join(f"- {e['commande']}\n" for e in exceptions))
-        contexte = Contexte(tache, agent, coffre, os.path.expanduser(os.environ.get("OBSIA_UI_WORKTREES", "").strip()),
-                            donnees, journal, tuple(exceptions))
+        contexte = Contexte(tache, agent, coffre, worktrees, donnees, journal, tuple(exceptions))
         try:
             fini = subprocess.run(
                 ["claude", "-p", "--permission-mode", "dontAsk", "--strict-mcp-config", "--output-format", "json",

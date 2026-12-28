@@ -290,7 +290,8 @@ commande_agent = cd ~/.local/share/obsia-ui/deploiement && set -a && . ~/.config
 
 Une tâche déjà posée garde son ancienne commande : corriger aussi son script, sous
 `~/.local/share/obsia/taches/`. L'agent est celui que la tâche nomme dans son registre ;
-une tâche non déclarée ne part pas. Aucun serveur MCP n'y est joint, aucun sous-agent n'y part.
+une tâche non déclarée ne part pas. Elle ne part pas non plus si le programme ou les données
+de l'interface sont dans le coffre, les worktrees ou un dossier jetable : l'agent pourrait les changer. Aucun serveur MCP n'y est joint, aucun sous-agent n'y part.
 
 **Une exception** s'écrit d'avance dans `exceptions-taches.json`, au dossier de données,
 pour une tâche et une commande :
@@ -300,14 +301,15 @@ pour une tâche et une commande :
   {"types": ["hors_zone"], "commande": "mv EN-VRAC/* DOCUMENTS/*"}]}}
 ```
 
-- La commande se compare mot à mot ; `*` couvre une partie d'un mot, jamais un `..`, une
-  option ou un second fichier. Une commande composée (`;`, `|`, `>`, `$`…) n'en a jamais.
+- La commande se compare mot à mot ; `*` couvre une partie d'un mot, sous-dossiers et noms
+  cachés compris, jamais un `..`, une option, un second fichier ou un lien. Une commande composée (`;`, `|`, `>`, `$`…) n'en a jamais.
 - Elle part de la racine du coffre.
 - `types` : `suppression`, `push_force`, `publication`, `autre_machine` (un service local
   compris), `hors_zone`, `envoi`. Un secret ne s'autorise pas.
 - Mal écrite, elle annule toutes celles de la tâche, et le compte rendu le dit.
 
-Limites : une action importante cachée dans un script ne se voit pas ; les tâches
+Limites : une action importante cachée dans un script ne se voit pas, ni des données glissées
+dans l'adresse d'une lecture (`curl -G -d`) ; les tâches
 `mode: commande`, sans agent, ne sont pas concernées.
 
 ## Éprouvé par
