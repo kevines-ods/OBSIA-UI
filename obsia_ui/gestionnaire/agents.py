@@ -11,7 +11,7 @@ import os
 import secrets
 from typing import Optional
 
-from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, juge_sous_agent, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, juge_sous_agent, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, relectures_pr, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -430,6 +430,13 @@ class AgentsMixin:
             "version_id": proposee["id"] if proposee else "",
             "versions": versions,
         }
+        # P5 (US-129) : l'agent annonce une PR, l'interface vérifie. `juger` ne
+        # lève pas : au moindre doute, la carte ordinaire, avec sa raison.
+        relecture = None
+        if arguments.get("relecture_pr"):  # vide ou nul : un modèle remplit parfois un champ facultatif
+            relecture = relectures_pr.juger(self.deps.config, proposee, arguments["relecture_pr"])
+            carte["relecture"] = relecture.publique()
+
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
             version = self.deps.registre_versions.obtenir(version_id) if version_id else None
             if version is None:
@@ -439,6 +446,8 @@ class AgentsMixin:
             ok, raison = sous_agents.lancable(version)
             if not ok:
                 raise ValueError(raison)
+            if relecture is not None and version["agent"] == relectures_pr.AGENT:
+                relectures_pr.noter_depart_valide(self.deps.config, relecture)
             # Décision 2026-11-14 : le **niveau** de la version est le seul
             # réglage de permission — la carte l'affiche, la version fait foi.
             niveau = module_niveaux.normaliser(version.get("niveau"))
@@ -728,7 +737,8 @@ class AgentsMixin:
 
         texte = self.deps.pupitre.proposer(
             session.id, lambda c: self.deps.magasin.poser_sous_agent(session, tour, c), carte,
-            lancer, reveiller=self._reveiller_sur_sous_agent)
+            lancer, reveiller=self._reveiller_sur_sous_agent,
+            sans_carte=relecture is not None and relecture.sans_carte)
         return texte, False
 
     def _relancer_sous_agent(self, id_session: str, id_carte: str, corps: dict) -> None:

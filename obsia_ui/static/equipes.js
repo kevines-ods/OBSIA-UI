@@ -1138,6 +1138,13 @@ function tacheDeLaCarte(c) {
   return pliInfos(`${c.id}-t`, `Tâche : ${enUneLigne(tache)}`, `<div class="bulle-texte">${echapper(tache)}</div>`, tache);
 }
 
+// P5 (US-129) : la relecture d'une PR part sans carte, ou dit pourquoi elle en
+// demande une. La phrase vient du serveur, qui a vérifié la PR.
+function mentionRelecture(c) {
+  const raison = (c.relecture || {}).raison;
+  return raison ? `<div class="aide" data-sous-agent-relecture="${attribut(c.id)}">${echapper(raison)}</div>` : "";
+}
+
 function rendreSousAgent(c) {
   cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
@@ -1145,15 +1152,18 @@ function rendreSousAgent(c) {
   // version** (voir `situationDuBac`), plus une ligne global sur la carte.
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
     ${tacheDeLaCarte(c)}
-    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
+    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}
+    ${mentionRelecture(c)}`;
   const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
   if (c.statut === "en_file") {
     // T2 : la place est une file. Le rang dit où l'on est, pour qu'une attente
     // longue se lise comme une attente et non comme une panne.
     const rang = Number(c.rang || 0);
-    const ou = rang > 1 ? `${rang}e dans la file` : "En file";
+    const ou = rang > 1
+      ? `${rang}e dans la file : un autre sous-agent travaille, celui-ci attend qu'il ait fini.`
+      : "Départ en cours…";
     return `<div class="action-card sous-agent">${tete}
-      <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)} : un autre sous-agent travaille, celui-ci attend qu'il ait fini.</div>
+      <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)}</div>
       <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
       <div>${arreter}</div></div>`;
   }
@@ -1203,6 +1213,7 @@ function rendreSousAgent(c) {
     : `<div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>`;
   return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
     ${tacheDeLaCarte(c)}
+    ${mentionRelecture(c)}
     ${traceFin}
     ${nonRemis}
     ${rendreEcritures(c)}

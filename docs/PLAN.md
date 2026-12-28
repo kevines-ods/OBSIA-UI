@@ -2278,7 +2278,7 @@ Une PR par tranche.
   l'écran quelle que soit la commande ; l'explication ne change jamais le jugement ; une
   commande coupée ou inexpliquée le dit ; même carte pour un sous-agent et un modèle
   direct. *Hors périmètre* : la raison et la conséquence sur la carte d'un sous-agent (P3).
-- P3 — trois niveaux. **Statut** : en revue. *User stories* : US-126.
+- P3 — trois niveaux. **Statut** : livrée (#385). *User stories* : US-126.
   *Livre* : « Dangereux » et « sorties assumées » disparaissent, sous-agents et carte
   réseau compris ; Prudent et Confiance suivent le cadrage. *Critères* : aucun des deux
   mots à l'écran ; une version ou une conversation en « Dangereux » s'ouvre en
@@ -2291,7 +2291,7 @@ Une PR par tranche.
   carte ; un brouillon et un envoi en affichent une chacun. *Consomme* : P1.
   *Focus de revue* : outil de messagerie inconnu → carte ; pièce jointe ; double envoi.
   *Hors périmètre* : les autres services en ligne.
-- P5 — la relecture d'une PR. **Statut** : prête. *User stories* : US-129. *Livre* : le
+- P5 — la relecture d'une PR. **Statut** : en revue. *User stories* : US-129. *Livre* : le
   `contradicteur` part sans carte sur une PR ouverte à une version pas encore relue,
   deux fois au plus ; sinon, une carte. *Critères* : première version → départ visible
   au fil sans carte ; même version, troisième relecture, PR fermée → carte.
@@ -2336,6 +2336,13 @@ Une PR par tranche.
   en Confiance, et à un sous-agent ; un « dangereux » écrit à la main sans sa confirmation
   reste Prudent ; l'accès à une autre machine vaut pour un lancement de sous-agent ; un
   sous-agent en lecture seule garde une carte par commande.
+- 2026-12-28 · P5 · l'agent annonce la PR (`relecture_pr`), l'interface lit son état par
+  `gh` et tient le compte dans `relectures-pr.json` ; au moindre doute, une carte qui dit
+  pourquoi · `test_relecture_pr`, 16 cassures sur 16. Choix faits en route : le compte est
+  celui des départs, donc une relecture en échec ou arrêtée ne repart pas sans clic ; un
+  départ validé à la main compte aussi ; seuls les dépôts clonés dans le coffre (`OBSIA/`,
+  `code/` d'un projet) y ont droit ; l'exception vaut à tout niveau, Prudent compris.
+  Limite : l'interface vérifie la PR, pas que la tâche écrite par l'agent porte sur elle.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 
