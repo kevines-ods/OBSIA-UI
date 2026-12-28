@@ -398,18 +398,19 @@ def main():
              str(jugements[:1]))
 
     # ------------------------ 6. revue #205 : liens, chantier, montages
-    # O2 : le bac ne remonte plus aucun dossier du coffre en écriture ; un lien
-    # posé dans EN-VRAC/ n'a donc plus rien à détourner.
+    # O2 : le bac ne remonte plus aucun dossier du coffre en écriture. Le chantier
+    # est le seul montage inscriptible : c'est lui qu'un lien pourrait détourner.
     from obsia_ui.bac import RefusBac
-    dehors = os.path.join(faux, "hors-du-coffre")
-    os.makedirs(dehors)
-    espion = os.path.join(coffre, "EN-VRAC", "espion")
-    os.symlink(dehors, espion)
-    murs_lies = bac.commande([sys.executable, "-c", "pass"], racine=coffre,
-                             socket_rela=le_relais.chemin, dossier_travail=travail)
-    verifier("revue #205 : un lien dans EN-VRAC/ n'ouvre pas sa cible",
-             not any(dehors in m or espion in m for m in murs_lies), " ".join(murs_lies))
-    os.remove(espion)
+    detour = os.path.join(faux, "chantier-lie")
+    os.symlink(os.path.join(coffre, "EN-VRAC"), detour)
+    try:
+        bac.commande([sys.executable, "-c", "pass"], racine=coffre,
+                     socket_rela=le_relais.chemin, dossier_travail=detour)
+        detourne = True
+    except RefusBac:
+        detourne = False
+    verifier("revue #205 : un chantier qui est un lien vers le coffre est refusé", not detourne)
+    os.remove(detour)
 
     # Sans XDG_RUNTIME_DIR utilisable, personne de lance (constat mineur de
     # la contre-revue : le repli sur la maison contredirait les murs, qui

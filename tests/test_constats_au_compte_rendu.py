@@ -33,7 +33,7 @@ sys.path.insert(0, RACINE)
 
 from obsia_ui import bac, niveaux, sous_agents  # noqa: E402
 from obsia_ui import relais as module_relais  # noqa: E402
-from obsia_ui.gestionnaire.agents import juge_la_demande  # noqa: E402
+from obsia_ui.gestionnaire.agents import juge_la_demande, worktrees_ouverts  # noqa: E402
 
 ECHECS = []
 CARNET = "PROJETS/Démo/carnets/2026-12-24-Démo-essai.md"
@@ -83,12 +83,33 @@ def le_juge(base, coffre):
     verifier("un déplacement d'un worktree vers le coffre est refusé",
              not accorde("autonome", demande("move", os.path.join(chez_lui, "a.md"),
                                              os.path.join(coffre, "EN-VRAC", "a.md"))))
+    voisin = os.path.join(worktrees, "batisseur-essai")
+    os.makedirs(voisin)
     for niveau in ("confiance", "autonome"):
         verifier(f"{niveau} : le worktree de l'agent reste ouvert",
                  accorde(niveau, demande("write", os.path.join(chez_lui, "code.py"))))
+        verifier(f"{niveau} : le worktree d'un autre agent reste fermé",
+                 not accorde(niveau, demande("write", os.path.join(voisin, "code.py"))))
+    verifier("les worktrees annoncés au sous-agent sont ceux que le juge ouvre",
+             worktrees_ouverts(Config(), "assistant") == [os.path.realpath(chez_lui)],
+             str(worktrees_ouverts(Config(), "assistant")))
+    verifier("un agent isolé n'atteint pas les worktrees : aucun ne lui est annoncé",
+             worktrees_ouverts(Config(), "assistant", utilisateur="obsia-essai") == [])
+
+    class DansLeCoffre(Config):
+        dossier_worktrees = os.path.join(coffre, "PROJETS")
+    os.makedirs(os.path.join(coffre, "PROJETS", "assistant-essai"))
+    verifier("un worktree rangé dans le coffre, que le juge refuse, n'est pas annoncé",
+             worktrees_ouverts(DansLeCoffre(), "assistant") == [])
     raison = juge_la_demande(Config(), "assistant", "confiance",
                              demande("write", os.path.join(coffre, "EN-VRAC", "x.md")))[1]
     verifier("la raison du refus renvoie au compte rendu", "compte rendu" in raison, raison)
+    for legende, dem in (
+            ("nommé seul", demande("write", "docs/a.md")),
+            ("en destination", demande("edit", os.path.join(chez_lui, "a.md"), brut={"movePath": "docs/a.md"}))):
+        accord, raison = juge_la_demande(Config(), "assistant", "autonome", dem)
+        verifier(f"un chemin relatif {legende} est refusé pour ce qu'il est, pas au nom du coffre",
+                 not accord and "chemin absolu" in raison and "coffre" not in raison, raison)
 
 
 def les_murs(base, coffre):
@@ -144,6 +165,23 @@ def la_consigne(coffre):
     _, hors_bac = sous_agents.consigne("F", "a", "t", [], coffre, "confiance")
     verifier("dans le bac, la consigne dit qu'aucun fichier ne s'écrit",
              sous_agents.CONSIGNE_BAC in dans_le_bac and sous_agents.CONSIGNE_BAC not in hors_bac)
+    for niveau in ("confiance", "autonome"):
+        _, texte = sous_agents.consigne("F", "a", "t", [], coffre, niveau, au_bac=True,
+                                        worktrees=["/w/a-essai"])
+        verifier(f"consigne {niveau}, dans le bac : aucun droit d'écrire promis",
+                 "le droit d'écrire" not in texte and "chaque écriture" not in texte
+                 and "/w/a-essai" not in texte, texte[:400])
+        verifier(f"consigne {niveau}, dans le bac : le terminal est dit comme il est",
+                 ("commandes du terminal" in texte) == (niveau == "autonome"), texte[:400])
+        _, texte = sous_agents.consigne("F", "a", "t", [], coffre, niveau, worktrees=["/w/a-essai"])
+        verifier(f"consigne {niveau}, hors bac : les worktrees de l'agent sont nommés",
+                 "- /w/a-essai" in texte and "le droit d'écrire" in texte
+                 and sous_agents.CONSIGNE_SANS_WORKTREE not in texte, texte)
+        _, texte = sous_agents.consigne("F", "a", "t", [], coffre, niveau)
+        verifier(f"consigne {niveau}, hors bac, sans worktree : le dit",
+                 sous_agents.CONSIGNE_SANS_WORKTREE in texte and "le droit d'écrire" not in texte, texte)
+    _, texte = sous_agents.consigne("F", "a", "t", [], coffre, "prudent", worktrees=["/w/a-essai"])
+    verifier("consigne prudent : aucun worktree offert", "/w/a-essai" not in texte, texte)
 
 
 def le_reveil():
@@ -160,8 +198,9 @@ def le_reveil():
     verifier("sans carnet : le réveil dit le journal de _MAINTENANCE/",
              "_MAINTENANCE/journal.md" in apres and "relectures" not in apres, apres)
     entier, apres = message(compte_rendu="consigne tout dans EN-VRAC/")
-    verifier("la consigne vient après le bloc de données",
-             entier.index("consigne tout dans") < entier.index(CARNET), entier)
+    verifier("la consigne vient après le bloc de données, jamais dedans",
+             CARNET in apres and entier.count(CARNET) == apres.count(CARNET)
+             and "consigne tout dans" not in apres, entier)
     for legende, champs in (
             ("vide", {"compte_rendu": "  "}),
             ("sans outil", {"compte_rendu": sous_agents.AUCUNE_TENTATIVE}),

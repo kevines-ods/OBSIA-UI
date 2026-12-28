@@ -705,23 +705,36 @@ ROLES = {
         "rendu sourcé."
     ),
     "confiance": (
-        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-        "le droit d'écrire des fichiers hors du coffre (jamais de terminal) : chaque écriture sera "
-        "validée par la personne. Le contrat de poche du coffre (extrait de son "
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », "
+        "{droits} Le contrat de poche du coffre (extrait de son "
         "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
         "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
         "puis rends un compte rendu sourcé."
     ),
     "autonome": (
-        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-        "le droit d'écrire librement des fichiers hors du coffre et de lancer des commandes du "
-        "terminal : seules les actions importantes (supprimer hors de ton dossier, publier, agir sur "
-        "une autre machine…) seront validées par la personne. "
-        "Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », "
+        "{droits} Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
         "s'applique à toi, il est chargé dans ton dossier de travail. Tu ne vois pas "
         "sa conversation. Fais ce que demande la tâche, puis rends un compte rendu "
         "sourcé."
     ),
+}
+
+
+_IMPORTANTES = (
+    "seules les actions importantes (supprimer hors de ton dossier, publier, agir sur une "
+    "autre machine…) seront validées par la personne.")
+#: Ce que chaque niveau ouvre, `(avec écriture, sans)` : dans le bac, ou sans
+#: worktree où écrire, la consigne ne promet pas une écriture qui serait refusée.
+DROITS = {
+    "confiance": (
+        "avec le droit d'écrire des fichiers dans les worktrees nommés plus bas (jamais de "
+        "terminal) : chaque écriture sera validée par la personne.",
+        "en lecture seule, sans terminal."),
+    "autonome": (
+        "avec le droit d'écrire librement des fichiers dans les worktrees nommés plus bas et de "
+        "lancer des commandes du terminal : " + _IMPORTANTES,
+        "avec le droit de lancer des commandes du terminal : " + _IMPORTANTES),
 }
 
 
@@ -734,13 +747,17 @@ CONSIGNE_CONSTATS = (
 #: Dans le bac, un niveau qui écrit ailleurs n'écrit pourtant aucun fichier.
 CONSIGNE_BAC = (
     "Tu tournes dans un bac à sable : aucune écriture de fichier n'y est accordée. Une "
-    "commande, si ton niveau en permet, ne garde rien : son dossier est effacé à la fin."
+    "commande, si ton niveau en permet, ne garde rien : son dossier est effacé à la fin. "
+    "Un fichier qu'elle y crée se relit par une autre commande (`cat`), pas par l'outil de "
+    "lecture."
 )
+#: Hors du bac, mais sans worktree : le juge refuserait toute écriture.
+CONSIGNE_SANS_WORKTREE = "Aucun worktree ne t'est ouvert : l'écriture d'un fichier te sera refusée."
 
 
 def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str,
              niveau: str = "prudent", au_bac: bool = False,
-             contrat: str = "") -> tuple[str, str]:
+             contrat: str = "", worktrees: tuple | list = ()) -> tuple[str, str]:
     """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
 
     `niveau` (décision du 2026-11-14 : la case « peut écrire » disparaît, le
@@ -752,12 +769,16 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     qui le borne.
 
     `au_bac` : le sous-agent part dans le bac, où aucun fichier ne s'écrit (O2).
+    `worktrees` : hors du bac, ceux où il peut écrire — nommés, sans quoi il ne
+    sait pas où.
 
     `contrat` (modèle direct, 2026-11-25) : le contrat de poche, joint au
     prompt système — un modèle direct ne charge aucun `AGENTS.md` de lui-même,
     le rôle dit donc qu'il est joint plutôt que « chargé dans ton dossier ».
     """
-    role = ROLES.get(niveau if niveau in ROLES else "prudent").format(appelant=appelant)
+    avec, sans = DROITS.get(niveau, ("", ""))
+    role = ROLES.get(niveau if niveau in ROLES else "prudent").format(
+        appelant=appelant, droits=avec if worktrees and not au_bac else sans)
     if contrat:
         role = role.replace("il est chargé dans ton dossier de travail",
                             "il est joint à tes consignes")
@@ -765,6 +786,10 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
     lignes = [role, "", CONSIGNE_CONSTATS]
     if au_bac and niveau != "prudent":
         lignes.append(CONSIGNE_BAC)
+    elif niveau in DROITS and worktrees:
+        lignes += ["", "Worktrees où tu peux écrire :"] + [f"- {w}" for w in worktrees]
+    elif niveau in DROITS:
+        lignes.append(CONSIGNE_SANS_WORKTREE)
     lignes += ["", f"Tâche : {tache}"]
     if absolus:
         lignes += ["", f"Chemins à {'lire' if niveau == 'prudent' else 'traiter'} (racine du coffre : {coffre}) :"]

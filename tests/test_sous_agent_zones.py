@@ -138,6 +138,11 @@ verifier(
     not accorde(True, demande("write", os.path.join(donnees, "sessions.json"))),
 )
 verifier(
+    "autonome lit hors du coffre, mais jamais les données de l'interface",
+    accorde("autonome", demande("read", os.path.join(worktrees, "voisin.md")))
+    and not accorde("autonome", demande("read", os.path.join(donnees, "sessions.json"))),
+)
+verifier(
     "un chemin relatif n'est pas jugeable : refusé",
     not accorde(True, demande("write", "EN-VRAC/relatif.md")),
 )

@@ -30,6 +30,7 @@ import http.client
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -81,6 +82,9 @@ class FauxModele(BaseHTTPRequestHandler):
             plan = [("lire", plan[0][1])] * 40
         if corps.get("tools") and len(resultats) < len(plan):
             nom, argument = plan[len(resultats)]
+            # `{CHANTIER}` : le dossier de travail, qu'un `pwd` vient de rendre.
+            chantier = re.search(r"/\S*obsia-sous-agent-\S+", " ".join(resultats))
+            argument = argument.replace("{CHANTIER}", chantier.group(0) if chantier else "/inconnu")
             cle = {"lire": "chemin", "ecrire": "chemin", "terminal": "commande"}.get(nom, "chemin")
             valeurs = {cle: argument}
             if nom == "terminal" and argument.startswith("ssh"):
@@ -371,7 +375,8 @@ def pipeline():
                      " ;; terminal|touch y")
         rendu = c.get("compte_rendu", "")
         verifier("confiance : l'écriture dans EN-VRAC/ est refusée sans carte",
-                 not os.path.exists(dedans) and not c.get("ecritures"),
+                 not os.path.exists(dedans) and not c.get("ecritures")
+                 and rendu.count("Refusé : l'écriture") == 2,
                  f"{rendu[:300]} ; ecritures={json.dumps(c.get('ecritures'))[:300]}")
         verifier("confiance : dans un worktree, refusée aussi (il tourne au bac)",
                  not os.path.exists(ailleurs) and "Refusé : l'écriture" in rendu, rendu[:400])
@@ -424,6 +429,21 @@ def pipeline():
                      "par-commande.txt" in rendu, rendu[:400])
             verifier("autonome : une commande n'écrit pas dans EN-VRAC/, le bac refuse",
                      not os.path.exists(hors), rendu[:400])
+            # O2, suite : le fichier qu'une commande vient d'écrire se relit par une
+            # commande, comme la consigne le dit ; l'outil de lecture y reste fermé
+            # (sous /run, la garde des secrets), un lien n'ouvre pas le reste.
+            c = deleguer("direct-autonome",
+                         f"terminal|pwd; echo RELU-$((50+8)) > relu.txt; ln -s {hors_coffre} lien ;; "
+                         "terminal|cat relu.txt ;; "
+                         "lire|{CHANTIER}/relu.txt ;; lire|{CHANTIER}/lien ;; "
+                         "ecrire|{CHANTIER}/ajout.txt")
+            rendu = c.get("compte_rendu", "")
+            verifier("autonome : une commande relit le fichier que la précédente a écrit",
+                     rendu.count("RELU-58") == 1 and sous_agents.CONSIGNE_BAC.count("`cat`") == 1, rendu[:600])
+            verifier("autonome : l'outil de lecture ne sort ni du dossier de travail, ni par un lien",
+                     "HORS-COFFRE-47" not in rendu and rendu.count("Refusé : la lecture") == 2, rendu[:600])
+            verifier("autonome : écrire dans le dossier de travail reste refusé",
+                     "Refusé : l'écriture" in rendu, rendu[:600])
             # La même liste que la conversation (P3) : une carte par action importante,
             # une seule carte d'accès par machine, valable pour ce lancement.
             plan = ("terminal|ssh pve uptime ;; terminal|ssh pve df -h ;; terminal|rm -rf /srv/donnees"

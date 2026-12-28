@@ -244,12 +244,14 @@ def main():
     # --------------------------------------------------- 6. consignes par niveau
     for n, attendu in (("prudent", "lecture"), ("confiance", "écrire"),
                        ("autonome", "actions importantes")):
-        _, instruction = sous_agents.consigne("F", "appelant", "tâche", [], coffre, n)
+        _, instruction = sous_agents.consigne("F", "appelant", "tâche", [], coffre, n,
+                                              worktrees=["/w/appelant-essai"])
         verifier(f"consigne {n} dit {attendu}", attendu in instruction, instruction[:120])
     # Décision 2026-11-15 : en autonome l'écriture est **libre**, seule une
     # action importante se valide — la consigne doit le dire, et ne plus annoncer
     # « chaque écriture validée ».
-    _, instruction_autonome = sous_agents.consigne("F", "appelant", "tâche", [], coffre, "autonome")
+    _, instruction_autonome = sous_agents.consigne("F", "appelant", "tâche", [], coffre, "autonome",
+                                                    worktrees=["/w/appelant-essai"])
     verifier("la consigne autonome dit l'écriture libre",
              "librement" in instruction_autonome and "validées par la personne" in instruction_autonome,
              instruction_autonome[:200])
