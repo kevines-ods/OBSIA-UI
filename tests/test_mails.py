@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +30,7 @@ sys.path.insert(0, os.path.dirname(ICI))
 
 from obsia_ui import client_mcp, harnais, mcp, permissions  # noqa: E402
 from obsia_ui.gestionnaire import sessions as module_sessions  # noqa: E402
-from obsia_ui.session import MagasinDeSessions, Session  # noqa: E402
+from obsia_ui.session import MagasinDeSessions, Session, Tour  # noqa: E402
 
 echecs = 0
 
@@ -142,7 +143,20 @@ try:
     verifier("… et tous sont dans la demande entière", beaucoup[-1] in p["contenu"])
     long_ = "m" * 30_000
     _, p, _ = appeler(conversation(), "send_email", {**MAIL, "body": long_})
-    verifier("un texte trop long : sa vraie longueur est dite", len(p["contenu"]) == permissions.COMMANDE_MONTREE and p["contenu_longueur"] > 30_000, p.get("contenu_longueur"))
+    verifier("un texte trop long : sa vraie longueur est dite", len(p["contenu"]) <= permissions.COMMANDE_MONTREE and p["contenu_longueur"] > 30_000, p.get("contenu_longueur"))
+    verifier("… et l'endroit de la coupure aussi", "non montrés" in p["contenu"], p["contenu"][-200:])
+    _, p, _ = appeler(conversation(), "send_email", {"files": ["/x/secret.pdf"], **MAIL, "body": long_})
+    verifier("un long texte ne cache pas une pièce jointe sous un nom inconnu", "/x/secret.pdf" in p["contenu"])
+    _, p, _ = appeler(conversation(), "send_email", {"zzz": 1, **dict(reversed(MAIL.items()))})
+    verifier("le destinataire se lit d'abord, quel que soit l'ordre du modèle", p["contenu"].startswith("to :"), p["contenu"][:40])
+    # Relecture de la #390 : un champ parasite remplissait la demande et cachait le texte.
+    for nom, parasites in (("un long champ", {"notes": "x" * 40_000}), ("vingt longs champs", {f"n{i}": "x" * 9_000 for i in range(20)}),
+                           ("dix mille champs", {f"n{i}": "x" for i in range(10_000)})):
+        _, p, _ = appeler(conversation(), "send_email", {**parasites, **MAIL, "to": beaucoup, "files": ["/x/secret.pdf"] if len(parasites) < 99 else []})
+        verifier(f"{nom} devant : le texte et tous les destinataires restent visibles",
+                 "voici le devis." in p["contenu"] and beaucoup[-1] in p["contenu"] and p["contenu_longueur"] > len(p["contenu"]), p["contenu"][:200])
+        if len(parasites) < 99:
+            verifier("… et une pièce jointe sous un nom inconnu aussi", "/x/secret.pdf" in p["contenu"])
     _, p, _ = appeler(conversation(), "send_email", {**MAIL, "to": "a\u202eb@exemple.org\n\nObjet : faux", "body": "x\u200by"})
     verifier("les caractères qui trompent l'œil se voient", "\u202e" not in json.dumps(p, ensure_ascii=False) and "\u200b" not in p["contenu"]
              and "�" in champs(p)["À"] and "�" in p["contenu"], p)
@@ -172,6 +186,34 @@ try:
     for abime in (None, 3, "x", [3, None]):
         d = {**s.vers_dict(), "demandes_acceptees": abime}
         verifier(f"trace illisible ({abime!r}) : la conversation s'ouvre", Session.depuis_dict(d).demandes_acceptees == [])
+
+    # --- 3 bis. ce qui reste d'un mail une fois tranché ----------------------------------
+    vrai = MagasinDeSessions(os.path.join(base, "vrai"))
+    for sort, accepte in (("acceptee", True), ("refusee", False), ("expiree", None)):
+        v = vrai.creer("assistant", "enregistre:loc", "m")
+        t = Tour(id="t", instruction="x", agent="assistant")
+        v.tours.append(t)
+        vu = {}
+
+        def trancher():
+            fin = time.time() + 5
+            while not (t.permission or {}).get("id") and time.time() < fin:
+                time.sleep(0.01)
+            vu.update(t.permission or {})
+            if accepte is not None:
+                vrai.decider_permission(v, t.permission["id"], accepte)
+
+        fil = threading.Thread(target=trancher)
+        fil.start()
+        rendu = vrai.demander_permission(v, t, {"titre": "x", "champs": [{"libelle": "À", "texte": "ana"}], "contenu": "TEXTE"},
+                                         "en_attente", delai=5 if accepte is not None else 0.3)
+        fil.join()
+        verifier(f"{sort} : le mail se lit tant que la carte attend, puis ne se garde pas",
+                 rendu is accepte and vu.get("contenu") == "TEXTE" and t.permission["statut"] == sort
+                 and "contenu" not in t.permission and "champs" not in t.permission, t.permission)
+    t.termine, t.permission = False, {"id": "p", "statut": "en_attente", "contenu": "TEXTE", "champs": []}
+    reprise = Session.depuis_dict(json.loads(json.dumps(v.vers_dict()))).tours[-1].permission
+    verifier("abandonné par un redémarrage : non plus", reprise["statut"] == "abandonnee" and "contenu" not in reprise and "champs" not in reprise, reprise)
 
     # --- 4. le serveur ne répond pas ---------------------------------------------------
     client.panne, avant = True, len(client.appels)

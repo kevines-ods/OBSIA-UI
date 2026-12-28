@@ -2331,6 +2331,10 @@ Une PR par tranche.
   télécharger une pièce jointe passe ; ranger ou étiqueter un mail se demande ; une
   demande identique déjà acceptée se signale ; un envoi sans réponse se dit incertain au
   modèle. La carte des autres outils MCP d'un modèle direct montre aussi sa demande.
+  Relecture du `contradicteur` : un champ parasite pouvait chasser le texte du mail de la
+  demande coupée, et le mail restait dans la conversation une fois la carte tranchée ;
+  corrigés. Limite : les phrases propres aux mails suivent les noms d'outils de Gmail, seul
+  serveur de messagerie déclaré ; un autre aurait sa carte et sa demande, sans ces phrases.
 - 2026-12-27 · P2 bis · la carte lisible · `test_carte_lisible` vu rouge puis vert, captures
   au téléphone. Choix faits en route : 20 000 caractères de commande montrés au plus, la
   coupure se dit hors du pli ; un modèle direct doit fournir une `explication`, son oubli

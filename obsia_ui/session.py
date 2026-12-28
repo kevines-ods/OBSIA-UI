@@ -242,7 +242,7 @@ class Session:
                     "Interrompu par un redémarrage de l'interface : ce qui était en "
                     "attente (une permission comprise) est abandonné, pas rejoué.")
                 if isinstance(tour.permission, dict) and tour.permission.get("statut") == "en_attente":
-                    tour.permission = {**tour.permission, "statut": "abandonnee"}
+                    tour.permission = _sans_contenu({**tour.permission, "statut": "abandonnee"})
             if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") in (
                 "en_file", "proposee", "en_cours"
             ):
@@ -271,6 +271,12 @@ class Session:
             machines_consultees=_noms(d.get("machines_consultees")),
             demandes_acceptees=_noms(d.get("demandes_acceptees")),
         )
+
+
+def _sans_contenu(permission: dict) -> dict:
+    """Une carte tranchée ne garde ni le destinataire ni le texte du mail (P4) : ils ne
+    servaient qu'à décider."""
+    return {c: v for c, v in permission.items() if c not in ("champs", "contenu", "contenu_longueur")}
 
 
 class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
@@ -1122,6 +1128,7 @@ class MagasinDeSessions:
 
     def _poser_permission(self, session: Session, tour: Tour, permission: dict) -> None:
         """Consigne la demande et son sort, et l'annonce aux écrans."""
+        permission = _sans_contenu(permission)
         with self._verrou:
             tour.permission = permission
         self._sauvegarder(session)
