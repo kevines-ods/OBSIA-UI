@@ -11,7 +11,9 @@ Ce que ce fichier prouve :
   4. le bac réel : ssh sort par le relais vers une machine listée (le faux
      serveur reçoit la bannière du client), une machine hors liste est
      refusée ; la clé privée reste illisible, l'agent répond ;
-  5. sans la case, le bac ne reçoit ni l'agent ni le pont `admin`.
+  5. sans la case, le bac ne reçoit ni l'agent ni le pont `admin` ;
+  6. aucune clé n'est chargée tant qu'aucune commande n'en a besoin, et l'agent
+     meurt avec le serveur, même tué net.
 """
 import json
 import os
@@ -135,7 +137,9 @@ XDG = os.environ.get("XDG_RUNTIME_DIR") or tempfile.mkdtemp()
 le_relais = relais.Relais(os.path.join(maison_essai, "donnees"))
 le_relais.demarrer()
 agent = ssh_admin.demarrer(os.path.join(os.path.dirname(le_relais.chemin), "admin"), config_ssh=config)
-verifier("l'agent démarre", ssh_admin.agent() is not None, agent.raison)
+verifier("au démarrage du serveur, aucune clé n'est chargée",
+         not agent._pid and not os.path.exists(agent.socket) and "admin" not in relais._PONTS_DECLARES)
+verifier("l'agent démarre au premier besoin", ssh_admin.agent() is not None, agent.raison)
 verifier("le pont admin est déclaré au relais",
          relais._PONTS_DECLARES.get("admin") == [f"127.0.0.1:{port_serveur}", "10.9.9.9:22"],
          relais._PONTS_DECLARES.get("admin"))
@@ -191,11 +195,45 @@ verifier("la configuration du bac coupe agent transféré, redirections et comma
          config_bac)
 
 # 5. sans la case ----------------------------------------------------------------
+ssh_admin.arreter()
+agent = ssh_admin.demarrer(agent.dossier, config_ssh=config)
 r = lancer("echo AGENT=${SSH_AUTH_SOCK:-aucun}", acces=False)
 verifier("sans la case : pas d'agent dans le bac", "AGENT=aucun" in r, r)
+verifier("… et aucune clé chargée pour autant", not agent._pid and not os.path.exists(agent.socket))
+
+# 6. l'agent ne survit pas à son serveur -----------------------------------------
+prog = ("import sys, time; sys.path.insert(0, sys.argv[1])\n"
+        "from obsia_ui import ssh_admin\n"
+        "ssh_admin.demarrer(sys.argv[2], config_ssh=sys.argv[3])\n"
+        "a = ssh_admin.agent(); print(a._pid, a.socket, flush=True); time.sleep(60)\n")
+serveur = subprocess.Popen([sys.executable, "-c", prog, RACINE, os.path.join(maison_essai, "tue"), config],
+                           stdout=subprocess.PIPE, text=True)
+pid, prise = serveur.stdout.readline().split()
+
+
+def en_vie():
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+verifier("un serveur a son agent", en_vie() and os.path.exists(prise))
+serveur.kill()
+serveur.wait()
+limite = time.monotonic() + 20  # ssh-agent regarde si son parent vit toutes les 10 s
+while en_vie() and time.monotonic() < limite:
+    time.sleep(0.2)
+verifier("serveur tué net : son agent s'arrête et retire sa socket", not en_vie() and not os.path.exists(prise))
+if en_vie():
+    os.kill(int(pid), 15)
+ssh_admin.agent()
+pid = agent._pid
 
 ssh_admin.arreter()
 verifier("à l'arrêt, le pont admin est retiré", "admin" not in relais._PONTS_DECLARES)
+verifier("… et l'agent s'arrête aussitôt", not en_vie() and not os.path.exists(agent.socket))
 le_relais.arreter()
 shutil.rmtree(maison_essai, ignore_errors=True)
 shutil.rmtree(dossier, ignore_errors=True)
