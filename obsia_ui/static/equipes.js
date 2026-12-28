@@ -1180,6 +1180,7 @@ function rendreSousAgent(c) {
     return `<div class="action-card sous-agent">${tete}
       <label>Version : <select data-sous-agent-version="${attribut(c.id)}">
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
+      ${c.origine_version && v && v.id === c.version_id ? `<div class="aide">${echapper(c.origine_version)}</div>` : ""}
       ${pliInfos(`${c.id}-o`, "Où vit ce sous-agent", `
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>

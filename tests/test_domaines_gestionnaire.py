@@ -136,7 +136,9 @@ DOMAINES = {
     # O1 (US-111, US-112) : la configuration d'un projet, et la version sur
     # laquelle un de ses carnets s'ouvre.
     "projets": {"_get_configuration_projet", "_post_configuration_projet", "_projet_connu",
-                "_agents_declares", "_rendre_configuration", "_version_de_l_equipe", "_version_du_carnet"},
+                "_agents_declares", "_rendre_configuration", "_version_de_l_equipe", "_version_du_carnet",
+                # O3 : les versions de sous-agent, avec le verdict de la carte.
+                "_catalogue_sous_agents"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
@@ -213,7 +215,8 @@ try:
     # → 149 : la configuration d'un projet (O1, 2026-12-24).
     # → 150 : le carnet nommé au réveil (O2, 2026-12-24).
     # → 153 : l'outil `commiter` et la clé d'un outil (I3a, 2026-12-26).
-    verifier("les 153 méthodes du gestionnaire sont toutes réparties", len(tout) == 153, len(tout))
+    # → 154 : le catalogue des sous-agents d'un projet (O3, 2026-12-28).
+    verifier("les 154 méthodes du gestionnaire sont toutes réparties", len(tout) == 154, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

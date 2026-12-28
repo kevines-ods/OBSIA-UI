@@ -277,6 +277,8 @@ GESTES_ATTENDUS = [
     # M7 (US-125) : agent, « Changer » et version d'un projet en attente ; le
     # refus de la création se lit dans la page (test_projets_en_attente).
     "page-projet:click",
+    # O3 : déplier un sous-menu de réglages — un geste local.
+    "page-projet:toggle",
     "panneau-gauche:click",
     # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation
     # ouvre la liste d'un toucher — un geste **local**.

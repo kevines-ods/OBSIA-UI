@@ -196,6 +196,12 @@ try:
              "Pousser la branche" in sa.get("texte", "") and "MARQUE_DE_COMMANDE" not in sa.get("texte", "MARQUE_DE_COMMANDE"), sa)
     verifier("sous-agent : pourquoi la carte vient et ce qui peut arriver, sans HTML",
              all(t in sa.get("texte", "") for t in ("Pourquoi cette carte", "<img src=q>", "⚠ Un service peut s'arrêter.")) and sa.get("images") == 0, sa)
+    sv = m.get("sous-agent-version", {})
+    verifier("sous-agent : la version proposée est choisie, et la carte dit d'où elle vient, sans HTML",
+             sv.get("version") == "v2" and "Version réglée pour « contradicteur » <img src=v>" in sv.get("texte", "") and sv.get("images") == 0, sv)
+    sa2 = m.get("sous-agent-autre-version", {})
+    verifier("sous-agent : une autre version choisie, l'origine de la première ne s'affiche plus",
+             sa2.get("version") == "v1" and "Version réglée" not in sa2.get("texte", "Version réglée"), sa2)
     verifier("sous-agent : une commande déjà tranchée ne prévient plus", "CONSEQUENCE_PASSEE" not in sa.get("texte", "CONSEQUENCE_PASSEE"), sa)
 finally:
     shutil.rmtree(base, ignore_errors=True)

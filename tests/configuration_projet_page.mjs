@@ -25,6 +25,9 @@ const RELEVE = `(() => {
       ligneEquipe: !!p.querySelector("button[data-equipe-du-projet]"),
       equipe: [...p.querySelectorAll("[data-membre]")].filter(visible).map((e) => ({ agent: e.dataset.membre, texte: texte(e), bouton: e.tagName === "BUTTON" })),
       choix: [...p.querySelectorAll("button[data-version-de-l-equipe]")].filter(visible).map((b) => ({ nom: b.querySelector(".nom").firstChild.textContent.trim(), choisi: b.getAttribute("aria-pressed") })),
+      sections: [...p.querySelectorAll("details[data-section-projet]")].map((d) => ({ nom: d.dataset.sectionProjet, ouverte: d.open, titre: texte(d.querySelector("summary")), haut: d.querySelector("summary").getBoundingClientRect().height })),
+      sousAgents: [...p.querySelectorAll("details[open] [data-sous-agent-du-projet]")].filter(visible).map((e) => ({ agent: e.dataset.sousAgentDuProjet, texte: texte(e), bouton: e.tagName === "BUTTON" })),
+      focusSous: document.activeElement?.dataset?.sousAgentDuProjet || "",
       cibles: [...p.querySelectorAll("button")].filter(visible).map((b) => b.getBoundingClientRect().height),
       erreur: ((p.querySelector("[role=alert]") || {}).textContent || "").trim(),
       focus: document.activeElement?.dataset?.membre || "",
@@ -107,6 +110,28 @@ try {
   await attendre(400);
   const apresRendu = await evaluer(ORIGINE);
 
+  // O3 : les sous-menus repliables, au toucher puis au clavier.
+  const SECTION = "#page-projet details[data-section-projet='sous-agents']";
+  await clic("button[data-regler-projet]");
+  await equipeAffichee();
+  await relever("sections");
+  await clic(SECTION + " > summary");
+  await attendre(150);
+  await relever("sous-agents");
+  await clic("#page-projet button[data-sous-agent-du-projet='visionnaire']");
+  await vu("#page-projet button[data-version-de-l-equipe]");
+  await relever("sous-agents-choix");
+  await clic(`#page-projet button[data-version-de-l-equipe='${ids["sous-deux"]}']`);
+  await equipeAffichee();
+  await attendre(150);
+  await relever("sous-agents-reglee");
+  await evaluer(`document.querySelector("${SECTION} > summary").focus()`);
+  for (const type of ["keyDown", "keyUp"]) {
+    await n.s("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
+  }
+  await attendre(150);
+  await relever("sous-agents-clavier");
+
   // Le nom du projet, en haut.
   await evaluer(`fermerTiroir()`);
   await clic("#projet-courant");
@@ -165,6 +190,8 @@ try {
     largeNom: document.querySelector(".ligne-projet").getBoundingClientRect().width })`));
   await clic("button[data-regler-projet]");
   await equipeAffichee();
+  await clic("#page-projet details[data-section-projet='sous-agents'] > summary");
+  await attendre(150);
   await relever("tel-ligne");
   await clic("#page-projet button[data-membre='batisseur']");
   await vu("#page-projet button[data-version-de-l-equipe]");

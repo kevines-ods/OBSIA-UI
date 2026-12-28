@@ -384,9 +384,13 @@ SCHEMA = {
         "chemins": {"type": "array", "items": {"type": "string"},
                     "description": "fichiers ou dossiers à traiter, relatifs à la racine du coffre"},
         "version": {"type": "string", "description": "la version d'agent proposée (nom)"},
+        "agent": {"type": "string", "description": (
+            "l'agent proposé, quand la personne n'a pas nommé de version : sans `version`, la carte "
+            "arrive sur celle que le projet a réglée pour cet agent, sinon sur sa version par défaut. "
+            "Ignoré si `version` est donnée")},
         "relecture_pr": {"type": "string", "description": (
             "seulement pour faire relire une PR par le contradicteur : la PR, sous la forme "
-            "« propriétaire/dépôt#numéro ». Avec une `version` du contradicteur, une PR ouverte et "
+            "« propriétaire/dépôt#numéro ». Avec une `version` du contradicteur, ou lui pour `agent`, une PR ouverte et "
             "une version pas encore relue, la relecture part sans validation, deux fois au plus "
             "par PR et jamais en Prudent ; sinon une carte est posée")},
     },
@@ -427,7 +431,32 @@ def schema_avec_versions(propositions: list[dict]) -> dict:
         + " ; ".join(lignes)
     )
     schema["properties"]["version"]["enum"] = noms
+    agents = list(dict.fromkeys(p["agent"] for p in propositions if p.get("agent")))
+    if agents:
+        schema["properties"]["agent"]["enum"] = agents
     return schema
+
+
+def version_proposee(agent: str, reglee: str, versions: list[dict]) -> tuple[Optional[dict], str]:
+    """La version sur laquelle proposer `agent` quand aucune n'est nommée (O3),
+    et la raison pour laquelle `reglee` ne sert pas (vide si elle sert, ou si
+    rien n'est réglé). `versions` : le catalogue des sous-agents, chacune avec
+    `lancable` et `raison`. Le même juge pour la page du projet et la carte.
+
+    Sans réglage utilisable : la première lançable de l'agent, dans l'ordre de
+    création. `None` : aucune ne se lance."""
+    refus = ""
+    if reglee:
+        choisie = next((v for v in versions if v["id"] == reglee), None)
+        if choisie is None:
+            refus = f"La version réglée pour « {agent} » est inconnue : elle a peut-être été supprimée du panneau Agents."
+        elif choisie["agent"] != agent:
+            refus = f"La version « {choisie['nom']} » est de l'agent « {choisie['agent']} », pas de « {agent} »."
+        elif not choisie["lancable"]:
+            refus = f"La version « {choisie['nom']} » ne se lance pas en sous-agent : {choisie['raison']}"
+        else:
+            return choisie, ""
+    return next((v for v in versions if v["agent"] == agent and v["lancable"]), None), refus
 
 
 # L'emplacement sûr d'un chantier : $XDG_RUNTIME_DIR, tmpfs par

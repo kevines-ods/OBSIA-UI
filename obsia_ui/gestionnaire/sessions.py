@@ -1205,7 +1205,7 @@ class SessionsMixin:
                 role = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).description
             except Exception:  # fiche absente ou illisible : la version part sans rôle
                 role = ""
-            propositions.append({"nom": version["nom"], "role": role})
+            propositions.append({"nom": version["nom"], "agent": version["agent"], "role": role})
         return propositions
 
     def _arreter_tour(self, id_session: str) -> None:

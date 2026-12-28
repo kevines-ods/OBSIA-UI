@@ -21,7 +21,7 @@ import types
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, RACINE)
 
-from obsia_ui import relectures_pr, sous_agents  # noqa: E402
+from obsia_ui import configuration_projets, relectures_pr, sous_agents  # noqa: E402
 from obsia_ui.gestionnaire.agents import AgentsMixin  # noqa: E402
 
 ECHECS = []
@@ -85,17 +85,18 @@ class Banc:
         self.versions = [version("relecteur", "contradicteur"), version("aide", "assistant")]
         self.config = types.SimpleNamespace(chemin_coffre=self.coffre, dossier_donnees=self.donnees, github_jeton="")
         self.numero = 0
+        self.liberes = []  # les tours rendus après un refus
 
     def pr(self, etat="open", sha=V1, brut=None, code=200):
         FauxGitHub.reponse = None if etat is None else (
             code, brut if brut is not None else json.dumps({"state": etat, "head": {"sha": sha}}))
 
-    def proposer(self, reference=PR, nom="relecteur", niveau="autonome", clic=False):
+    def proposer(self, reference=PR, nom="relecteur", niveau="autonome", clic=False, projet="essai", **plus):
         """Rend (texte, erreur, cartes posées, lancements)."""
         self.numero += 1
         poses, lances = [], []
         pupitre = sous_agents.Pupitre(self.donnees)
-        magasin = types.SimpleNamespace(reserver_sous_agent=lambda t: True, liberer_sous_agent=lambda t: None,
+        magasin = types.SimpleNamespace(reserver_sous_agent=lambda t: True, liberer_sous_agent=self.liberes.append,
                                         poser_sous_agent=lambda s, t, c: poses.append(dict(c)))
         registre = types.SimpleNamespace(lister=lambda: self.versions,
                                          obtenir=lambda i: next((v for v in self.versions if v["id"] == i), None))
@@ -115,7 +116,8 @@ class Banc:
                                        pupitre=types.SimpleNamespace(proposer=proposer)))
         session = types.SimpleNamespace(id=f"s{self.numero}", agent="batisseur", niveau=niveau, carnet="",
                                         tours=[types.SimpleNamespace(termine=False, agent="batisseur")])
-        arguments = {"tache": "Relis la PR.", "version": nom}
+        session.projet = projet
+        arguments = {"tache": "Relis la PR.", "version": nom, **plus}
         if reference is not None:
             arguments["relecture_pr"] = reference
         texte, erreur = AgentsMixin._appel_sous_agent(faux, session, arguments)
@@ -279,7 +281,93 @@ def main():
     verifier("un arrêt pendant le départ : rien ne part, la carte le dit",
              not partis and vues[-1]["statut"] == "arrete", str(vues))
 
-    # 7. L'outil le dit à l'agent.
+    # 7. O3 : sans version, l'agent nommé arrive sur celle que le projet a réglée.
+    def origine(r):
+        return (r[2][0] if r[2] else {}).get("origine_version", "")
+
+    def choisie(r):
+        return (r[2][0] if r[2] else {}).get("version_id")
+
+    b = banc()
+    b.versions += [version("relecteur-2", "contradicteur"), version("x-mort", "assistant")]
+    b.versions[-1]["outil"] = "acp:inconnu"
+    reglages = configuration_projets.Registre(b.donnees)
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("agent sans version ni réglage : sa première version lançable, et la carte le dit",
+             une_carte(r) and choisie(r) == "relecteur" and "par défaut" in origine(r), str(r))
+    reglages.regler("essai", "contradicteur", "relecteur-2", "sous-agent")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("agent sans version : la version réglée, et la carte le dit",
+             une_carte(r) and choisie(r) == "relecteur-2" and "réglée" in origine(r) and "par défaut" not in origine(r), str(r))
+    r = b.proposer(reference=None, agent="contradicteur")
+    verifier("une version nommée l'emporte sur le réglage, sans mention", choisie(r) == "relecteur" and not origine(r), str(r))
+    b.versions = [v for v in b.versions if v["id"] != "relecteur-2"]
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("version réglée puis supprimée : la version par défaut, et la carte dit pourquoi",
+             choisie(r) == "relecteur" and "par défaut" in origine(r) and "supprimée" in origine(r), str(r))
+    reglages.regler("essai", "assistant", "x-mort", "sous-agent")
+    r = b.proposer(reference=None, nom=None, agent="assistant")
+    verifier("version réglée devenue non lançable : la version par défaut, avec la raison",
+             choisie(r) == "aide" and "non mesurée" in origine(r), str(r))
+    r = b.proposer(reference=None, nom=None)
+    verifier("ni version ni agent : la personne choisit, comme avant", une_carte(r) and choisie(r) == "" and not origine(r), str(r))
+    r = b.proposer(reference=None, nom=None, agent="inconnu")
+    verifier("un agent sans version lançable : une erreur qui dit quoi proposer, aucune carte",
+             r[1] and not r[2] and "inconnu" in r[0] and "contradicteur" in r[0], str(r))
+    verifier("… et le tour est libéré : une autre proposition reste possible", len(b.liberes) == 1, str(b.liberes))
+    r = b.proposer(reference=None, nom=None, agent=["contradicteur"])
+    verifier("un agent qui n'est pas un texte est ignoré", une_carte(r) and choisie(r) == "", str(r))
+    with open(os.path.join(b.donnees, configuration_projets.FICHIER), "w", encoding="utf-8") as f:
+        f.write("{abîmé")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("configuration illisible : la version par défaut, et la carte le dit",
+             choisie(r) == "relecteur" and "illisible" in origine(r), str(r))
+    b = banc()
+    r = b.proposer(reference=None, nom=None, agent="contradicteur", projet="")
+    verifier("conversation sans projet : la version par défaut, sans parler d'un projet qui n'existe pas",
+             choisie(r) == "relecteur" and "pas de projet" in origine(r) and "ce projet" not in origine(r), str(r))
+    lire_les_versions = configuration_projets.Registre.versions
+    configuration_projets.Registre.versions = lambda *a: 1 / 0
+    try:
+        b.proposer(reference=None, nom=None, agent="contradicteur")
+        leve = False
+    except ZeroDivisionError:
+        leve = True
+    finally:
+        configuration_projets.Registre.versions = lire_les_versions
+    verifier("une panne pendant le choix de la version libère le tour", leve and len(b.liberes) == 1, str((leve, b.liberes)))
+    os.remove(os.path.join(b.coffre, "OBSIA", "IA", "agents", "assistant.md"))
+    r = b.proposer(reference=None, nom=None, agent="assistant")
+    verifier("un agent que le coffre ne déclare plus : aucune carte, comme sur la page du projet, et le tour est libéré",
+             r[1] and not r[2] and "déclaré" in r[0] and len(b.liberes) == 2, str(r))
+    b.versions = [dict(v, outil="acp:inconnu") for v in b.versions]
+    with open(os.path.join(b.donnees, configuration_projets.FICHIER), "w", encoding="utf-8") as f:
+        f.write("{abîmé")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("aucune version lançable et configuration illisible : les deux se disent",
+             r[1] and not r[2] and "aucune version lançable" in r[0] and "illisible" in r[0], str(r))
+    b = banc()
+    with open(os.path.join(b.coffre, "OBSIA", "IA", "agents", "abimee.md"), "w", encoding="utf-8") as f:
+        f.write("sans frontmatter")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("une fiche abîmée : le refus la nomme, sans prétendre que l'agent n'existe pas, et le tour est libéré",
+             r[1] and not r[2] and "abimee" in r[0] and "déclaré" not in r[0] and len(b.liberes) == 1, str(r))
+    b = banc()
+    b.pr()
+    verifier("la relecture d'une PR part aussi sans carte avec l'agent seul",
+             sans_carte(b.proposer(nom=None, agent="contradicteur")))
+    b = banc()
+    b.pr()
+    verifier("… mais pas pour un autre agent, ni en Prudent",
+             une_carte(b.proposer(nom=None, agent="assistant"))
+             and une_carte(b.proposer(nom=None, agent="contradicteur", niveau="prudent")))
+
+    # 8. L'outil le dit à l'agent.
+    schema = sous_agents.schema_avec_versions([{"nom": "relecteur", "agent": "contradicteur"}, {"nom": "r2", "agent": "contradicteur"}])
+    verifier("le schéma porte `agent`, facultatif, borné aux agents lançables, chacun une fois",
+             schema["properties"].get("agent", {}).get("enum") == ["contradicteur"] and "agent" not in schema["required"], str(schema["properties"].get("agent")))
+    verifier("… et sans version lançable, aucune borne vide",
+             "enum" not in sous_agents.schema_avec_versions([])["properties"]["agent"])
     schema = sous_agents.schema_avec_versions([{"nom": "relecteur"}])
     verifier("le schéma porte `relecture_pr`, facultatif",
              "relecture_pr" in schema["properties"] and "relecture_pr" not in schema["required"])

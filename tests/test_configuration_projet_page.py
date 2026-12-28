@@ -117,6 +117,30 @@ def juger(vu, ids):
     verifier("1. bureau : une conversation sans projet n'a pas de bouton en haut",
              v.get("role") is None and v.get("page") is None, v)
 
+    # -- O3 : les sous-menus -----------------------------------------------------------
+    def sections(cle):
+        return [(x["nom"], x["ouverte"]) for x in page(cle).get("sections", [])]
+
+    def sous(cle):
+        return {x["agent"]: x for x in page(cle).get("sousAgents", [])}
+
+    verifier("6. la page range ses réglages en deux sous-menus, l'équipe ouverte, les sous-agents repliés",
+             sections("sections") == [("equipe", True), ("sous-agents", False)] and equipe("sections") and not sous("sections"),
+             page("sections").get("sections"))
+    verifier("6. déplié au toucher : une ligne par agent, sa version par défaut ; sans version, sans bouton",
+             sections("sous-agents") == [("equipe", True), ("sous-agents", True)]
+             and "sous-un" in sous("sous-agents").get("visionnaire", {}).get("texte", "")
+             and "par défaut" in sous("sous-agents")["visionnaire"]["texte"]
+             and sous("sous-agents").get("veilleur", {}).get("bouton") is False, sous("sous-agents"))
+    verifier("6. un agent n'y ouvre que ses versions de sous-agent",
+             [x["nom"] for x in page("sous-agents-choix").get("choix", [])] == ["Version par défaut", "sous-un", "sous-deux"], page("sous-agents-choix"))
+    verifier("6. la version touchée est réglée, le sous-menu reste ouvert, l'équipe ne bouge pas",
+             "sous-deux" in sous("sous-agents-reglee").get("visionnaire", {}).get("texte", "") and "réglée" in sous("sous-agents-reglee")["visionnaire"]["texte"]
+             and equipe("sous-agents-reglee") == equipe("sections") and page("sous-agents-reglee").get("focusSous") == "visionnaire", page("sous-agents-reglee"))
+    verifier("6. Entrée replie le sous-menu", sections("sous-agents-clavier") == [("equipe", True), ("sous-agents", False)], page("sous-agents-clavier").get("sections"))
+    verifier("6. téléphone : les titres des sous-menus se touchent sur 44 px, les sous-agents se voient",
+             all(x["haut"] >= 44 for x in page("tel-ligne").get("sections", [{"haut": 0}])) and sous("tel-ligne"), page("tel-ligne").get("sections"))
+
     # -- 4. ce qui casse -------------------------------------------------------------
     verifier("4. un projet renommé depuis l'affichage : la page le dit",
              "Projet inconnu" in page("renomme").get("erreur", ""), vu.get("renomme"))
@@ -175,6 +199,11 @@ def main():
         ids = {}
         for nom, agent in (("bati-un", "batisseur"), ("bati-deux", "batisseur"), ("vision-essai", "visionnaire"), ("vision-morte", "visionnaire")):
             st, r = appel("POST", "/versions", {"nom": nom, "agent": agent, "outil": "openai_compat", "modele": "test-model"})
+            verifier(f"préparation : version {nom}", st == 201, f"HTTP {st} {r}")
+            ids[nom] = r.get("id", "")
+        for nom in ("sous-un", "sous-deux"):
+            st, r = appel("POST", "/versions", {"nom": nom, "agent": "visionnaire", "outil": "openai_compat", "modele": "test-model",
+                                                "niveau": "confiance", "catalogue": "sous-agent"})
             verifier(f"préparation : version {nom}", st == 201, f"HTTP {st} {r}")
             ids[nom] = r.get("id", "")
         node = shutil.which("node", path="/usr/bin:/usr/local/bin:" + os.environ.get("PATH", ""))
