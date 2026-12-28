@@ -545,7 +545,7 @@ Validé en entier par l'utilisateur (US-126 à US-133). Le constat : trop de car
 - **Ce qui ne change pas** : un secret est refusé à tous les niveaux ; un agent en lecture seule n'écrit jamais sans carte.
 - **Lancer un sous-agent garde sa carte**, à tout niveau (critère 18) : seules la relecture d'une PR, ci-dessous, et les départs de l'orchestrateur (US-122) font exception.
 - **Un modèle en ligne reste signalé dans le fil** à chaque tour, qu'une carte soit posée ou non (vision Q9).
-- **La relecture d'une PR** par le `contradicteur` part sans carte si la PR est ouverte et cette version pas encore relue, deux relectures au plus par PR ; sinon, une carte. L'agent demande, l'interface vérifie.
+- **La relecture d'une PR** par le `contradicteur` part sans carte si la PR est ouverte et cette version pas encore relue, deux relectures au plus par PR ; sinon, une carte. L'agent demande, l'interface vérifie. *Précisé par l'utilisateur le 2026-12-28 : en Prudent, la carte reste ; une relecture en échec ou arrêtée compte ; l'interface vérifie la PR, pas la tâche écrite par l'agent.*
 - **Dans une tâche planifiée**, une action importante est refusée et notée au compte rendu, et la tâche continue. Une exception s'autorise d'avance, pour cette tâche seulement.
 - **Les mails** : lire passe sans carte ; écrire ou envoyer demande l'accord.
 - **Limite connue** : une action importante cachée dans un script peut passer sans carte, tant que l'agent qui code n'est pas isolé.

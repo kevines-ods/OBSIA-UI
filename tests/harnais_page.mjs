@@ -1782,6 +1782,45 @@ async function scenarioFileSousAgents() {
   ];
 }
 
+// P5 (US-129) — la relecture d'une PR : partie sans carte, elle se voit au fil ;
+// refusée au départ libre, la carte dit pourquoi et garde ses boutons.
+async function scenarioRelecturePr() {
+  const base = { appelant: "batisseur", tache: "relire", chemins: [], versions: [] };
+  const partie = "Partie sans carte : relecture de la PR x/y#1, version <b>abc</b> (1 sur 2).";
+  const demandee = "Relecture d'une PR, avec votre accord : la PR n'est pas ouverte.";
+  const cartes = [
+    { ...base, id: "r1", statut: "en_file", rang: 1, relecture: { raison: partie } },
+    { ...base, id: "r2", statut: "en_cours", relecture: { raison: partie } },
+    { ...base, id: "r3", statut: "termine", compte_rendu: "rien", relecture: { raison: partie } },
+    { ...base, id: "r4", statut: "proposee", relecture: { raison: demandee } },
+    { ...base, id: "r5", statut: "proposee" },
+    { ...base, id: "r6", statut: "en_file", rang: 2 },
+    { ...base, id: "r7", statut: "en_file" },
+  ];
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => ({
+    statut: 200,
+    corps: methode === "GET" && chemin === "/sessions/s1"
+      ? { ...donneesPlausibles(methode, chemin), tours: cartes.map((c, i) => ({ ...TOUR_DU_FIL, num: i + 1, sous_agent: c })) }
+      : donneesPlausibles(methode, chemin),
+  }));
+  const fil = page.htmlPanneau();
+  const mention = (id) => (fil.split(`data-sous-agent-relecture="${id}">`)[1] || "").split("</div>")[0];
+  const rang = (id) => (fil.split(`data-sous-agent-rang="${id}">`)[1] || "").split("</div>")[0];
+  const boutons = (id) => fil.includes(`data-sous-agent="${id}" data-geste="valider"`);
+  return [
+    verif("un départ sans carte se dit, en file, en cours et fini",
+      ["r1", "r2", "r3"].every((id) => mention(id).startsWith("Partie sans carte")), mention("r1")),
+    verif("sans bouton Valider", !["r1", "r2", "r3"].some(boutons)),
+    verif("la file ne dit qu'un autre travaille, ou que ça part, que si c'est vrai",
+      rang("r1").startsWith("Départ en cours") && rang("r6").includes("un autre sous-agent travaille")
+        && rang("r7") === "En file…", [rang("r1"), rang("r6"), rang("r7")].join(" | ")),
+    verif("la raison est échappée", !fil.includes("<b>abc</b>") && mention("r1").includes("&lt;b&gt;")),
+    verif("la carte demandée dit pourquoi, et garde ses boutons",
+      mention("r4").includes("pas ouverte") && boutons("r4"), mention("r4")),
+    verif("une carte ordinaire n'en parle pas", !fil.includes('data-sous-agent-relecture="r5"') && boutons("r5")),
+  ];
+}
+
 // T3c — le droit d'écrire se choisit sur la carte, et la version reste un
 // plafond : une version sans droit d'écrire ne se promeut pas d'un clic.
 async function scenarioEcritureParCarte() {
@@ -3349,6 +3388,7 @@ async function main() {
     ["délégation non conduite", scenarioDelegationNonConduite],
     ["rattachement", scenarioRattachement],
     ["file des sous-agents", scenarioFileSousAgents],
+    ["relecture d'une PR", scenarioRelecturePr],
     ["bac selon le niveau", scenarioBacSelonNiveau],
     ["niveau sur la carte", scenarioEcritureParCarte],
     ["écriture demandée", scenarioEcritureDemandee],

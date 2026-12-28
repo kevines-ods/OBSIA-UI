@@ -135,6 +135,13 @@ ACCUSE = (
     "Le compte rendu te reviendra dans un prochain tour de cette conversation — "
     "pas dans cet appel : ne tiens pas la tâche pour faite, et ne la relance pas."
 )
+#: P5 (US-129) : la seule proposition qui part sans validation.
+ACCUSE_SANS_CARTE = (
+    "relecture de la PR partie sans validation : l'interface a vérifié que la PR est "
+    "ouverte et cette version pas encore relue. Le compte rendu te reviendra dans un "
+    "prochain tour de cette conversation — pas dans cet appel : ne tiens pas la "
+    "relecture pour faite, et ne la relance pas."
+)
 
 #: T2b — les états d'une carte qui font revenir le compte rendu à l'agent. Tous
 #: les états finaux : l'agent doit savoir que son sous-agent a fini **et** quand
@@ -359,7 +366,8 @@ GENRES_DE_COMMANDE = ("execute",)
 
 DESCRIPTION_OUTIL = (
     "Proposer à l'utilisateur de confier une tâche à un sous-agent à contexte "
-    "minimal. Il ne part qu'après validation, à tout niveau. L'appel rend **tout de suite** un "
+    "minimal. Il ne part qu'après validation, à tout niveau, sauf la relecture d'une PR "
+    "(`relecture_pr`). L'appel rend **tout de suite** un "
     "accusé : il ne rend pas le compte rendu, qui s'affichera dans la "
     "conversation quand le sous-agent aura fini — ne tiens pas la tâche pour "
     "faite avant de le lire. Le sous-agent peut être mis en file derrière un "
@@ -376,6 +384,11 @@ SCHEMA = {
         "chemins": {"type": "array", "items": {"type": "string"},
                     "description": "fichiers ou dossiers à traiter, relatifs à la racine du coffre"},
         "version": {"type": "string", "description": "la version d'agent proposée (nom)"},
+        "relecture_pr": {"type": "string", "description": (
+            "seulement pour faire relire une PR par le contradicteur : la PR, sous la forme "
+            "« propriétaire/dépôt#numéro ». Avec une `version` du contradicteur, une PR ouverte et "
+            "une version pas encore relue, la relecture part sans validation, deux fois au plus "
+            "par PR et jamais en Prudent ; sinon une carte est posée")},
     },
     "required": ["tache"],
 }
@@ -1253,6 +1266,7 @@ class Pupitre:
         carte: dict,
         lancer: Callable[[dict, str, bool], "object"],
         reveiller: Optional[Callable[[str, dict], None]] = None,
+        sans_carte: bool = False,
     ) -> str:
         """Pose la carte et rend la main **tout de suite**.
 
@@ -1273,6 +1287,8 @@ class Pupitre:
         Retrait de S8 (2026-11-27) : aucune carte ne part sans clic, à aucun
         niveau. Une carte persistée avant, marquée `d_office`, est une carte
         ordinaire : la marque est retirée et la carte attend sa décision.
+        `sans_carte` (P5, US-129) est la seule exception, la relecture d'une PR
+        déjà vérifiée par `relectures_pr.juger` : jamais lu dans la carte.
         """
         demande = self.ouvrir(id_session)
         carte = {**carte, "id": demande["id"]}
@@ -1302,11 +1318,19 @@ class Pupitre:
         # décider. La demande garde de quoi publier son rang toute seule.
         demande["carte"], demande["poser"] = carte, poser_carte
         demande["reveiller"] = reveiller
-        poser_carte({**carte, "statut": "proposee"})
+        if sans_carte:
+            # Tranchée avant d'être montrée : aucun clic ne peut la refuser à
+            # moitié, et « Arrêter » reste offert.
+            # Pas `decider`, qui lève sur une demande déjà coupée par un arrêt :
+            # l'arrêt l'emporte, et le fil le publie.
+            demande["decision"], demande["version"] = "valider", carte.get("version_id")
+            demande["decidee"].set()
+        poser_carte({**carte, "statut": "en_file", "rang": 1} if sans_carte
+                    else {**carte, "statut": "proposee"})
         threading.Thread(
             target=self._derouler, args=(demande, carte, poser_carte, lancer), daemon=True,
         ).start()
-        return ACCUSE
+        return ACCUSE_SANS_CARTE if sans_carte else ACCUSE
 
     def _derouler(self, demande: dict, carte: dict, poser_carte, lancer) -> None:
         """La suite de la proposition, hors de l'appel : décision, file, travail."""
