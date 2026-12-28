@@ -456,6 +456,8 @@ class _Juge:
         self.brouillons = {os.path.realpath(d) for d in BROUILLONS}
         self.variables = {"HOME": _Mot(os.path.expanduser("~"))}
         self.trouves: list[tuple[str, str]] = []
+        #: Tous les types, même au-delà des raisons gardées : une exception s'y compare (P6).
+        self.types: dict = {}
         #: Les liens que la commande pose : ils n'existent pas encore, rien ne les résout.
         #: Chacun avec ce qu'il vise, ou `None` si cela ne se sait pas.
         self.liens: list[tuple[str, str | None]] = []
@@ -469,6 +471,7 @@ class _Juge:
         self.pile: list[str | None] = []  # les dossiers laissés par `pushd`
 
     def noter(self, genre: str, raison: str) -> None:
+        self.types[genre] = True
         if (genre, raison) not in self.trouves and len(self.trouves) < 20:
             self.trouves.append((genre, raison))
 
@@ -929,8 +932,17 @@ class _Juge:
                 return True
         return not adresses
 
+    def _fichier_envoye(self, valeur: _Mot) -> bool:
+        """La donnée vient-elle d'un fichier (`@nom`, `champ@nom`) ou d'une valeur inconnue ?"""
+        _, arobase, nom = valeur.texte.partition("@")
+        if arobase and nom:
+            self.lire(_Mot(nom, valeur.opaque))
+        return bool(arobase) or valeur.opaque
+
     def _c_curl(self, reste) -> None:
         donnees, methode, en_get, adresses, k = False, "", False, [], 0
+        # `-G` met les données dans l'adresse : un paramètre écrit là se lit, un fichier non.
+        fichier = False
         while k < len(reste):
             mot, texte = reste[k], reste[k].texte
             k += 1
@@ -939,6 +951,7 @@ class _Juge:
                 suivant = _Mot(valeur) if valeur else (reste[k] if k < len(reste) else _Mot(""))
                 if nom.startswith(_CURL_DONNEES):
                     donnees, k = True, k + (not valeur)
+                    fichier |= nom.startswith(("--form", "--upload-file")) or self._fichier_envoye(suivant)
                 elif nom == "--request":
                     methode, k = suivant.texte, k + (not valeur)
                 elif nom == "--output":
@@ -966,12 +979,15 @@ class _Juge:
                         valeur, k = (reste[k] if k < len(reste) else _Mot("")), k + 1
                     if lettre in "dFT":
                         donnees = True
+                        if lettre == "T":
+                            self.lire(valeur)
+                        fichier |= lettre in "FT" or self._fichier_envoye(valeur)
                     elif lettre == "X":
                         methode = valeur.texte
                     elif lettre == "o":
                         self.ecrire(valeur)
                     break
-        envoie = (donnees and not en_get) or methode.upper() not in ("", "GET", "HEAD", "OPTIONS")
+        envoie = (donnees and (fichier or not en_get)) or methode.upper() not in ("", "GET", "HEAD", "OPTIONS")
         if envoie and self._vers_l_exterieur(adresses):
             self.noter(ENVOI, "elle envoie des données à l'extérieur")
 
@@ -1124,4 +1140,4 @@ def examiner(commande: str, *, dossier: str = "", zones=(), worktrees=()) -> Jug
     if tues := len(juge.trouves) - len(raisons):
         raisons.append(f"et {tues} autre{'s' if tues > 1 else ''} raison{'s' if tues > 1 else ''}, à lire dans la commande")
     return Jugement((juge.trouves[0][0], " ; ".join(raisons)), juge.machines,
-                    tuple(dict.fromkeys(t for t, _ in juge.trouves)))
+                    tuple(juge.types))

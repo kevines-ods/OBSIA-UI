@@ -388,6 +388,7 @@ python3 tests/test_catalogue_versions_page.py     # écrans des deux catalogues 
 python3 tests/test_mcp_interdits_sous_agent.py     # un sous-agent ne lance pas de sous-agent : proposer-un-sous-agent et modele-local refusés, grisés, jamais transmis
 python3 tests/test_gmail_sans_shell.py            # gmail réservé sans shell : refusé, grisé et jamais transmis sur une version ACP ou aux outils du harnais ; « MCP à régler » dit à l'écran Agents
 python3 tests/test_mails.py            # les mails : lire sans carte ; un envoi dit à qui et quoi, demande entière sous un pli, doublon signalé, serveur muet dit incertain (Chromium)
+python3 tests/test_taches_planifiees.py          # une tâche planifiée : action importante refusée, notée, la tâche continue ; exception écrite d'avance pour elle seule ; jugement en panne = refus
 python3 tests/test_appels_du_pupitre.py          # chaque appel au pupitre des sous-agents respecte sa signature (racine manquait : toute commande de sous-agent plantait)
 python3 tests/test_tiroir_derniere_colonne.py    # le tiroir des modules recouvre la dernière colonne quand une colonne suit le fil ; sinon il partage le fil
 python3 tests/test_fil_garde_sa_place.py         # le fil garde sa place quand la disposition change : en bas s'il y était, sinon où on l'avait laissé

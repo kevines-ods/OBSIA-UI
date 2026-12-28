@@ -277,6 +277,41 @@ Un agent isolé ne lit pas le dossier personnel de l'interface, worktrees compri
 donner à relire un fichier du coffre. Sa mémoire est bornée à 4 Go par agent et ne
 compte plus dans celle du service.
 
+## Les tâches planifiées (facultatif)
+
+Une tâche planifiée qui lance `claude` tourne sans personne devant l'écran. Passée par
+l'interface, elle suit les règles d'Autonome, et ce qui y poserait une carte est **refusé
+et noté** : la tâche continue, et chaque refus suit son rapport, au journal du service.
+Dans `~/.config/obsia/appliquer.conf`, sur une seule ligne :
+
+```
+commande_agent = cd ~/.local/share/obsia-ui/deploiement && set -a && . ~/.config/obsia-ui/.env && OBSIA_UI_DATA="$PWD/data" && PATH="$HOME/.local/bin:$PATH" && set +a && python3 -m obsia_ui.tache_planifiee {instruction}
+```
+
+Une tâche déjà posée garde son ancienne commande : corriger aussi son script, sous
+`~/.local/share/obsia/taches/`. L'agent est celui que la tâche nomme dans son registre ;
+une tâche non déclarée ne part pas. Elle ne part pas non plus si le programme ou les données
+de l'interface sont dans le coffre, les worktrees ou un dossier jetable : l'agent pourrait les changer. Aucun serveur MCP n'y est joint, aucun sous-agent n'y part.
+
+**Une exception** s'écrit d'avance dans `exceptions-taches.json`, au dossier de données,
+pour une tâche et une commande :
+
+```json
+{"exceptions": {"revue-des-notes-du-coffre": [
+  {"types": ["hors_zone"], "commande": "mv EN-VRAC/* DOCUMENTS/*"}]}}
+```
+
+- La commande se compare mot à mot ; `*` couvre une partie d'un mot, sous-dossiers et noms
+  cachés compris, jamais un `..`, une option, un second fichier ou un lien. Une commande composée (`;`, `|`, `>`, `$`…) n'en a jamais.
+- Elle part de la racine du coffre.
+- `types` : `suppression`, `push_force`, `publication`, `autre_machine` (un service local
+  compris), `hors_zone`, `envoi`. Un secret ne s'autorise pas.
+- Mal écrite, elle annule toutes celles de la tâche, et le compte rendu le dit.
+
+Limites : une action importante cachée dans un script ne se voit pas, ni des données glissées
+dans l'adresse d'une lecture (`curl 'https://…?x=1'`) ; les tâches
+`mode: commande`, sans agent, ne sont pas concernées.
+
 ## Éprouvé par
 
 `tests/test_deploiement.py` — un amont local (dépôt nu), un clone de service,
