@@ -46,6 +46,7 @@ DEPENDANCES = {
     "redemarrage",  # tranche U2 : la voie de redémarrage, établie au démarrage
     "deploiement",  # tranche U3 : l'unité du déployeur, vue de l'interface
     "tests",  # la section « Tests » : l'unité des suites, vue de l'interface
+    "orchestrateur",  # O4b : le guetteur des carnets, posé par le serveur
 }
 
 #: Les 84 méthodes du gestionnaire sur `main`, avant l'étape 4 — moins les trois
