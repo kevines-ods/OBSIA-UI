@@ -1,8 +1,10 @@
 """La configuration de chaque projet (O1 ; US-111, US-112).
 
-Un objet par projet, clé = nom du dossier du projet sous `PROJETS/`. Un seul
-champ aujourd'hui, `equipe` (agent → identifiant de version) ; les champs des
-tranches suivantes s'y ajouteront, et ceux qu'on ne connaît pas se gardent.
+Un objet par projet, clé = nom du dossier du projet sous `PROJETS/`. Deux
+champs, tous deux agent → identifiant de version : `equipe` (les conversations)
+et `versions_sous_agents` (O3 : la version proposée quand un agent délègue sans
+en nommer une). Les champs des tranches suivantes s'y ajouteront, et ceux qu'on
+ne connaît pas se gardent.
 Rangé dans `configuration-projets.json`, au dossier de données de l'interface —
 jamais dans le coffre.
 
@@ -19,6 +21,8 @@ import tempfile
 import threading
 
 FICHIER = "configuration-projets.json"
+#: Le champ qui range les versions de chaque catalogue (cf. `versions.CATALOGUES`).
+CHAMPS = {"agent": "equipe", "sous-agent": "versions_sous_agents"}
 
 _VERROU = threading.Lock()
 
@@ -66,30 +70,35 @@ class Registre:
             raise
 
     @staticmethod
-    def _equipe(projets: dict, projet: str) -> dict[str, str]:
+    def _versions(projets: dict, projet: str, champ: str) -> dict[str, str]:
         objet = projets.get(projet)
-        equipe = objet.get("equipe") if isinstance(objet, dict) else None
-        if not isinstance(equipe, dict):
+        reglees = objet.get(champ) if isinstance(objet, dict) else None
+        if not isinstance(reglees, dict):
             return {}
-        return {a: v for a, v in equipe.items() if a and isinstance(v, str) and v}
+        return {a: v for a, v in reglees.items() if a and isinstance(v, str) and v}
 
     def equipe(self, projet: str) -> dict[str, str]:
         """L'équipe du projet, agent → version ; une entrée incohérente écrite
         à la main est ignorée."""
-        with _VERROU:
-            return self._equipe(self._lire(), projet)
+        return self.versions(projet, "agent")
 
-    def regler(self, projet: str, agent: str, version: str) -> None:
+    def versions(self, projet: str, catalogue: str) -> dict[str, str]:
+        """Les versions réglées pour ce catalogue, agent → version."""
+        with _VERROU:
+            return self._versions(self._lire(), projet, CHAMPS[catalogue])
+
+    def regler(self, projet: str, agent: str, version: str, catalogue: str = "agent") -> None:
         """Règle la version d'**un** agent (vide : le retire). Un agent à la
         fois, relu sous verrou : deux appareils qui règlent deux agents ne
         s'effacent pas."""
+        champ = CHAMPS[catalogue]
         with _VERROU:
             projets = self._lire()
-            equipe = self._equipe(projets, projet)
+            reglees = self._versions(projets, projet, champ)
             if version:
-                equipe[agent] = version
+                reglees[agent] = version
             else:
-                equipe.pop(agent, None)
+                reglees.pop(agent, None)
             objet = projets.get(projet)
-            projets[projet] = {**(objet if isinstance(objet, dict) else {}), "equipe": equipe}
+            projets[projet] = {**(objet if isinstance(objet, dict) else {}), champ: reglees}
             self._ecrire(projets)

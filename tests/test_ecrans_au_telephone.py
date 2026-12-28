@@ -106,7 +106,7 @@ def main():
         vus = [json.loads(ligne) for ligne in sortie.stdout.splitlines() if ligne.startswith("{")]
         noms = [v["scenario"] for v in vus]
         verifier("chaque écran a été ouvert", sortie.returncode == 0 and len(noms) >= 15
-                 and {"fil", "conversations-depliees", "projet-agent", "projet-version", "projet-equipe", "projet-equipe-version", "reglages", "agents"} <= set(noms),
+                 and {"fil", "conversations-depliees", "projet-agent", "projet-version", "projet-equipe", "projet-equipe-version", "projet-sous-agents", "reglages", "agents"} <= set(noms),
                  f"{noms} {sortie.stderr[-400:]}")
         for v in vus:
             ecran = v["scenario"]

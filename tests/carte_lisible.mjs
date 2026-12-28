@@ -22,6 +22,11 @@ const CARTES = {
         motif: "la commande agit sur une autre machine, « <img src=q> »", consequences: ["Un service peut s'arrêter."] },
         { id: "cmd-2", genre: "commande", chemin: "ls", explication: "Lister", zone: "terminal", etat: "accordee",
           motif: "", consequences: ["CONSEQUENCE_PASSEE"] }] } },
+  "sous-agent-version": { agent: "batisseur", instruction: "délègue", reponse: "…", termine: false,
+    sous_agent: { id: "sv", statut: "proposee", appelant: "batisseur", tache: "relire", version_id: "v2",
+      origine_version: "Version réglée pour « contradicteur » <img src=v>", evenements: [], ecritures: [],
+      versions: [{ id: "v1", nom: "un", agent: "contradicteur", outil: "openai_compat", mcp: [], niveau: "confiance", lancable: true, raison: "" },
+        { id: "v2", nom: "deux", agent: "contradicteur", outil: "openai_compat", mcp: [], niveau: "confiance", lancable: true, raison: "" }] } },
 };
 // Le bouton se touche-t-il vraiment, la carte amenée à l'écran ?
 const TOUCHER = `(() => {
@@ -35,7 +40,7 @@ const MESURE = `(() => {
   const carte = document.querySelector("#tache .action-card");
   if (!carte) return { texte: "" };
   const pli = [...carte.querySelectorAll("details")].find((d) => d.querySelector("summary").textContent.includes("commande"));
-  return { texte: carte.innerText, images: carte.querySelectorAll("img").length, hauteur: Math.round(carte.getBoundingClientRect().height),
+  return { texte: carte.innerText, images: carte.querySelectorAll("img").length, version: carte.querySelector("select")?.value ?? null, hauteur: Math.round(carte.getBoundingClientRect().height),
     pli: pli ? { ouvert: pli.open, libelle: pli.querySelector("summary").textContent } : null,
     boutons: [...carte.querySelectorAll("button")].filter((b) => !b.closest("details")).map((b) => b.textContent.trim()) };
 })()`;

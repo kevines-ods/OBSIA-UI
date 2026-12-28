@@ -2365,6 +2365,8 @@ la retirer plutôt que de l'intégrer.
   du projet dans le coffre ; champs `equipe` (agent → version), `sous_agents`
   (liste de {version, déclencheur = un type de point clé ci-dessous ; par
   défaut `pr_ouverte`, une tranche comme un plan arrivant par une PR}),
+  `versions_sous_agents` (agent → version, O3 : celle que la carte propose
+  quand l'agent délègue sans nommer de version),
   `priorite` (entier), `carnets_actifs_max` (entier), `niveau` parmi
   `non_suivi`, `observateur`, `prudent`, `autonome`, `budget` (entier ≥ 4 ou
   `illimite`), `seuil_reinitialisation` (pourcentage ou absent). Rangé au
@@ -2459,6 +2461,10 @@ la retirer plutôt que de l'intégrer.
   et l'équipe déjà réglée s'y retrouve ; une proposition de sous-agent sans
   version arrive sur la version réglée, sinon ou si elle a été supprimée sur
   la version par défaut, et la carte le dit.
+  *Livrée en deux PR* (2026-12-28) : O3a, les sous-menus et les versions de
+  sous-agent ; O3b, le seuil et la réinitialisation. L'outil de délégation
+  reçoit un champ facultatif `agent` : sans lui ni `version`, rien ne dit de
+  quel agent prendre la version réglée, et la personne choisit comme avant.
   *Consomme* : O1 (seuil), le bloc carnet de R1, la jauge.
   *Produit* : le repérage d'un commit de carnet « Étape en cours : », réutilisé
   par O4. *Focus de revue* : commit pendant un tour (ordre) ; deux commits
@@ -2585,3 +2591,8 @@ la retirer plutôt que de l'intégrer.
   worktrees du projet nommés, aucune écriture promise dans le bac, sans worktree
   ou sous un utilisateur isolé ; un chemin relatif est refusé pour ce qu'il est ;
   les zones se lisent une fois par demande (1 000 fichiers : 1,25 s → 0,03 s).
+- 2026-12-28 · O3a · la page du projet range « Équipe » et « Sous-agents » en
+  sous-menus repliables ; la version proposée d'un sous-agent se règle par
+  projet ; la carte arrive dessus et dit d'où elle vient ·
+  `test_configuration_projet`, `test_configuration_projet_page`,
+  `test_relecture_pr`, `test_carte_lisible`, vus rouges puis verts.

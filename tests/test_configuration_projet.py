@@ -175,6 +175,46 @@ try:
     code, _ = regler("batisseur", vc["id"], "en attente")
     verifier("un projet sans carnet se règle", code == 200 and ligne("batisseur", "en attente")["version"] == vc["id"], str(code))
 
+    # --- La version par défaut de chaque agent en sous-agent (O3) ---
+    def version_sous(nom, agent, outil="openai_compat"):
+        return appel("POST", "/versions", {"nom": nom, "agent": agent, "outil": outil, "modele": "m",
+                                           "niveau": "confiance", "catalogue": "sous-agent"})[1]
+
+    def regler_sous(agent, identifiant, projet="alpha"):
+        return appel("POST", "/projets/configuration",
+                     {"projet": projet, "agent": agent, "version": identifiant, "catalogue": "sous-agent"})
+
+    def sous(agent, projet="alpha"):
+        return next((m for m in lire(projet)[1].get("sous_agents", []) if m["agent"] == agent), {})
+
+    s1, s2 = version_sous("visionnaire (s1)", "visionnaire"), version_sous("visionnaire (s2)", "visionnaire")
+    m = sous("visionnaire")
+    verifier("sous-agents : sans réglage, la première version lançable de l'agent",
+             m.get("etat") == "hors_equipe" and m.get("effective") == {"id": s1["id"], "nom": "visionnaire (s1)"}, str(m))
+    equipe_avant = lire()[1]["equipe"]
+    code, r = regler_sous("visionnaire", s2["id"])
+    verifier("sous-agents : régler une version, et l'équipe ne bouge pas",
+             code == 200 and sous("visionnaire").get("etat") == "reglee" and sous("visionnaire")["effective"]["id"] == s2["id"]
+             and r["equipe"] == equipe_avant, f"{code} {r}")
+    verifier("sous-agents : un autre projet n'est pas touché", sous("visionnaire", "beta").get("etat") == "hors_equipe")
+    regler("batisseur", vc["id"])
+    verifier("sous-agents : régler l'équipe ne les efface pas", sous("visionnaire").get("version") == s2["id"])
+    appel("POST", f"/versions/{s2['id']}/suppression", {})
+    m = sous("visionnaire")
+    verifier("sous-agents : une version supprimée se dit, avec celle qui la remplace",
+             m.get("etat") == "indisponible" and "supprimée" in m.get("raison", "") and m["effective"]["id"] == s1["id"], str(m))
+    code, _ = regler_sous("visionnaire", "")
+    verifier("sous-agents : le réglage se retire", code == 200 and sous("visionnaire").get("etat") == "hors_equipe", str(code))
+    tenu = open(fichier, encoding="utf-8").read()
+    for libelle, corps in (
+            ("une version de conversation", {"agent": "visionnaire", "version": vv["id"], "catalogue": "sous-agent"}),
+            ("la version d'un autre agent", {"agent": "batisseur", "version": s1["id"], "catalogue": "sous-agent"}),
+            ("un catalogue inconnu", {"agent": "visionnaire", "version": s1["id"], "catalogue": "autre"}),
+            ("un catalogue qui n'est pas un texte", {"agent": "visionnaire", "version": s1["id"], "catalogue": ["sous-agent"]})):
+        code, r = appel("POST", "/projets/configuration", {"projet": "alpha", **corps})
+        verifier(f"sous-agents, refus : {libelle} (400, rien ne change)",
+                 code == 400 and r.get("erreur") and open(fichier, encoding="utf-8").read() == tenu, f"{code} {r}")
+
     # --- Refus : rien ne change ---
     tenu = open(fichier, encoding="utf-8").read()
     for libelle, attendu, corps in (

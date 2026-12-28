@@ -87,6 +87,9 @@ try {
   await attendreQue(n.evaluer, `!!document.querySelector("#page-projet button[data-membre]")`, 5000);
   await attendre(300);
   await relever("projet-equipe");
+  await cliquer("#page-projet details[data-section-projet='sous-agents'] > summary");
+  await attendre(300);
+  await relever("projet-sous-agents");
   await cliquer("#page-projet button[data-membre='batisseur']");
   await attendre(300);
   await relever("projet-equipe-version");

@@ -11,7 +11,7 @@ import os
 import secrets
 from typing import Optional
 
-from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, juge_sous_agent, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, relectures_pr, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, configuration_projets, harnais, isolation, juge_sous_agent, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, relectures_pr, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -147,6 +147,22 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
     # lancement l'a dit.
     return (categorie == "lecture_coffre" or categorie == "lecture_hors_coffre" and module_niveaux.decider(
         niveau, categorie, lecture_seule=False) == module_niveaux.ACCORDER), raison
+
+
+def _version_du_projet(config, projet: str, agent: str, versions: list[dict]) -> tuple[Optional[dict], str]:
+    """La version sur laquelle proposer `agent` dans ce projet (O3), et la
+    phrase que la carte en dit. Une configuration illisible n'empêche pas de
+    proposer : elle se dit."""
+    try:
+        reglee = configuration_projets.Registre(config.dossier_donnees).versions(projet, "sous-agent").get(agent, "")
+        version, refus = sous_agents.version_proposee(agent, reglee, versions)
+    except configuration_projets.ConfigurationIllisible as exc:
+        reglee, refus = "", str(exc)
+        version, _ = sous_agents.version_proposee(agent, "", versions)
+    if reglee and not refus:
+        return version, f"Version proposée : celle réglée pour « {agent} » dans ce projet."
+    return version, ("Version proposée : celle par défaut. "
+                     + (refus or f"Aucune n'est réglée pour « {agent} » dans ce projet."))
 
 
 class AgentsMixin:
@@ -436,6 +452,14 @@ class AgentsMixin:
                 self.deps.magasin.liberer_sous_agent(tour)
                 return (f"« {proposee['nom']} » ne peut pas être lancée en sous-agent "
                         f"({proposee['raison']}). Versions lançables : {noms}."), True
+        nomme = arguments.get("agent")
+        origine = ""
+        if not (isinstance(demandee, str) and demandee.strip()) and isinstance(nomme, str) and nomme.strip():
+            proposee, origine = _version_du_projet(self.deps.config, commun.projet_de(session), nomme.strip(), versions)
+            if proposee is None:
+                self.deps.magasin.liberer_sous_agent(tour)
+                agents = ", ".join(dict.fromkeys(f"« {v['agent']} »" for v in versions if v["lancable"])) or "aucun"
+                return f"« {nomme} » n'a aucune version lançable en sous-agent. Agents lançables : {agents}.", True
         carte = {
             "appelant": session.agent,
             "tache": tache.strip(),
@@ -443,6 +467,8 @@ class AgentsMixin:
             "version_id": proposee["id"] if proposee else "",
             "versions": versions,
         }
+        if origine:
+            carte["origine_version"] = origine
         # P5 (US-129) : l'agent annonce une PR, l'interface vérifie. `juger` ne
         # lève pas : au moindre doute, la carte ordinaire, avec sa raison.
         relecture = None

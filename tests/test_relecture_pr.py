@@ -21,7 +21,7 @@ import types
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, RACINE)
 
-from obsia_ui import relectures_pr, sous_agents  # noqa: E402
+from obsia_ui import configuration_projets, relectures_pr, sous_agents  # noqa: E402
 from obsia_ui.gestionnaire.agents import AgentsMixin  # noqa: E402
 
 ECHECS = []
@@ -90,7 +90,7 @@ class Banc:
         FauxGitHub.reponse = None if etat is None else (
             code, brut if brut is not None else json.dumps({"state": etat, "head": {"sha": sha}}))
 
-    def proposer(self, reference=PR, nom="relecteur", niveau="autonome", clic=False):
+    def proposer(self, reference=PR, nom="relecteur", niveau="autonome", clic=False, **plus):
         """Rend (texte, erreur, cartes posées, lancements)."""
         self.numero += 1
         poses, lances = [], []
@@ -115,7 +115,8 @@ class Banc:
                                        pupitre=types.SimpleNamespace(proposer=proposer)))
         session = types.SimpleNamespace(id=f"s{self.numero}", agent="batisseur", niveau=niveau, carnet="",
                                         tours=[types.SimpleNamespace(termine=False, agent="batisseur")])
-        arguments = {"tache": "Relis la PR.", "version": nom}
+        session.projet = "essai"
+        arguments = {"tache": "Relis la PR.", "version": nom, **plus}
         if reference is not None:
             arguments["relecture_pr"] = reference
         texte, erreur = AgentsMixin._appel_sous_agent(faux, session, arguments)
@@ -279,7 +280,62 @@ def main():
     verifier("un arrêt pendant le départ : rien ne part, la carte le dit",
              not partis and vues[-1]["statut"] == "arrete", str(vues))
 
-    # 7. L'outil le dit à l'agent.
+    # 7. O3 : sans version, l'agent nommé arrive sur celle que le projet a réglée.
+    def origine(r):
+        return (r[2][0] if r[2] else {}).get("origine_version", "")
+
+    def choisie(r):
+        return (r[2][0] if r[2] else {}).get("version_id")
+
+    b = banc()
+    b.versions += [version("relecteur-2", "contradicteur"), version("x-mort", "assistant")]
+    b.versions[-1]["outil"] = "acp:inconnu"
+    reglages = configuration_projets.Registre(b.donnees)
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("agent sans version ni réglage : sa première version lançable, et la carte le dit",
+             une_carte(r) and choisie(r) == "relecteur" and "par défaut" in origine(r), str(r))
+    reglages.regler("essai", "contradicteur", "relecteur-2", "sous-agent")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("agent sans version : la version réglée, et la carte le dit",
+             une_carte(r) and choisie(r) == "relecteur-2" and "réglée" in origine(r) and "par défaut" not in origine(r), str(r))
+    r = b.proposer(reference=None, agent="contradicteur")
+    verifier("une version nommée l'emporte sur le réglage, sans mention", choisie(r) == "relecteur" and not origine(r), str(r))
+    b.versions = [v for v in b.versions if v["id"] != "relecteur-2"]
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("version réglée puis supprimée : la version par défaut, et la carte dit pourquoi",
+             choisie(r) == "relecteur" and "par défaut" in origine(r) and "supprimée" in origine(r), str(r))
+    reglages.regler("essai", "assistant", "x-mort", "sous-agent")
+    r = b.proposer(reference=None, nom=None, agent="assistant")
+    verifier("version réglée devenue non lançable : la version par défaut, avec la raison",
+             choisie(r) == "aide" and "non mesurée" in origine(r), str(r))
+    r = b.proposer(reference=None, nom=None)
+    verifier("ni version ni agent : la personne choisit, comme avant", une_carte(r) and choisie(r) == "" and not origine(r), str(r))
+    r = b.proposer(reference=None, nom=None, agent="inconnu")
+    verifier("un agent sans version lançable : une erreur qui dit quoi proposer, aucune carte",
+             r[1] and not r[2] and "inconnu" in r[0] and "contradicteur" in r[0], str(r))
+    r = b.proposer(reference=None, nom=None, agent=["contradicteur"])
+    verifier("un agent qui n'est pas un texte est ignoré", une_carte(r) and choisie(r) == "", str(r))
+    with open(os.path.join(b.donnees, configuration_projets.FICHIER), "w", encoding="utf-8") as f:
+        f.write("{abîmé")
+    r = b.proposer(reference=None, nom=None, agent="contradicteur")
+    verifier("configuration illisible : la version par défaut, et la carte le dit",
+             choisie(r) == "relecteur" and "illisible" in origine(r), str(r))
+    b = banc()
+    b.pr()
+    verifier("la relecture d'une PR part aussi sans carte avec l'agent seul",
+             sans_carte(b.proposer(nom=None, agent="contradicteur")))
+    b = banc()
+    b.pr()
+    verifier("… mais pas pour un autre agent, ni en Prudent",
+             une_carte(b.proposer(nom=None, agent="assistant"))
+             and une_carte(b.proposer(nom=None, agent="contradicteur", niveau="prudent")))
+
+    # 8. L'outil le dit à l'agent.
+    schema = sous_agents.schema_avec_versions([{"nom": "relecteur", "agent": "contradicteur"}, {"nom": "r2", "agent": "contradicteur"}])
+    verifier("le schéma porte `agent`, facultatif, borné aux agents lançables, chacun une fois",
+             schema["properties"].get("agent", {}).get("enum") == ["contradicteur"] and "agent" not in schema["required"], str(schema["properties"].get("agent")))
+    verifier("… et sans version lançable, aucune borne vide",
+             "enum" not in sous_agents.schema_avec_versions([])["properties"]["agent"])
     schema = sous_agents.schema_avec_versions([{"nom": "relecteur"}])
     verifier("le schéma porte `relecture_pr`, facultatif",
              "relecture_pr" in schema["properties"] and "relecture_pr" not in schema["required"])
