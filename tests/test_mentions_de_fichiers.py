@@ -117,7 +117,5 @@ verifier("il entre dans le bac", bac.epurer(env, supplement=f.environnement).get
 
 shutil.rmtree(T)
 print()
-if ECHECS:
-    print(f"{len(ECHECS)} vérification(s) en échec")
-    sys.exit(1)
-print("Toutes les vérifications passent.")
+print(f"{len(ECHECS)} vérification(s) en échec" if ECHECS else "Toutes les vérifications passent.")
+sys.exit(1 if ECHECS else 0)
