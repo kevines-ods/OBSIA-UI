@@ -31,8 +31,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 sys.path.insert(0, RACINE)
 
-from obsia_ui import arbitre_reseau, niveaux, sous_agents, versions  # noqa: E402
-from obsia_ui.gestionnaire import agents as module_agents  # noqa: E402
+from obsia_ui import arbitre_reseau, juge_sous_agent, niveaux, sous_agents, versions  # noqa: E402
 from obsia_ui.session import Session  # noqa: E402
 
 echecs = 0
@@ -123,7 +122,7 @@ try:
         verifier(f"réseau, sous-agent {niveau} : {attendu}", obtenu == attendu, obtenu)
 
     # --- 4. le sous-agent suit la même liste ----------------------------------------------
-    juger = module_agents.commande_du_sous_agent
+    juger = juge_sous_agent.commande_du_sous_agent
     travail, worktree = os.path.join(base, "travail"), os.path.join(base, "wt", "assistant-essai")
     coffre = os.path.join(base, "coffre")
     for d in (travail, worktree, os.path.join(coffre, "OBSIA/IA/agents"), os.path.join(coffre, "EN-VRAC")):
@@ -155,13 +154,13 @@ try:
     for vide in ("", "  \n"):
         j = jugement(vide)
         verifier(f"une commande que l'agent ne montre pas ({vide!r}) : une carte qui le dit", j.verdict == D and "ne montre pas" in j.motif, j)
-    vrai, module_agents.actions_importantes.examiner = module_agents.actions_importantes.examiner, lambda *a, **k: 1 / 0
+    vrai, juge_sous_agent.actions_importantes.examiner = juge_sous_agent.actions_importantes.examiner, lambda *a, **k: 1 / 0
     try:
         verifier("un jugement qui plante refuse", jugement("ls").verdict == R)
     except ZeroDivisionError:
         verifier("un jugement qui plante refuse", False)
     finally:
-        module_agents.actions_importantes.examiner = vrai
+        juge_sous_agent.actions_importantes.examiner = vrai
     for niveau in ("prudent", "confiance", "dangereux", "n-importe"):
         verifier(f"sous-agent {niveau} : jamais accordée d'office", jugement("ls", niveau=niveau).verdict != A)
 

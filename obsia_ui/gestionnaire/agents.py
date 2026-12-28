@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import os
 import secrets
-from typing import NamedTuple, Optional
+from typing import Optional
 
-from .. import actions_importantes, arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, juge_sous_agent, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -134,43 +134,6 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
     # lancement l'a dit.
     return (categorie == "lecture_coffre" or categorie == "lecture_hors_coffre" and module_niveaux.decider(
         niveau, categorie, lecture_seule=False) == module_niveaux.ACCORDER), raison
-
-
-class JugementDeCommande(NamedTuple):
-    """Ce que l'interface décide d'une commande de sous-agent, et ce que sa carte dit."""
-    verdict: str
-    motif: str = ""
-    consequences: tuple = ()
-    a_ouvrir: frozenset = frozenset()
-
-
-def commande_du_sous_agent(commande: str, *, niveau: str, lecture_seule: bool, dossier: str,
-                           worktrees, ouvertes) -> JugementDeCommande:
-    """La même liste d'actions importantes que la conversation (P3, US-126).
-
-    `dossier` est le dossier de travail jetable : à lui, comme ses `worktrees`. Le
-    coffre n'est pas une zone d'écriture d'un sous-agent (O2). `ouvertes` : les
-    machines dont la personne a ouvert la consultation pendant **ce** lancement."""
-    if not commande.strip():
-        return JugementDeCommande(module_niveaux.DEMANDER, "l'agent ne montre pas la commande qu'il veut lancer")
-    chez_lui = [*worktrees, dossier]
-    try:
-        jugement = actions_importantes.examiner(commande, dossier=dossier, zones=chez_lui, worktrees=chez_lui)
-    except Exception:  # noqa: BLE001 — comme en conversation : ce qui ne se juge pas est refusé
-        return JugementDeCommande(module_niveaux.REFUSER)
-    neuves = {m: nom for m, nom in jugement.machines.items() if m not in ouvertes}
-    verdict = module_niveaux.decider(niveau, "commande", lecture_seule=lecture_seule,
-                                     important=jugement.importante is not None or bool(neuves))
-    if verdict == module_niveaux.ACCORDER:
-        return JugementDeCommande(verdict)
-    if jugement.importante is not None:
-        return JugementDeCommande(verdict, jugement.importante[1].replace("elle ", "la commande ", 1),
-                                  tuple(actions_importantes.consequences(jugement)))
-    if lecture_seule:
-        return JugementDeCommande(verdict, "cet agent est en lecture seule : chacune de ses commandes attend votre accord")
-    if neuves:
-        return JugementDeCommande(verdict, actions_importantes.raison_d_acces(neuves.values()), (), frozenset(neuves))
-    return JugementDeCommande(verdict)
 
 
 class AgentsMixin:
@@ -549,7 +512,7 @@ class AgentsMixin:
                     ):
                         return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
-                    j = commande_du_sous_agent(
+                    j = juge_sous_agent.commande_du_sous_agent(
                         permissions.commande_entiere(permission), niveau=niveau,
                         lecture_seule=lecture_seule, dossier=dossier, ouvertes=ouvertes,
                         worktrees=permissions.worktrees_de(
