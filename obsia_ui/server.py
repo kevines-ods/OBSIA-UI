@@ -103,8 +103,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     relais.arbitre = arbitre_reseau.fabriquer(magasin)
     magasin.fermeture_reseau = relais.fermer_ponts
     # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
-    # socket du relais (même dossier 0700). Sans agent ou sans configuration
-    # ssh, il ne s'ouvre pas — et rien d'autre ne change.
+    # socket du relais (même dossier 0700). Il n'est lancé, clés chargées, qu'à la
+    # première commande d'une version « accès distant ».
     module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
     # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface. Le
     # dossier de données porte le compte rendu intégral des sous-agents au-delà
