@@ -174,6 +174,12 @@ def juger(vu, ids):
              (b.get("relu") or {}).get("coche") == "true", b)
     verifier("9. éteint : la page du projet le dit au contexte et à l'orchestrateur, allumé non",
              o.get("mentions") == {"eteint": ["contexte", "orchestrateur"], "allume": []}, o.get("mentions"))
+    p, l = o.get("panne") or {}, o.get("lent") or {}
+    verifier("9. lecture en échec : l'état est dit inconnu, jamais « éteint », et un toucher ne change rien",
+             "inconnu" in p.get("texte", "") and p.get("inerte") == "true" and p.get("serveur") is True, p)
+    verifier("9. touché pendant une relecture : le geste n'est pas perdu, et agit sur l'état montré",
+             l.get("inconnu") is True and l.get("serveur") is False and l.get("coche") == "false" and l.get("inerte") is None, l)
+    verifier("9. … son nom ne change pas avec l'état, que `aria-checked` porte", l.get("nom") == "Orchestration", l)
     verifier("9. téléphone : l'interrupteur et les champs se touchent sur 44 px",
              o.get("telephone") and all(x >= 44 for x in o["telephone"]), o.get("telephone"))
 

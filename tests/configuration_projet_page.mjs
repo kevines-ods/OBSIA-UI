@@ -187,6 +187,34 @@ try {
   bouton.relu = await interrupteur();
   await menu();
   dites.allume = await mentions();
+  // Lecture en échec, puis lecture lente pendant laquelle on touche l'interrupteur (allumé jusqu'ici).
+  const etatServeur = () => evaluer(`fetch("/orchestration", ${ENTETES}).then((r) => r.json()).then((o) => o.active)`);
+  const detourner = (corps) => evaluer(`(() => { const vrai = window.fetch; window.rendreFetch = () => { window.fetch = vrai; }; window.fetch = (u, o) => String(u).includes("/orchestration") && (!o || o.method !== "POST") ? ${corps} : vrai(u, o); })()`);
+  const inerte = () => evaluer(`document.getElementById("bouton-orchestration").getAttribute("aria-disabled")`);
+  await detourner(`Promise.reject(new TypeError("réseau coupé"))`);
+  await menu();
+  const panne = { ...(await interrupteur()), inerte: await inerte() };
+  await clic("#bouton-orchestration");
+  await attendre(300);
+  await evaluer(`rendreFetch()`);
+  panne.serveur = await etatServeur();
+  await menu();
+  await detourner(`new Promise((r) => setTimeout(r, 500)).then(() => vrai(u, o))`);
+  await menu();
+  await clic("#bouton-orchestration");
+  await attendre(900);
+  await evaluer(`rendreFetch()`);
+  // La panne a rendu l'état inconnu : ce premier toucher ne fait que lire.
+  const lent = { inconnu: await etatServeur() };
+  await menu();
+  await detourner(`new Promise((r) => setTimeout(r, 500)).then(() => vrai(u, o))`);
+  await menu();
+  await clic("#bouton-orchestration");
+  await attendre(1200);
+  await evaluer(`rendreFetch()`);
+  Object.assign(lent, { serveur: await etatServeur(), ...(await interrupteur()), inerte: await inerte(), nom: await evaluer(`document.getElementById("bouton-orchestration").getAttribute("aria-label")`) });
+  await evaluer(`appel("POST", "/orchestration", { active: true })`);
+  await menu();
   await ecran(390, 844, true);
   await clic(ORCHESTRATEUR + " > summary");
   await attendre(150);
@@ -199,7 +227,7 @@ try {
   await attendre(200);
   await clic("button[data-regler-projet]");
   await equipeAffichee();
-  emettre({ scenario: "orchestrateur", releves, serveur: garde, envoi, apresAutre, bouton, mentions: dites, telephone });
+  emettre({ scenario: "orchestrateur", releves, serveur: garde, envoi, apresAutre, bouton, mentions: dites, telephone, panne, lent });
 
   // Le nom du projet, en haut.
   await evaluer(`fermerTiroir()`);
