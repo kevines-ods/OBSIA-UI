@@ -161,6 +161,7 @@ def main():
         verifier("deux commits rapprochés : une seule coupure, au dernier, sur le tour fini",
                  coupures(sid) == [t.get("coupure")] and sha[:8] in (t.get("coupure") or ""), str(coupures(sid)))
         verifier("le tour lui-même est complet, sans erreur", t.get("reponse") and not t.get("erreur"), str(t))
+        verifier("la jauge repart de la coupure", etat(sid)["usage_contexte"]["tours"] == 0, str(etat(sid)["usage_contexte"]))
         verifier("rien ne part tout seul après la coupure", len(etat(sid)["tours"]) == nb + 1)
         conduire(5)
         t = tour(sid, "MESSAGE-NEUF")
@@ -179,6 +180,19 @@ def main():
         tour(sid, "Seuil bas.")
         tour(sid, "Seuil bas, suite.")
         verifier("seuil déjà dépassé à la reprise : pas de coupure sans commit neuf", len(coupures(sid)) == 1, str(coupures(sid)))
+
+        # -- le contexte redescend (compaction) : on repart de zéro ------------------------
+        seuil(50)
+        conduire(60)
+        tour(sid, "Franchi.")
+        conduire(10)
+        tour(sid, "Compacté.")
+        seconde_suivante()
+        commiter("ÉTAPE-APRÈS-COMPACTION")
+        seconde_suivante()
+        conduire(60)
+        tour(sid, "Franchi de nouveau.")
+        verifier("redescendu sous le seuil : un commit d'avant le nouveau franchissement ne compte pas", len(coupures(sid)) == 1, str(coupures(sid)))
 
         # -- le commit tombe pendant le tour ---------------------------------------------
         seuil(50)
@@ -211,6 +225,17 @@ def main():
         nu = os.path.join(racine, "nu")
         os.makedirs(nu)
         verifier("un coffre hors dépôt Git : aucun commit, aucune erreur", reinitialisation.commit_d_etape(nu, CARNET, 0) == "")
+
+        # -- un second tour en vol (délégation) ----------------------------------------------
+        magasin = module_session.MagasinDeSessions(os.path.join(racine, "autre"))
+        s2 = magasin.creer("assistant", "acp", "opencode")
+        t1, t2 = magasin.demarrer_tour(s2, "un"), magasin.demarrer_tour(s2, "deux")
+        magasin.noter_seuil(s2, True)
+        verifier("un autre tour en vol : pas de coupure", not magasin.repartir_au_carnet(s2, t1, "r", "a", "c")
+                 and not t1.coupure and not s2.relais_en_attente and s2.seuil_franchi)
+        magasin.terminer_tour(s2, t2)
+        verifier("seul en vol : la coupure prend, et le franchissement s'oublie",
+                 magasin.repartir_au_carnet(s2, t1, "r", "a", "c") and t1.coupure == "c" and s2.debut_contexte == 2 and not s2.seuil_franchi)
 
         # -- redémarrage ---------------------------------------------------------------
         with open(next(os.path.join(d, f) for d, _, fs in os.walk(donnees) for f in fs if sid in f and f.endswith(".json")), encoding="utf-8") as f:
