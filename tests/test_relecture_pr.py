@@ -91,7 +91,7 @@ class Banc:
         FauxGitHub.reponse = None if etat is None else (
             code, brut if brut is not None else json.dumps({"state": etat, "head": {"sha": sha}}))
 
-    def proposer(self, reference=PR, nom="relecteur", niveau="autonome", clic=False, **plus):
+    def proposer(self, reference=PR, nom="relecteur", niveau="autonome", clic=False, projet="essai", **plus):
         """Rend (texte, erreur, cartes posées, lancements)."""
         self.numero += 1
         poses, lances = [], []
@@ -116,7 +116,7 @@ class Banc:
                                        pupitre=types.SimpleNamespace(proposer=proposer)))
         session = types.SimpleNamespace(id=f"s{self.numero}", agent="batisseur", niveau=niveau, carnet="",
                                         tours=[types.SimpleNamespace(termine=False, agent="batisseur")])
-        session.projet = "essai"
+        session.projet = projet
         arguments = {"tache": "Relis la PR.", "version": nom, **plus}
         if reference is not None:
             arguments["relecture_pr"] = reference
@@ -322,6 +322,24 @@ def main():
     r = b.proposer(reference=None, nom=None, agent="contradicteur")
     verifier("configuration illisible : la version par défaut, et la carte le dit",
              choisie(r) == "relecteur" and "illisible" in origine(r), str(r))
+    b = banc()
+    r = b.proposer(reference=None, nom=None, agent="contradicteur", projet="")
+    verifier("conversation sans projet : la version par défaut, sans parler d'un projet qui n'existe pas",
+             choisie(r) == "relecteur" and "pas de projet" in origine(r) and "ce projet" not in origine(r), str(r))
+    lire_les_versions = configuration_projets.Registre.versions
+    configuration_projets.Registre.versions = lambda *a: 1 / 0
+    try:
+        b.proposer(reference=None, nom=None, agent="contradicteur")
+        leve = False
+    except ZeroDivisionError:
+        leve = True
+    finally:
+        configuration_projets.Registre.versions = lire_les_versions
+    verifier("une panne pendant le choix de la version libère le tour", leve and len(b.liberes) == 1, str((leve, b.liberes)))
+    os.remove(os.path.join(b.coffre, "OBSIA", "IA", "agents", "assistant.md"))
+    r = b.proposer(reference=None, nom=None, agent="assistant")
+    verifier("un agent que le coffre ne déclare plus : aucune carte, comme sur la page du projet, et le tour est libéré",
+             r[1] and not r[2] and "déclaré" in r[0] and len(b.liberes) == 2, str(r))
     b = banc()
     b.pr()
     verifier("la relecture d'une PR part aussi sans carte avec l'agent seul",

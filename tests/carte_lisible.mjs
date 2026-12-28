@@ -67,6 +67,11 @@ try {
     await n.evaluer(`dernierEtat = ${etat}; rendreTache(dernierEtat)`);
     emettre({ scenario: nom, touchable: await n.evaluer(TOUCHER), ...(await n.evaluer(MESURE)) });
     await capturer(nom);
+    if (nom === "sous-agent-version") {
+      await n.evaluer(`(() => { const s = document.querySelector("#tache [data-sous-agent-version]"); s.value = "v1"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await attendre(100);
+      emettre({ scenario: "sous-agent-autre-version", ...(await n.evaluer(MESURE)) });
+    }
     if (nom !== "commande") continue;
     const pli = `[...document.querySelectorAll("#tache .action-card details")].find((d) => d.querySelector("summary").textContent.includes("commande"))`;
     if (await n.evaluer(`!${pli}`)) continue;

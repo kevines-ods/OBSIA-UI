@@ -151,18 +151,26 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
 
 def _version_du_projet(config, projet: str, agent: str, versions: list[dict]) -> tuple[Optional[dict], str]:
     """La version sur laquelle proposer `agent` dans ce projet (O3), et la
-    phrase que la carte en dit. Une configuration illisible n'empêche pas de
-    proposer : elle se dit."""
+    phrase que la carte en dit ; sans version, la raison du refus. Une
+    configuration illisible n'empêche pas de proposer : elle se dit."""
+    # Comme la page du projet : un agent parti du coffre ne se propose pas.
+    if agent not in (commun.noms_des_agents(config) or []):
+        return None, f"L'agent « {agent} » n'est pas déclaré par le coffre."
+    reglee = refus = ""
     try:
-        reglee = configuration_projets.Registre(config.dossier_donnees).versions(projet, "sous-agent").get(agent, "")
-        version, refus = sous_agents.version_proposee(agent, reglee, versions)
+        if projet:
+            reglee = configuration_projets.Registre(config.dossier_donnees).versions(projet, "sous-agent").get(agent, "")
     except configuration_projets.ConfigurationIllisible as exc:
-        reglee, refus = "", str(exc)
-        version, _ = sous_agents.version_proposee(agent, "", versions)
+        refus = str(exc)
+    version, inutilisable = sous_agents.version_proposee(agent, reglee, versions)
+    refus = refus or inutilisable
+    if version is None:
+        return None, f"« {agent} » n'a aucune version lançable en sous-agent."
     if reglee and not refus:
         return version, f"Version proposée : celle réglée pour « {agent} » dans ce projet."
-    return version, ("Version proposée : celle par défaut. "
-                     + (refus or f"Aucune n'est réglée pour « {agent} » dans ce projet."))
+    return version, "Version proposée : celle par défaut. " + (refus or (
+        f"Aucune n'est réglée pour « {agent} » dans ce projet." if projet
+        else "Cette conversation n'a pas de projet."))
 
 
 class AgentsMixin:
@@ -455,11 +463,15 @@ class AgentsMixin:
         nomme = arguments.get("agent")
         origine = ""
         if not (isinstance(demandee, str) and demandee.strip()) and isinstance(nomme, str) and nomme.strip():
-            proposee, origine = _version_du_projet(self.deps.config, commun.projet_de(session), nomme.strip(), versions)
+            try:
+                proposee, origine = _version_du_projet(self.deps.config, commun.projet_de(session), nomme.strip(), versions)
+            except Exception:
+                self.deps.magasin.liberer_sous_agent(tour)
+                raise
             if proposee is None:
                 self.deps.magasin.liberer_sous_agent(tour)
                 agents = ", ".join(dict.fromkeys(f"« {v['agent']} »" for v in versions if v["lancable"])) or "aucun"
-                return f"« {nomme} » n'a aucune version lançable en sous-agent. Agents lançables : {agents}.", True
+                return f"{origine} Agents lançables : {agents}.", True
         carte = {
             "appelant": session.agent,
             "tache": tache.strip(),
