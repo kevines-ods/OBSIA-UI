@@ -140,7 +140,7 @@ const SECTIONS_DU_PROJET = [
     question: "Sur quelle version ouvrir ses carnets ?", defaut: "celle de l'agent, pour tous les projets",
     versions: () => versionsUtilisables() },
   { cle: "sous-agents", titre: "Sous-agents", attribut: "data-sous-agent-du-projet", membres: () => sousAgentsAffiches,
-    aide: "La version proposée quand un agent délègue sans en nommer une. La carte reste à valider.",
+    aide: "La version proposée quand un agent délègue sans en nommer une : vous validez la carte. Seule la relecture d'une PR part sans demander, avec la version réglée ici pour le contradicteur ; sans réglage, elle demande aussi.",
     question: "Quelle version proposer en sous-agent ?", defaut: "sa première version de sous-agent lançable",
     versions: () => versionsDeSousAgent.filter((v) => v.lancable) },
 ];

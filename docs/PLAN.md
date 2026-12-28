@@ -2357,6 +2357,9 @@ Une PR par tranche.
   `code/` d'un projet) y ont droit ; en Prudent, la carte
   reste (décision de l'utilisateur).
   Limite : l'interface vérifie la PR, pas que la tâche écrite par l'agent porte sur elle.
+- 2026-12-28 · P5, suite · une relecture ne part seule qu'avec la version réglée pour le
+  `contradicteur` dans le menu du projet ; elle remplace celle que l'agent nomme, et rien de
+  réglé pose une carte (décision de l'utilisateur) · `test_relecture_pr` vu rouge puis vert.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 

@@ -149,17 +149,18 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
         niveau, categorie, lecture_seule=False) == module_niveaux.ACCORDER), raison
 
 
-def _version_du_projet(config, projet: str, agent: str, versions: list[dict]) -> tuple[Optional[dict], str]:
-    """La version sur laquelle proposer `agent` dans ce projet (O3), et la
-    phrase que la carte en dit ; sans version, la raison du refus. Une
+def _version_du_projet(config, projet: str, agent: str, versions: list[dict]) -> tuple[Optional[dict], str, bool]:
+    """La version sur laquelle proposer `agent` dans ce projet (O3), la
+    phrase que la carte en dit — sans version, la raison du refus —, et si
+    c'est bien celle que la personne a réglée. Une
     configuration illisible n'empêche pas de proposer : elle se dit."""
     # Comme la page du projet : un agent parti du coffre ne se propose pas.
     try:
         declares = [a.nom for a in vault.lister_agents(config.chemin_coffre)]
     except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
-        return None, f"Les agents du coffre ne se lisent pas : {exc}"
+        return None, f"Les agents du coffre ne se lisent pas : {exc}", False
     if agent not in declares:
-        return None, f"L'agent « {agent} » n'est pas déclaré par le coffre."
+        return None, f"L'agent « {agent} » n'est pas déclaré par le coffre.", False
     reglee = refus = ""
     try:
         if projet:
@@ -169,12 +170,12 @@ def _version_du_projet(config, projet: str, agent: str, versions: list[dict]) ->
     version, inutilisable = sous_agents.version_proposee(agent, reglee, versions)
     refus = refus or inutilisable
     if version is None:
-        return None, f"« {agent} » n'a aucune version lançable en sous-agent. {refus}".rstrip()
+        return None, f"« {agent} » n'a aucune version lançable en sous-agent. {refus}".rstrip(), False
     if reglee and not refus:
-        return version, f"Version proposée : celle réglée pour « {agent} » dans ce projet."
+        return version, f"Version proposée : celle réglée pour « {agent} » dans ce projet.", True
     return version, "Version proposée : celle par défaut. " + (refus or (
         f"Aucune n'est réglée pour « {agent} » dans ce projet." if projet
-        else "Cette conversation n'a pas de projet."))
+        else "Cette conversation n'a pas de projet.")), False
 
 
 class AgentsMixin:
@@ -465,10 +466,10 @@ class AgentsMixin:
                 return (f"« {proposee['nom']} » ne peut pas être lancée en sous-agent "
                         f"({proposee['raison']}). Versions lançables : {noms}."), True
         nomme = arguments.get("agent")
-        origine = ""
+        origine, reglee = "", False
         if not (isinstance(demandee, str) and demandee.strip()) and isinstance(nomme, str) and nomme.strip():
             try:
-                proposee, origine = _version_du_projet(self.deps.config, commun.projet_de(session), nomme.strip(), versions)
+                proposee, origine, reglee = _version_du_projet(self.deps.config, commun.projet_de(session), nomme.strip(), versions)
             except Exception:
                 self.deps.magasin.liberer_sous_agent(tour)
                 raise
@@ -476,6 +477,17 @@ class AgentsMixin:
                 self.deps.magasin.liberer_sous_agent(tour)
                 agents = ", ".join(dict.fromkeys(f"« {v['agent']} »" for v in versions if v["lancable"])) or "aucun"
                 return f"{origine} Agents lançables : {agents}.", True
+        elif arguments.get("relecture_pr") and proposee and proposee["agent"] == relectures_pr.AGENT:
+            # Décision du 2026-12-28 : une relecture de PR part avec la version
+            # réglée dans le menu, pas avec celle que l'agent a nommée.
+            try:
+                du_projet, phrase, reglee = _version_du_projet(
+                    self.deps.config, commun.projet_de(session), relectures_pr.AGENT, versions)
+            except Exception:
+                self.deps.magasin.liberer_sous_agent(tour)
+                raise
+            if reglee:
+                proposee, origine = du_projet, phrase
         carte = {
             "appelant": session.agent,
             "tache": tache.strip(),
@@ -489,7 +501,7 @@ class AgentsMixin:
         # lève pas : au moindre doute, la carte ordinaire, avec sa raison.
         relecture = None
         if arguments.get("relecture_pr"):  # vide ou nul : un modèle remplit parfois un champ facultatif
-            relecture = relectures_pr.juger(self.deps.config, session.niveau, proposee, arguments["relecture_pr"])
+            relecture = relectures_pr.juger(self.deps.config, session.niveau, proposee, arguments["relecture_pr"], reglee)
             carte["relecture"] = relecture.publique()
 
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):

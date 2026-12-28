@@ -69,7 +69,7 @@ class FauxGitHub(http.server.BaseHTTPRequestHandler):
 class Banc:
     """Un coffre jetable, le faux GitHub, et l'outil appelé comme par le pont."""
 
-    def __init__(self, dossier, lecture_seule=True):
+    def __init__(self, dossier, lecture_seule=True, reglee="relecteur"):
         self.coffre = os.path.join(dossier, "coffre")
         self.donnees = os.path.join(dossier, "donnees")
         FauxGitHub.reponse = None
@@ -84,6 +84,9 @@ class Banc:
         fiche(self.coffre, "assistant", False)
         self.versions = [version("relecteur", "contradicteur"), version("aide", "assistant")]
         self.config = types.SimpleNamespace(chemin_coffre=self.coffre, dossier_donnees=self.donnees, github_jeton="")
+        # Une relecture ne part seule qu'avec la version réglée dans le menu du projet.
+        if reglee:
+            configuration_projets.Registre(self.donnees).regler("essai", "contradicteur", reglee, "sous-agent")
         self.numero = 0
         self.liberes = []  # les tours rendus après un refus
 
@@ -253,7 +256,7 @@ def main():
 
     def demander():
         ensemble.wait()
-        resultats.append(relectures_pr.juger(b.config, "autonome", b.versions[0], PR).sans_carte)
+        resultats.append(relectures_pr.juger(b.config, "autonome", b.versions[0], PR, reglee=True).sans_carte)
 
     fils = [threading.Thread(target=demander) for _ in range(6)]
     [f.start() for f in fils]
@@ -288,7 +291,7 @@ def main():
     def choisie(r):
         return (r[2][0] if r[2] else {}).get("version_id")
 
-    b = banc()
+    b = banc(reglee=None)
     b.versions += [version("relecteur-2", "contradicteur"), version("x-mort", "assistant")]
     b.versions[-1]["outil"] = "acp:inconnu"
     reglages = configuration_projets.Registre(b.donnees)
@@ -362,7 +365,63 @@ def main():
              une_carte(b.proposer(nom=None, agent="assistant"))
              and une_carte(b.proposer(nom=None, agent="contradicteur", niveau="prudent")))
 
-    # 8. L'outil le dit à l'agent.
+    # 8. Décision du 2026-12-28 : une relecture part seule avec la version réglée
+    # dans le menu, et elle seule ; tout autre appel demande.
+    def part_avec(r, attendue):
+        return r[0] == sous_agents.ACCUSE_SANS_CARTE and r[3] == [attendue] and all(c["statut"] != "proposee" for c in r[2])
+
+    def deux_relecteurs(**k):
+        b = banc(**k)
+        b.versions.append(version("relecteur-2", "contradicteur"))
+        b.pr()
+        return b
+
+    b = deux_relecteurs(reglee="relecteur-2")
+    r = b.proposer(nom=None, agent="contradicteur")
+    verifier("relecture par l'agent seul : elle part avec la version réglée", part_avec(r, "relecteur-2"), str(r))
+    b = deux_relecteurs(reglee="relecteur-2")
+    r = b.proposer(nom="relecteur")
+    verifier("relecture qui nomme une autre version : c'est la version réglée qui part, et la carte le dit",
+             part_avec(r, "relecteur-2") and choisie(r) == "relecteur-2" and "réglée" in origine(r), str(r))
+    r = b.proposer(nom="relecteur")
+    verifier("… et si elle doit demander, la carte arrive aussi sur la version réglée",
+             une_carte(r) and choisie(r) == "relecteur-2" and "déjà" in raison(r), str(r))
+    for nom, plus in (("version nommée", {"nom": "relecteur"}), ("agent seul", {"nom": None, "agent": "contradicteur"})):
+        b = deux_relecteurs(reglee=None)
+        r = b.proposer(**plus)
+        verifier(f"rien de réglé, {nom} : une carte qui le dit, GitHub n'est pas interrogé",
+                 une_carte(r) and choisie(r) == "relecteur" and "réglée" in raison(r) and not FauxGitHub.demandes, str(r))
+        configuration_projets.Registre(b.donnees).regler("essai", "contradicteur", "relecteur", "sous-agent")
+        verifier("… et rien n'est compté", sans_carte(b.proposer(**plus)))
+    b = deux_relecteurs(reglee=None)
+    r = b.proposer(nom="relecteur-2")
+    verifier("rien de réglé : la carte garde la version nommée, pas celle par défaut",
+             une_carte(r) and choisie(r) == "relecteur-2", str(r))
+    b = deux_relecteurs(reglee="relecteur-2")
+    b.versions[-1]["outil"] = "acp:inconnu"
+    verifier("version réglée devenue non lançable : une carte, jamais un départ sur une autre", une_carte(r := b.proposer()), str(r))
+    b = deux_relecteurs()
+    verifier("conversation sans projet : une carte", une_carte(r := b.proposer(projet="")), str(r))
+    with open(os.path.join(b.donnees, configuration_projets.FICHIER), "w", encoding="utf-8") as f:
+        f.write("{abîmé")
+    verifier("configuration illisible : une carte", une_carte(r := b.proposer()), str(r))
+    b = deux_relecteurs()
+    configuration_projets.Registre.versions = lambda *a: 1 / 0
+    try:
+        b.proposer()
+        leve = False
+    except ZeroDivisionError:
+        leve = True
+    finally:
+        configuration_projets.Registre.versions = lire_les_versions
+    verifier("une panne pendant la lecture du réglage : rien ne part, le tour est libéré", leve and len(b.liberes) == 1, str((leve, b.liberes)))
+    for niveau in ("prudent", "confiance", "autonome"):
+        b = deux_relecteurs()
+        verifier(f"{niveau}, sans PR annoncée : une carte, même avec une version réglée",
+                 une_carte(b.proposer(reference=None, niveau=niveau))
+                 and une_carte(b.proposer(reference=None, nom=None, agent="contradicteur", niveau=niveau)))
+
+    # 9. L'outil le dit à l'agent.
     schema = sous_agents.schema_avec_versions([{"nom": "relecteur", "agent": "contradicteur"}, {"nom": "r2", "agent": "contradicteur"}])
     verifier("le schéma porte `agent`, facultatif, borné aux agents lançables, chacun une fois",
              schema["properties"].get("agent", {}).get("enum") == ["contradicteur"] and "agent" not in schema["required"], str(schema["properties"].get("agent")))

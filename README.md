@@ -345,7 +345,7 @@ python3 tests/test_version_par_defaut_orpheline_page.py    # le panneau Agents r
 python3 tests/test_fichier_pleine_largeur_page.py    # un fichier ouvert prend toute la largeur de sa colonne (US-71), page : les autres modules de la colonne sont masqués, pas déplacés — Chromium
 python3 tests/test_sous_agent_en_lecture.py        # les sous-agents : outil MCP servi par l'interface, carte, refus, contexte minimal hors du coffre, barrière d'écriture, arrêt, plafond de fond, file, redémarrage
 python3 tests/test_file_sous_agents_page.py        # la file des sous-agents vue par la page : rang affiché, compte rendu arrivé après la fin du tour (T2)
-python3 tests/test_relecture_pr.py               # la relecture d'une PR par le contradicteur part sans carte : PR ouverte, version pas encore relue, deux départs au plus ; au moindre doute, une carte (P5)
+python3 tests/test_relecture_pr.py               # la relecture d'une PR par le contradicteur part sans carte : PR ouverte, version pas encore relue, deux départs au plus, avec la version réglée dans le menu du projet ; au moindre doute, une carte (P5)
 python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-agent : fichiers lus, outils appelés, consommation, droit d'écrire d'une version
 python3 tests/test_t3c_ecriture_par_carte.py      # le niveau de la version dit le droit du sous-agent ; les barrières suivent le niveau ; la file, le réveil et le lanceur le portent
 python3 tests/test_niveaux_sous_agent.py       # les niveaux de sous-agent (prudent / confiance / autonome) : la case « peut écrire » disparaît, claude et vibe lançables, migration des versions, juge et barrières par niveau
