@@ -2286,12 +2286,12 @@ Une PR par tranche.
   *Focus de revue* : ancien réglage relu après la mise à jour ; cran de deux heures
   en cours au redémarrage ; niveau inconnu → Prudent. *Hors périmètre* : les niveaux
   de l'orchestrateur.
-- P4 — les mails. **Statut** : bloquée par P1. *User stories* : US-132. *Livre* : lire
-  sans carte, écrire ou envoyer avec. *Critères* : le résumé du matin arrive sans
+- P4 — les mails. **Statut** : en revue. *User stories* : US-132. *Livre* : lire
+  sans carte, écrire ou envoyer avec, et la carte dit à qui et quoi. *Critères* : le résumé du matin arrive sans
   carte ; un brouillon et un envoi en affichent une chacun. *Consomme* : P1.
   *Focus de revue* : outil de messagerie inconnu → carte ; pièce jointe ; double envoi.
   *Hors périmètre* : les autres services en ligne.
-- P5 — la relecture d'une PR. **Statut** : en revue. *User stories* : US-129. *Livre* : le
+- P5 — la relecture d'une PR. **Statut** : livrée (#387). *User stories* : US-129. *Livre* : le
   `contradicteur` part sans carte sur une PR ouverte à une version pas encore relue,
   deux fois au plus ; sinon, une carte. *Critères* : première version → départ visible
   au fil sans carte ; même version, troisième relecture, PR fermée → carte.
@@ -2324,6 +2324,13 @@ Une PR par tranche.
   modifications ; un secret distant garde sa carte ; un `bash -c` ou `bash -s` distant se
   lit ; la case « accès distant » n'ôte plus
   les cartes, elle n'ouvre que le réseau.
+- 2026-12-28 · P4 · les lectures passaient déjà sans carte et les envois en posaient déjà
+  une, mais elle ne disait que le nom de l'outil : elle dit maintenant le destinataire,
+  les copies, l'objet, les pièces jointes, et porte la demande entière · `test_mails` vu
+  rouge puis vert. Choix faits en route : en Prudent, lire garde sa carte ; en Autonome,
+  télécharger une pièce jointe passe ; ranger ou étiqueter un mail se demande ; une
+  demande identique déjà acceptée se signale ; un envoi sans réponse se dit incertain au
+  modèle. La carte des autres outils MCP d'un modèle direct montre aussi sa demande.
 - 2026-12-27 · P2 bis · la carte lisible · `test_carte_lisible` vu rouge puis vert, captures
   au téléphone. Choix faits en route : 20 000 caractères de commande montrés au plus, la
   coupure se dit hors du pli ; un modèle direct doit fournir une `explication`, son oubli

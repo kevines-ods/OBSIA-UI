@@ -723,6 +723,7 @@ class OutilsMcp:
                          "rawInput": valeurs},
             "options": _OPTIONS,
             "harnais": True,
+            "mcp": {"serveur": serveur, "outil": outil},
         }
         verdict = self.decider(demande, categorie)
         if verdict is not True:
@@ -732,7 +733,10 @@ class OutilsMcp:
         try:
             resultat = self.clients[serveur].appeler(outil, valeurs)
         except client_mcp.McpInjoignable as exc:
-            return f"Erreur : {exc}"
+            # La demande était partie : un mail sans réponse a pu être envoyé.
+            incertain = "" if categorie == "mcp_lecture" else (
+                " L'action a peut-être été faite : ne la refais pas, dis-le à la personne.")
+            return f"Erreur : {exc}{incertain}"
         # Le résultat est le texte que le modèle intègre à son contexte : au-delà
         # de la borne, il dévore la fenêtre de la conversation. Coupe au point
         # unique qui l'alimente (l'écran ne fait qu'afficher la trace, pas le

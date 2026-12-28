@@ -214,6 +214,9 @@ class Session:
     #: Les machines dont l'utilisateur a ouvert la consultation dans cette
     #: conversation (P2, US-133) : leur adresse, telle que `lecture_distante` la rend.
     machines_consultees: list[str] = field(default_factory=list)
+    #: L'empreinte des demandes d'outils MCP que l'utilisateur a acceptées (P4) : la
+    #: carte signale celle qui revient à l'identique.
+    demandes_acceptees: list[str] = field(default_factory=list)
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -266,6 +269,7 @@ class Session:
             niveau=niveaux.relire(d.get("niveau")),
             origine=d.get("origine", "") if isinstance(d.get("origine", ""), str) else "",
             machines_consultees=_noms(d.get("machines_consultees")),
+            demandes_acceptees=_noms(d.get("demandes_acceptees")),
         )
 
 
@@ -1130,6 +1134,13 @@ class MagasinDeSessions:
         sans carte dans cette conversation, redémarrage compris."""
         with self._verrou:
             session.machines_consultees += [m for m in machines if m not in session.machines_consultees]
+        self._sauvegarder(session)
+
+    def retenir_demande(self, session: Session, empreinte: str) -> None:
+        """L'utilisateur a accepté cette demande d'outil MCP."""
+        with self._verrou:
+            if empreinte not in session.demandes_acceptees:
+                session.demandes_acceptees.append(empreinte)
         self._sauvegarder(session)
 
     def decider_permission(

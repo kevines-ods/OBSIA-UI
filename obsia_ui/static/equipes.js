@@ -666,10 +666,12 @@ function rendreTour(tour, index, agentSession) {
         <div class="carte-titre"><strong>L'agent ${echapper(tour.agent || "")} demande votre accord</strong></div>
         ${ligneDeCarte("Pourquoi cette carte", p.motif || (p.niveau ? `au niveau ${p.niveau}, ce genre de demande attend votre accord` : ""))}
         ${p.commande ? ligneExplication(p.explication) : ligneDeCarte("Ce que l'agent veut faire", enUneLigne(p.titre, 200))}
+        ${(p.champs || []).map((c) => ligneDeCarte(echapper(c.libelle), c.texte)).join("")}
         ${chemins ? `<div>Fichiers : ${chemins}</div>` : ""}
         ${(p.consequences || []).map((c) => `<div class="action-motif">⚠ ${echapper(c)}</div>`).join("")}
         ${change ? `<div class="action-niveau">Demandée au niveau ${echapper(p.niveau)} ; la conversation est maintenant en ${echapper(dernierEtat.niveau)}.</div>` : ""}
         ${p.commande ? pliCommande(`p${index}c`, p.commande, p.commande_longueur) : ""}
+        ${p.contenu ? pliCommande(`p${index}d`, p.contenu, p.contenu_longueur, "demande") : ""}
         ${p.apercu ? pliInfos(`p${index}`, "Aperçu de la demande", `<pre class="action-apercu">${echapper(p.apercu)}</pre>`, p.apercu) : ""}
         <div>
           <button data-decision="refuser" data-permission="${attribut(p.id)}">Refuser</button>
@@ -936,11 +938,11 @@ function ligneExplication(explication) {
 }
 // Toujours née repliée, même courte. Une coupure se dit hors du pli : accepter
 // sans avoir pu tout lire est un choix, pas une surprise.
-function pliCommande(cle, commande, longueur) {
+function pliCommande(cle, commande, longueur, quoi = "commande") {
   const lignes = commande.split("\n").length;
   const coupee = longueur > commande.length
-    ? `<div class="action-motif">⚠ Commande trop longue pour être montrée en entier : ${commande.length.toLocaleString("fr-FR")} caractères sur ${longueur.toLocaleString("fr-FR")}.</div>` : "";
-  return `${coupee}<details class="pli-info" data-pli="${attribut(cle)}"${ouvertSi(cle)}><summary>Voir la commande (${lignes} ligne${lignes > 1 ? "s" : ""})</summary>`
+    ? `<div class="action-motif">⚠ ${quoi === "commande" ? "Commande" : "Demande"} trop longue pour être montrée en entier : ${commande.length.toLocaleString("fr-FR")} caractères sur ${longueur.toLocaleString("fr-FR")}.</div>` : "";
+  return `${coupee}<details class="pli-info" data-pli="${attribut(cle)}"${ouvertSi(cle)}><summary>Voir la ${quoi} (${lignes} ligne${lignes > 1 ? "s" : ""})</summary>`
     + `<pre class="action-apercu">${echapper(commande)}</pre></details>`;
 }
 

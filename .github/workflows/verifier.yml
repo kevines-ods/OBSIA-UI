@@ -450,6 +450,8 @@ jobs:
           # 2026-12-27 : une carte se lit sans être initié — raison, explication de
           # l'agent et conséquence visibles, commande repliée et entière.
           lancer python3 tests/test_carte_lisible.py
+          # P4 : un mail se lit sans carte ; un envoi dit à qui et quoi, un doublon se signale.
+          lancer python3 tests/test_mails.py
           # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
           # liens refusés, un commit par agent, aucun jeton de l'interface remis.
           lancer python3 tests/test_commiter.py

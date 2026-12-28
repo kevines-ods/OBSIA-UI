@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import acces, actions_importantes, arbitre_reseau, bornes, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -1925,6 +1925,10 @@ class SessionsMixin:
         permission["consequences"] = consequences if statut == "en_attente" else []
         permission["motif"] = motif if statut == "en_attente" else ""
         permission["niveau"] = niveau
+        empreinte = ""
+        if categorie_imposee is not None and statut == "en_attente":
+            empreinte = carte_mcp.empreinte(demande)
+            permission.update(carte_mcp.decrire(demande, categorie, empreinte in session.demandes_acceptees))
         if statut == "en_attente":
             # T4-3 : le tour va attendre un accord — le téléphone sonne
             # maintenant, car `demander_permission` ne rend la main qu'une fois
@@ -1938,5 +1942,7 @@ class SessionsMixin:
         # Seul un « oui » de la personne ouvre, jamais un accord d'office.
         if accord is True and statut == "en_attente" and a_ouvrir:
             self.deps.magasin.ouvrir_machines(session, a_ouvrir)
+        if accord is True and empreinte:
+            self.deps.magasin.retenir_demande(session, empreinte)
         return accord
 
