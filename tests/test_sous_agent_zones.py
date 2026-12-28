@@ -210,6 +210,25 @@ verifier(
     accorde(True, demande("edit", au_travail("a.md"), au_travail("docs", "a.md"))),
 )
 
+# opencode v2.0.32 nomme les deux lieux ; un agent qui ne nommerait la destination
+# que dans `rawInput`, à la racine ou fichier par fichier, est jugé pareil.
+for niveau in ("confiance", "autonome"):
+    for cle in ("movePath", "move_path"):
+        for legende, brut in (
+            ("à la racine", lambda vise: {"filePath": au_travail("a.md"), cle: vise}),
+            ("dans files[]", lambda vise: {"files": [{"filePath": au_travail("c.md")},
+                                                     {"filePath": au_travail("a.md"), cle: vise}]}),
+        ):
+            for ou, vise in (("le coffre", chemin("SAVOIRS", "a.md")), ("ailleurs", "/tmp/ailleurs.md")):
+                verifier(
+                    f"{niveau} : déplacer vers {ou} est refusé ({cle} {legende})",
+                    not accorde(niveau, demande("edit", au_travail("a.md"), brut=brut(vise))),
+                )
+            verifier(
+                f"{niveau} : déplacer dans le worktree reste accordé ({cle} {legende})",
+                accorde(niveau, demande("edit", au_travail("a.md"), brut=brut(au_travail("b.md")))),
+            )
+
 # ---- la barrière doit régler TOUTES les catégories d'écriture ----------------
 # opencode v2.0.32 range apply_patch dans une catégorie `patch`, distincte de
 # write/edit : laissée non réglée, elle écrivait et déplaçait sans demande.

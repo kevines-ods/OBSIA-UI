@@ -467,6 +467,7 @@ def juger(
 #: quand il est là.
 _CLES_DE_CHEMIN = (
     "file_path", "filePath", "path", "source", "destination", "new_path", "newPath", "target",
+    "movePath", "move_path",
 )
 
 
@@ -476,7 +477,9 @@ def chemins_demandes(demande: dict) -> list[str]:
     Lit `toolCall.locations[].path` (le protocole y met les fichiers concernés)
     **et** les clés de `toolCall.rawInput` : la première forme est la bonne, la
     seconde existe parce qu'un agent qui oublie `locations` ne doit pas se
-    retrouver, pour autant, au-dessus de la règle des zones. Une demande qui
+    retrouver, pour autant, au-dessus de la règle des zones. Un patch à
+    plusieurs fichiers peut les détailler dans `rawInput.files`, destination
+    d'un déplacement comprise (`movePath`) : lus aussi. Une demande qui
     ne nomme **aucun** chemin ne touche aucun fichier connu : c'est à
     l'appelant de dire ce qu'il en fait (cf. server.py) — cette fonction ne
     juge pas.
@@ -493,10 +496,12 @@ def chemins_demandes(demande: dict) -> list[str]:
                 trouves.append(chemin)
     entree = outil.get("rawInput")
     if isinstance(entree, dict):
-        for cle in _CLES_DE_CHEMIN:
-            chemin = entree.get(cle)
-            if isinstance(chemin, str) and chemin and chemin not in trouves:
-                trouves.append(chemin)
+        fichiers = entree.get("files")
+        for porteur in [entree] + (fichiers if isinstance(fichiers, list) else []):
+            for cle in _CLES_DE_CHEMIN if isinstance(porteur, dict) else ():
+                chemin = porteur.get(cle)
+                if isinstance(chemin, str) and chemin and chemin not in trouves:
+                    trouves.append(chemin)
     return trouves
 
 
