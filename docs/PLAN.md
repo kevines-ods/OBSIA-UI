@@ -2286,7 +2286,7 @@ Une PR par tranche.
   *Focus de revue* : ancien réglage relu après la mise à jour ; cran de deux heures
   en cours au redémarrage ; niveau inconnu → Prudent. *Hors périmètre* : les niveaux
   de l'orchestrateur.
-- P4 — les mails. **Statut** : en revue. *User stories* : US-132. *Livre* : lire
+- P4 — les mails. **Statut** : livrée (#390). *User stories* : US-132. *Livre* : lire
   sans carte, écrire ou envoyer avec, et la carte dit à qui et quoi. *Critères* : le résumé du matin arrive sans
   carte ; un brouillon et un envoi en affichent une chacun. *Consomme* : P1.
   *Focus de revue* : outil de messagerie inconnu → carte ; pièce jointe ; double envoi.
@@ -2298,7 +2298,7 @@ Une PR par tranche.
   *Focus de revue* : état de la PR illisible → carte ; deux demandes simultanées ;
   relecture en échec, comptée ou non. *Hors périmètre* : le `visionnaire`.
   *Bloquée par* : aucune.
-- P6 — les tâches planifiées. **Statut** : bloquée par P1. *User stories* : US-130,
+- P6 — les tâches planifiées. **Statut** : en revue. *User stories* : US-130,
   US-131. *Livre* : une action importante est refusée et notée, la tâche continue ;
   une exception s'autorise d'avance, pour une tâche. *Critères* : le compte rendu cite
   le refus ; l'exception d'une tâche ne vaut pas pour une autre ; plus aucune tâche ne
@@ -2360,6 +2360,15 @@ Une PR par tranche.
 - 2026-12-28 · P5, suite · une relecture ne part seule qu'avec la version réglée pour le
   `contradicteur` dans le menu du projet ; elle remplace celle que l'agent nomme, et rien de
   réglé pose une carte (décision de l'utilisateur) · `test_relecture_pr` vu rouge puis vert.
+- 2026-12-28 · P6 · le planificateur lance l'interface, qui lance `claude` en mode `dontAsk`
+  avec un crochet qui juge chaque action ; les refus sont écrits après le rapport, par
+  l'interface et non par le modèle · `test_taches_planifiees` vu rouge puis vert, 32 cassures
+  sur 32, deux tâches essayées avec le vrai Claude. Choix faits en route : les exceptions vivent
+  aux données de l'interface, hors de portée d'un agent qui écrit dans le coffre ; un secret
+  ne s'autorise pas ; ni MCP ni sous-agent dans une tâche ; lancée deux fois, la seconde ne
+  part pas. Une tâche passe en service quand sa commande de lancement change
+  (`docs/DEPLOIEMENT.md`), pas à la fusion. Limite : une action importante cachée dans un
+  script ne se voit pas, comme en conversation.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 

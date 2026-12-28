@@ -454,6 +454,9 @@ jobs:
           lancer python3 tests/test_carte_lisible.py
           # P4 : un mail se lit sans carte ; un envoi dit à qui et quoi, un doublon se signale.
           lancer python3 tests/test_mails.py
+          # P6 : une tâche planifiée refuse et note une action importante, puis continue ;
+          # une exception s'écrit d'avance, pour une seule tâche.
+          lancer python3 tests/test_taches_planifiees.py
           # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
           # liens refusés, un commit par agent, aucun jeton de l'interface remis.
           lancer python3 tests/test_commiter.py
