@@ -3,6 +3,8 @@
 L'agent **demande** (`relecture_pr` de l'outil `proposer_sous_agent`), l'interface
 **vérifie** : la PR est sur un dépôt du coffre, ouverte, et sa version — le commit
 de tête, lu chez GitHub — n'a pas encore été relue ; deux départs au plus par PR.
+Elle ne part seule qu'avec la version réglée pour le contradicteur dans le menu du
+projet (décision du 2026-12-28) : rien de réglé, une carte.
 Une conversation en Prudent garde toujours sa carte.
 Tout le reste, et tout doute, pose la carte ordinaire, qui dit pourquoi.
 
@@ -150,8 +152,10 @@ def _reserver(chemin: str, pr: str, version: str) -> int:
         return len(relectures[pr])
 
 
-def juger(config, niveau: object, version_agent: dict | None, reference: object) -> Jugement:
-    """Le départ peut-il se passer de carte ? S'il le peut, il est déjà compté."""
+def juger(config, niveau: object, version_agent: dict | None, reference: object,
+           reglee: bool) -> Jugement:
+    """Le départ peut-il se passer de carte ? S'il le peut, il est déjà compté.
+    `reglee` : `version_agent` est celle que la personne a réglée dans ce projet."""
     pr = version = ""
     try:
         depot, numero = lire_reference(reference)
@@ -162,6 +166,8 @@ def juger(config, niveau: object, version_agent: dict | None, reference: object)
             raise Doute("la conversation est en Prudent, où tout se demande")
         if (version_agent or {}).get("agent") != AGENT:
             raise Doute(f"seul le {AGENT} relit une PR sans carte")
+        if not reglee:
+            raise Doute(f"aucune version utilisable n'est réglée pour le {AGENT} dans le menu du projet")
         if not vault.lire_agent(config.chemin_coffre, AGENT).read_only:
             raise Doute(f"la fiche du {AGENT} n'est pas en lecture seule")
         ouverte, version = etat_de_la_pr(depot, numero, config.github_jeton)

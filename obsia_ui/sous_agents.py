@@ -387,12 +387,13 @@ SCHEMA = {
         "agent": {"type": "string", "description": (
             "l'agent proposé, quand la personne n'a pas nommé de version : sans `version`, la carte "
             "arrive sur celle que le projet a réglée pour cet agent, sinon sur sa version par défaut. "
-            "Ignoré si `version` est donnée")},
+            "Ignoré si `version` est donnée. À préférer : ne nommer une `version` que si la personne la demande")},
         "relecture_pr": {"type": "string", "description": (
             "seulement pour faire relire une PR par le contradicteur : la PR, sous la forme "
-            "« propriétaire/dépôt#numéro ». Avec une `version` du contradicteur, ou lui pour `agent`, une PR ouverte et "
-            "une version pas encore relue, la relecture part sans validation, deux fois au plus "
-            "par PR et jamais en Prudent ; sinon une carte est posée")},
+            "« propriétaire/dépôt#numéro ». Avec lui pour `agent`, une PR ouverte et un commit pas encore relu, la relecture "
+            "part sans validation avec la version réglée dans le menu du projet — une `version` nommée "
+            "est remplacée par elle —, deux fois au plus par PR et jamais en Prudent ; sinon, ou si "
+            "rien n'est réglé, une carte est posée")},
     },
     "required": ["tache"],
 }
