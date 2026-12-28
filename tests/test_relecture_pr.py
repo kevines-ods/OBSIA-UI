@@ -85,6 +85,7 @@ class Banc:
         self.versions = [version("relecteur", "contradicteur"), version("aide", "assistant")]
         self.config = types.SimpleNamespace(chemin_coffre=self.coffre, dossier_donnees=self.donnees, github_jeton="")
         self.numero = 0
+        self.liberes = []  # les tours rendus après un refus
 
     def pr(self, etat="open", sha=V1, brut=None, code=200):
         FauxGitHub.reponse = None if etat is None else (
@@ -95,7 +96,7 @@ class Banc:
         self.numero += 1
         poses, lances = [], []
         pupitre = sous_agents.Pupitre(self.donnees)
-        magasin = types.SimpleNamespace(reserver_sous_agent=lambda t: True, liberer_sous_agent=lambda t: None,
+        magasin = types.SimpleNamespace(reserver_sous_agent=lambda t: True, liberer_sous_agent=self.liberes.append,
                                         poser_sous_agent=lambda s, t, c: poses.append(dict(c)))
         registre = types.SimpleNamespace(lister=lambda: self.versions,
                                          obtenir=lambda i: next((v for v in self.versions if v["id"] == i), None))
@@ -313,6 +314,7 @@ def main():
     r = b.proposer(reference=None, nom=None, agent="inconnu")
     verifier("un agent sans version lançable : une erreur qui dit quoi proposer, aucune carte",
              r[1] and not r[2] and "inconnu" in r[0] and "contradicteur" in r[0], str(r))
+    verifier("… et le tour est libéré : une autre proposition reste possible", len(b.liberes) == 1, str(b.liberes))
     r = b.proposer(reference=None, nom=None, agent=["contradicteur"])
     verifier("un agent qui n'est pas un texte est ignoré", une_carte(r) and choisie(r) == "", str(r))
     with open(os.path.join(b.donnees, configuration_projets.FICHIER), "w", encoding="utf-8") as f:
