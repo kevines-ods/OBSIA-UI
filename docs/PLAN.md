@@ -2338,10 +2338,11 @@ Une PR par tranche.
   sous-agent en lecture seule garde une carte par commande.
 - 2026-12-28 · P5 · l'agent annonce la PR (`relecture_pr`), l'interface lit son état chez
   GitHub (jeton en lecture seule facultatif, jamais la session `gh`) et tient le compte dans `relectures-pr.json` ; au moindre doute, une carte qui dit
-  pourquoi · `test_relecture_pr`, 20 cassures sur 20. Choix faits en route : le compte est
+  pourquoi · `test_relecture_pr`, 21 cassures sur 21. Choix faits en route : le compte est
   celui des départs, donc une relecture en échec ou arrêtée ne repart pas sans clic ; un
   départ validé à la main compte aussi ; seuls les dépôts clonés dans le coffre (`OBSIA/`,
-  `code/` d'un projet) y ont droit ; l'exception vaut à tout niveau, Prudent compris.
+  `code/` d'un projet) y ont droit ; en Prudent, la carte
+  reste (décision de l'utilisateur).
   Limite : l'interface vérifie la PR, pas que la tâche écrite par l'agent porte sur elle.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)

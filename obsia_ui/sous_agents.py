@@ -388,7 +388,7 @@ SCHEMA = {
             "seulement pour faire relire une PR par le contradicteur : la PR, sous la forme "
             "« propriétaire/dépôt#numéro ». Avec une `version` du contradicteur, une PR ouverte et "
             "une version pas encore relue, la relecture part sans validation, deux fois au plus "
-            "par PR ; sinon une carte est posée")},
+            "par PR et jamais en Prudent ; sinon une carte est posée")},
     },
     "required": ["tache"],
 }

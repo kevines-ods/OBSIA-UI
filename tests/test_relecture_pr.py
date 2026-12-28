@@ -148,8 +148,15 @@ def banc(**k):
 
 
 def main():
-    # 1. Première version : départ visible, sans carte, à tout niveau.
-    for niveau in ("prudent", "confiance", "autonome"):
+    # 1. Première version : départ visible, sans carte — sauf en Prudent.
+    for niveau in ("prudent", "inconnu", ""):
+        b = banc()
+        b.pr()
+        r = b.proposer(niveau=niveau)
+        verifier(f"niveau {niveau!r} : tout se demande, une carte qui le dit, GitHub n'est pas interrogé",
+                 une_carte(r) and "Prudent" in raison(r) and not FauxGitHub.demandes, str(r))
+        verifier("… et rien n'est compté", sans_carte(b.proposer(niveau="autonome")))
+    for niveau in ("confiance", "autonome"):
         b = banc()
         b.pr()
         r = b.proposer(niveau=niveau)
@@ -244,7 +251,7 @@ def main():
 
     def demander():
         ensemble.wait()
-        resultats.append(relectures_pr.juger(b.config, b.versions[0], PR).sans_carte)
+        resultats.append(relectures_pr.juger(b.config, "autonome", b.versions[0], PR).sans_carte)
 
     fils = [threading.Thread(target=demander) for _ in range(6)]
     [f.start() for f in fils]

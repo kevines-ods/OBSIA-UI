@@ -3,6 +3,7 @@
 L'agent **demande** (`relecture_pr` de l'outil `proposer_sous_agent`), l'interface
 **vérifie** : la PR est sur un dépôt du coffre, ouverte, et sa version — le commit
 de tête, lu chez GitHub — n'a pas encore été relue ; deux départs au plus par PR.
+Une conversation en Prudent garde toujours sa carte.
 Tout le reste, et tout doute, pose la carte ordinaire, qui dit pourquoi.
 
 Le compte vit dans `relectures-pr.json`, au dossier de données : `{PR: [versions]}`.
@@ -24,7 +25,7 @@ import threading
 import urllib.request
 from dataclasses import asdict, dataclass
 
-from . import ntfy, vault
+from . import niveaux, ntfy, vault
 from .chantiers import DOSSIER_PROJETS
 
 FICHIER = "relectures-pr.json"
@@ -149,7 +150,7 @@ def _reserver(chemin: str, pr: str, version: str) -> int:
         return len(relectures[pr])
 
 
-def juger(config, version_agent: dict | None, reference: object) -> Jugement:
+def juger(config, niveau: object, version_agent: dict | None, reference: object) -> Jugement:
     """Le départ peut-il se passer de carte ? S'il le peut, il est déjà compté."""
     pr = version = ""
     try:
@@ -157,6 +158,8 @@ def juger(config, version_agent: dict | None, reference: object) -> Jugement:
         if depot not in depots_du_coffre(config.chemin_coffre):
             raise Doute("la PR n'est pas sur un dépôt du coffre")
         pr = f"{depot}#{numero}"
+        if niveaux.normaliser(niveau) == "prudent":
+            raise Doute("la conversation est en Prudent, où tout se demande")
         if (version_agent or {}).get("agent") != AGENT:
             raise Doute(f"seul le {AGENT} relit une PR sans carte")
         if not vault.lire_agent(config.chemin_coffre, AGENT).read_only:

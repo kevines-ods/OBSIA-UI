@@ -434,7 +434,7 @@ class AgentsMixin:
         # lève pas : au moindre doute, la carte ordinaire, avec sa raison.
         relecture = None
         if arguments.get("relecture_pr"):  # vide ou nul : un modèle remplit parfois un champ facultatif
-            relecture = relectures_pr.juger(self.deps.config, proposee, arguments["relecture_pr"])
+            relecture = relectures_pr.juger(self.deps.config, session.niveau, proposee, arguments["relecture_pr"])
             carte["relecture"] = relecture.publique()
 
         def lancer(dossier: str, version_id: str, demande: Optional[dict] = None):
