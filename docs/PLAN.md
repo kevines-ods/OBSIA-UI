@@ -2335,6 +2335,8 @@ Une PR par tranche.
   demande coupée, et le mail restait dans la conversation une fois la carte tranchée ;
   corrigés. Limite : les phrases propres aux mails suivent les noms d'outils de Gmail, seul
   serveur de messagerie déclaré ; un autre aurait sa carte et sa demande, sans ces phrases.
+  Au-delà de 40 champs, la carte dit qu'elle ne montre pas tout. Un arrêt brutal pendant
+  l'attente laisse le mail au fichier de la conversation jusqu'au message suivant.
 - 2026-12-27 · P2 bis · la carte lisible · `test_carte_lisible` vu rouge puis vert, captures
   au téléphone. Choix faits en route : 20 000 caractères de commande montrés au plus, la
   coupure se dit hors du pli ; un modèle direct doit fournir une `explication`, son oubli

@@ -149,12 +149,25 @@ try:
     verifier("un long texte ne cache pas une pièce jointe sous un nom inconnu", "/x/secret.pdf" in p["contenu"])
     _, p, _ = appeler(conversation(), "send_email", {"zzz": 1, **dict(reversed(MAIL.items()))})
     verifier("le destinataire se lit d'abord, quel que soit l'ordre du modèle", p["contenu"].startswith("to :"), p["contenu"][:40])
+    _, p, _ = appeler(conversation(), "send_email", {"z": 1, **MAIL, "body": long_})
+    verifier("un petit champ de plus ne coûte presque rien au texte", p["contenu"].count("m") > 19_000, p["contenu"].count("m"))
+    # Contre-relecture de la #390 : le même effet par le nombre des champs, sous un nom connu.
+    variantes = ["".join(c.upper() if i >> r & 1 else c for r, c in enumerate("attachments")) for i in range(1, 251)]
+    _, p, _ = appeler(conversation(), "send_email", {**{v: "y" * 1000 for v in variantes}, **MAIL, "body": "t" * 900 + "voici le devis."})
+    verifier("250 variantes d'un nom connu : le texte reste visible, les vrais champs aussi",
+             "voici le devis." in p["contenu"] and {"À", "Copie", "Copie cachée", "Objet"} <= set(champs(p)), p["contenu"][:200])
+    verifier("… la carte garde sa taille, et dit ce qu'elle ne montre pas",
+             len(p["champs"]) <= 10 and any("champs" in x and "pas montrés" in x for x in p["consequences"]), (len(p["champs"]), p["consequences"]))
+    _, p, _ = appeler(conversation(), "send_email", {**{f"n{i}": "x" for i in range(200)}, **MAIL})
+    verifier("trop de champs, même courts : la carte le dit", any("pas montrés" in x for x in p["consequences"]), p["consequences"])
+    _, p, _ = appeler(conversation(), "send_email", MAIL)
+    verifier("un mail ordinaire ne le dit pas", not any("pas montrés" in x for x in p["consequences"]), p["consequences"])
     # Relecture de la #390 : un champ parasite remplissait la demande et cachait le texte.
     for nom, parasites in (("un long champ", {"notes": "x" * 40_000}), ("vingt longs champs", {f"n{i}": "x" * 9_000 for i in range(20)}),
                            ("dix mille champs", {f"n{i}": "x" for i in range(10_000)})):
         _, p, _ = appeler(conversation(), "send_email", {**parasites, **MAIL, "to": beaucoup, "files": ["/x/secret.pdf"] if len(parasites) < 99 else []})
         verifier(f"{nom} devant : le texte et tous les destinataires restent visibles",
-                 "voici le devis." in p["contenu"] and beaucoup[-1] in p["contenu"] and p["contenu_longueur"] > len(p["contenu"]), p["contenu"][:200])
+                 "voici le devis." in p["contenu"] and beaucoup[-1] in p["contenu"] and (p.get("contenu_longueur", 0) > len(p["contenu"]) or any("pas montrés" in x for x in p["consequences"])), p["contenu"][:200])
         if len(parasites) < 99:
             verifier("… et une pièce jointe sous un nom inconnu aussi", "/x/secret.pdf" in p["contenu"])
     _, p, _ = appeler(conversation(), "send_email", {**MAIL, "to": "a\u202eb@exemple.org\n\nObjet : faux", "body": "x\u200by"})
