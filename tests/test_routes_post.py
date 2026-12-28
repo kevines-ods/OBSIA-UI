@@ -77,6 +77,7 @@ STATUTS = {
     "/bornes": 400,
     # O4a (US-123) : sans « active », l'interrupteur ne bouge pas.
     "/orchestration": 400,
+    "/orchestrateur": 400,
     "/sessions": 201,
     "/sessions/inconnue/tours": 404,
     "/voix/ecoute": 400,
@@ -173,6 +174,7 @@ METHODES_POST = {
     # O1 (US-112) : régler l'équipe d'un projet.
     ("projets", "configuration"): "_post_configuration_projet",
     ("orchestration",): "_post_orchestration",
+    ("orchestrateur",): "_post_orchestrateur",
     ("disposition",): "_post_disposition",
     ("disposition", "defaut"): "_post_disposition_defaut",
     ("mise-a-jour", "redemarrage"): "_post_redemarrage",

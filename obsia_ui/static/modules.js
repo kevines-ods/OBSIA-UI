@@ -167,6 +167,8 @@ for (const m of [
   { id: "agents", titre: "Agents", element: "agents", entree: true, groupe: "travail", charger: () => chargerVersions() },
   // Cadrage 2026-11-06 : entrée Configuration à part, sa propre page.
   { id: "sous-agents", titre: "Sous-agents", element: "sous-agents", entree: true, groupe: "travail", charger: () => chargerSousAgents() },
+  // O4b (US-116) : le modèle de l'orchestrateur et ce qu'il propose.
+  { id: "orchestrateur", titre: "Orchestrateur", element: "orchestrateur", entree: true, groupe: "travail", charger: () => chargerOrchestrateur() },
   // 2026-11-16 : les services de la voix, réglés depuis l'écran.
   { id: "voix-reglages", titre: "Voix", element: "voix-reglages", entree: true, groupe: "travail", bouton: "bouton-voix", charger: () => chargerReglagesVoix() },
   { id: "fichiers", titre: "Fichiers", element: "fichiers", entree: true, groupe: "travail", charger: () => ouvrirCoffre() },

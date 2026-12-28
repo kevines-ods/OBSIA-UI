@@ -10,7 +10,8 @@ offerts dans le même appel la grammaire est refusée (400) ; avec
      (`tool_choice: none`). Sans schéma, la requête ne change pas.
 
 *Les cas 2 et 3 éprouvaient la boucle d'équipe, retirée en O0 (2026-12-22).
-Le schéma imposé reste : le cycle de l'orchestrateur (O4) s'en servira.*
+Le schéma imposé reste : le cycle de l'orchestrateur (O4b) s'en sert ; ses cas
+sont dans `cas_orchestrateur.py`.*
 
 Usage : python3 tests/test_registre_impose.py
 """
@@ -87,6 +88,8 @@ def main():
     serveur_openai, port = fake_openai.demarrer()
     try:
         fournisseur(port)
+        import cas_orchestrateur
+        cas_orchestrateur.lancer(verifier)
     finally:
         serveur_openai.shutdown()
         serveur_openai.server_close()

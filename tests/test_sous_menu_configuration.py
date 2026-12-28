@@ -67,7 +67,7 @@ def main():
         if not verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and m, sortie.stderr.strip()[-300:]):
             return
         ORDRE_MENU = ["§Pendant le travail", "bouton-contexte", "bouton-agents", "bouton-sous-agents",
-                      "bouton-voix", "bouton-fichiers", "bouton-terminal",
+                      "bouton-orchestrateur", "bouton-voix", "bouton-fichiers", "bouton-terminal",
                       "§Réglés une fois", "bouton-fournisseurs", "bouton-mcp", "bouton-appairer", "bouton-installer", "bouton-mise-a-jour",
                       "bouton-tests", "bouton-apparence", "bouton-orchestration"]
         entrees = ["bouton-contexte", "bouton-mcp", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"]

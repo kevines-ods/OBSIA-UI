@@ -15,7 +15,7 @@ from http.server import ThreadingHTTPServer
 
 from . import (isolation, efforts as module_efforts, disposition as module_disposition,
                arbitre_reseau, fournisseurs as module_fournisseurs, garde_memoire, ntfy, relais as module_relais, ssh_admin as module_ssh_admin,
-               deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, reserve_acp, sous_agents, terminal,
+               deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, orchestrateur, reserve_acp, sous_agents, terminal,
                tests_suites as module_tests, versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
@@ -146,6 +146,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # Le gestionnaire lit ce qu'il lui faut sur le serveur qui l'emploie ;
     # aucune requête n'est servie à ce moment.
     serveur.dependances = dependances
+    dependances.orchestrateur = orchestrateur.Guetteur(dependances)
+    dependances.orchestrateur.demarrer()
     # Phase 23 : arrêter l'interface referme les ponts gardés.
     fermer_serveur = serveur.server_close
 
@@ -153,6 +155,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
     def server_close():
         garde.arreter()
+        dependances.orchestrateur.arreter()
         pupitre.tout_arreter()
         reserve.tout_fermer()
         relais.arreter()
