@@ -145,6 +145,62 @@ try {
   emettre({ scenario: "seuils", seuils, alertes: { dessus: await alerte(50, 110000), dessous: await alerte(50, 90000), sans: await alerte(null, 110000), plein: await alerte(50, 190000) },
     coupure: await evaluer(`(() => { const d = document.createElement("div"); d.innerHTML = coupureEnHtml({ coupure: "Contexte <img src=x> réinitialisé" }); return { texte: d.textContent, images: d.querySelectorAll("img").length, vide: coupureEnHtml({}) }; })()`) });
 
+  // O4a : l'orchestrateur du projet, et l'interrupteur global.
+  const ORCHESTRATEUR = "#page-projet details[data-section-projet='orchestrateur']";
+  const relire = () => evaluer(`(() => { const d = document.querySelector("${ORCHESTRATEUR}"); if (!d) return null;
+    return { valeurs: ["niveau", "priorite", "carnets_actifs_max"].map((c) => d.querySelector("[name=" + c + "]").value), niveaux: [...d.querySelectorAll("select option")].map((x) => x.value),
+      ouvert: d.open, texte: d.textContent.replace(/\\s+/g, " ") }; })()`);
+  const saisir = async (valeurs) => {
+    await evaluer(`(() => { const f = document.querySelector("${ORCHESTRATEUR} form"); if (!f) return; for (const [c, v] of Object.entries(${JSON.stringify(valeurs)})) f.elements[c].value = v; f.requestSubmit(); })()`);
+    await attendre(400);
+    return relire();
+  };
+  const serveur = () => evaluer(`appel("GET", "/projets/configuration?projet=alpha").then((c) => [c.niveau, c.priorite, c.carnets_actifs_max])`);
+  await clic(ORCHESTRATEUR + " > summary");
+  await attendre(150);
+  const releves = { avant: await relire(), regle: await saisir({ niveau: "observateur", priorite: "4", carnets_actifs_max: "2" }) };
+  const garde = await serveur();
+  // Un autre appareil change le niveau pendant que cette page montre l'ancien.
+  await evaluer(`appel("POST", "/projets/configuration", { projet: "alpha", niveau: "non_suivi" }).catch(() => {})`);
+  await evaluer(`(() => { const vrai = window.fetch; window.fetch = (u, o) => { if (o && o.method === "POST") window.dernierEnvoi = Object.keys(JSON.parse(o.body)).sort(); return vrai(u, o); }; window.rendreFetch = () => { window.fetch = vrai; }; })()`);
+  await saisir({ priorite: "5" });
+  const envoi = await evaluer(`window.dernierEnvoi || null`);
+  await evaluer(`rendreFetch()`);
+  const apresAutre = await serveur();
+  const interrupteur = () => evaluer(`(() => { const b = document.getElementById("bouton-orchestration"); return b && { role: b.getAttribute("role"), coche: b.getAttribute("aria-checked"), presse: b.getAttribute("aria-pressed"), texte: b.textContent.trim(), groupe: b.parentElement.id, menu: !document.getElementById("menu-configuration").hidden }; })()`);
+  const menu = async () => { await clic("#bouton-configuration"); await attendre(300); };
+  const mentions = async () => {
+    await clic("button[data-regler-projet]");
+    await equipeAffichee();
+    await attendre(150);
+    return evaluer(`[...document.querySelectorAll("#page-projet details[data-section-projet]")].filter((d) => d.textContent.includes("Orchestration éteinte")).map((d) => d.dataset.sectionProjet)`);
+  };
+  await menu();
+  const bouton = { avant: await interrupteur() };
+  await clic("#bouton-orchestration");
+  await attendre(300);
+  bouton.eteint = await interrupteur();
+  await menu();
+  const dites = { eteint: await mentions() };
+  await evaluer(`appel("POST", "/orchestration", { active: true }).catch(() => {})`);
+  await menu();
+  bouton.relu = await interrupteur();
+  await menu();
+  dites.allume = await mentions();
+  await ecran(390, 844, true);
+  await clic(ORCHESTRATEUR + " > summary");
+  await attendre(150);
+  const telephone = await evaluer(`[...document.querySelectorAll("${ORCHESTRATEUR} select, ${ORCHESTRATEUR} input, ${ORCHESTRATEUR} form button")].map((x) => x.getBoundingClientRect().height)`);
+  await evaluer(`fermerTiroir()`);
+  await menu();
+  telephone.push(await evaluer(`document.getElementById("bouton-orchestration")?.getBoundingClientRect().height || 0`));
+  await menu();
+  await ecran(1280, 800, false);
+  await attendre(200);
+  await clic("button[data-regler-projet]");
+  await equipeAffichee();
+  emettre({ scenario: "orchestrateur", releves, serveur: garde, envoi, apresAutre, bouton, mentions: dites, telephone });
+
   // Le nom du projet, en haut.
   await evaluer(`fermerTiroir()`);
   await clic("#projet-courant");

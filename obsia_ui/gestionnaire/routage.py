@@ -23,7 +23,12 @@ Routes :
                                   version sur laquelle un carnet s'ouvrira
   POST /projets/configuration     règle un agent de l'équipe (US-112) : {"projet",
                                   "agent", "version"} — version vide : le retire ;
-                                  rangée au dossier de données, jamais au coffre
+                                  rangée au dossier de données, jamais au coffre ;
+                                  ou des réglages simples : {"projet",
+                                  "seuil_reinitialisation"?, "niveau"?,
+                                  "priorite"?, "carnets_actifs_max"?}
+  GET  /orchestration             l'interrupteur global (US-123) : {active, erreur}
+  POST /orchestration             l'allume ou l'éteint : {"active": bool}
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement
@@ -149,6 +154,7 @@ ROUTES_GET = {
     tuple(["chantiers"]): "_get_chantiers",
     tuple(["chantiers", "carnet"]): "_get_carnet",
     tuple(["projets", "configuration"]): "_get_configuration_projet",
+    tuple(["orchestration"]): "_get_orchestration",
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["favoris"]): "_get_favoris",
     tuple(["sessions"]): "_get_sessions",
@@ -180,6 +186,7 @@ ROUTES_POST = {
     tuple(["voix", "test"]): "_post_test_voix",
     tuple(["chantiers", "deplie"]): "_post_deplie",
     tuple(["projets", "configuration"]): "_post_configuration_projet",
+    tuple(["orchestration"]): "_post_orchestration",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",

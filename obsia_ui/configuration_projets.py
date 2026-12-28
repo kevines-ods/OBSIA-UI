@@ -4,8 +4,9 @@ Un objet par projet, clé = nom du dossier du projet sous `PROJETS/`. Deux
 champs, tous deux agent → identifiant de version : `equipe` (les conversations)
 et `versions_sous_agents` (O3 : la version proposée quand un agent délègue sans
 en nommer une). Et `seuil_reinitialisation` (O3b) : une part de la fenêtre du
-modèle, de 1 à 100, ou absent. Les champs des tranches suivantes s'y
-ajouteront, et ceux qu'on ne connaît pas se gardent.
+modèle, de 1 à 100, ou absent. Et ceux de l'orchestrateur (O4a ; US-117) :
+`niveau`, `priorite`, `carnets_actifs_max`. Les champs des tranches suivantes
+s'y ajouteront, et ceux qu'on ne connaît pas se gardent.
 Rangé dans `configuration-projets.json`, au dossier de données de l'interface —
 jamais dans le coffre.
 
@@ -26,11 +27,34 @@ FICHIER = "configuration-projets.json"
 CHAMPS = {"agent": "equipe", "sous-agent": "versions_sous_agents"}
 CHAMP_SEUIL = "seuil_reinitialisation"
 
+#: Les niveaux qu'un projet peut prendre aujourd'hui, et ceux que les tranches
+#: O6 et O9 livreront : les régler avant promettrait ce qui n'existe pas.
+NIVEAUX = ("non_suivi", "observateur")
+NIVEAUX_A_VENIR = ("prudent", "autonome")
+
 _VERROU = threading.Lock()
 
 
-def seuil_valide(valeur: object) -> bool:
-    return isinstance(valeur, int) and not isinstance(valeur, bool) and 1 <= valeur <= 100
+def _entier(mini: int, maxi: int):
+    return lambda valeur: isinstance(valeur, int) and not isinstance(valeur, bool) and mini <= valeur <= maxi
+
+
+#: Les réglages simples d'un projet : champ → (valeur valable, défaut, refus).
+#: Une valeur fausse écrite à la main vaut le défaut ; `None` la retire.
+REGLAGES = {
+    CHAMP_SEUIL: (_entier(1, 100), None, "Le seuil est un nombre entier de 1 à 100, en pour cent, ou vide pour aucun."),
+    "niveau": (lambda v: isinstance(v, str) and v in NIVEAUX, "non_suivi", "Niveau inconnu : « non suivi » ou « observateur »."),
+    "priorite": (_entier(0, 9), 0, "La priorité est un nombre entier de 0 à 9, le plus grand d'abord."),
+    "carnets_actifs_max": (_entier(1, 99), None, "Le nombre de carnets actifs est un entier de 1 à 99, ou vide pour aucune limite."),
+}
+
+
+def refus(champ: str, valeur: object) -> str:
+    """Pourquoi `valeur` ne se règle pas dans `champ`, ou ""."""
+    if champ == "niveau" and isinstance(valeur, str) and valeur in NIVEAUX_A_VENIR:
+        return f"Le niveau « {valeur} » n'est pas encore disponible."
+    valable, _, raison = REGLAGES[champ]
+    return "" if valeur is None or valable(valeur) else raison
 
 
 class ConfigurationIllisible(Exception):
@@ -109,21 +133,28 @@ class Registre:
             projets[projet] = {**(objet if isinstance(objet, dict) else {}), champ: reglees}
             self._ecrire(projets)
 
-    def seuil(self, projet: str) -> int | None:
-        """Le seuil de réinitialisation du projet, en pour cent ; `None` sans
-        réglage, ou si la valeur écrite à la main n'en est pas un."""
+    def reglages(self, projet: str) -> dict:
+        """Chaque champ de `REGLAGES`, à sa valeur ou à son défaut."""
         with _VERROU:
             objet = self._lire().get(projet)
-        valeur = objet.get(CHAMP_SEUIL) if isinstance(objet, dict) else None
-        return valeur if seuil_valide(valeur) else None
+        objet = objet if isinstance(objet, dict) else {}
+        return {champ: objet[champ] if champ in objet and valable(objet[champ]) else defaut
+                for champ, (valable, defaut, _) in REGLAGES.items()}
 
-    def regler_seuil(self, projet: str, valeur: int | None) -> None:
+    def seuil(self, projet: str) -> int | None:
+        """Le seuil de réinitialisation du projet, en pour cent, ou `None`."""
+        return self.reglages(projet)[CHAMP_SEUIL]
+
+    def regler_champs(self, projet: str, valeurs: dict) -> None:
+        """Règle ces champs, et eux seuls, en une écriture ; `None` retire. À
+        l'appelant de les avoir jugés (`refus`)."""
         with _VERROU:
             projets = self._lire()
             objet = projets.get(projet)
             objet = dict(objet) if isinstance(objet, dict) else {}
-            objet.pop(CHAMP_SEUIL, None)
-            if valeur is not None:
-                objet[CHAMP_SEUIL] = valeur
+            for champ, valeur in valeurs.items():
+                objet.pop(champ, None)
+                if valeur is not None:
+                    objet[champ] = valeur
             projets[projet] = objet
             self._ecrire(projets)

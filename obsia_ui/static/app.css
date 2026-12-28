@@ -939,6 +939,10 @@
   #page-projet .seuil-projet { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
   #page-projet .seuil-projet input { width: 7rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
   #page-projet .seuil-projet button { min-height: 44px; }
+  /* O4a : l'orchestrateur, un champ par ligne, libellé à gauche. */
+  #page-projet .orchestrateur-projet { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #page-projet .orchestrateur-projet :is(input, select) { width: 9rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
+  #page-projet .orchestrateur-projet button { grid-column: 1 / -1; justify-self: end; }
   #page-projet .liste-page { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
   #page-projet .liste-page > li + li { border-top: 1px solid var(--border); }
   #page-projet .ligne-page { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: 8px 14px; border: 0; border-radius: 0; background: transparent; color: var(--text); font: 400 1rem/1.4 Inter, sans-serif; text-align: left; }

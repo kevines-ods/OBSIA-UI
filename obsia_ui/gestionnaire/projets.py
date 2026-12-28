@@ -11,7 +11,7 @@ from __future__ import annotations
 import traceback
 from urllib.parse import parse_qs, urlparse
 
-from .. import chantiers, configuration_projets, reinitialisation, sous_agents, vault, versions as module_versions
+from .. import chantiers, configuration_projets, orchestration, reinitialisation, sous_agents, vault, versions as module_versions
 from . import commun
 
 
@@ -50,14 +50,16 @@ class ProjetsMixin:
     def _post_configuration_projet(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """Règle la version d'un agent : {projet, agent, version, catalogue},
         version vide pour le retirer. `catalogue` : « agent » (l'équipe, par
-        défaut) ou « sous-agent ». Ou le seuil de réinitialisation (O3b) :
-        {projet, seuil_reinitialisation}, nul pour le retirer."""
+        défaut) ou « sous-agent ». Ou un ou plusieurs réglages simples
+        (`configuration_projets.REGLAGES` : le seuil, l'orchestrateur), nuls
+        pour les retirer : tous valables, ou aucun n'est écrit."""
         corps = corps or {}
         projet, agent, choisie = corps.get("projet"), corps.get("agent"), corps.get("version")
         if not self._projet_connu(projet):
             return
-        if configuration_projets.CHAMP_SEUIL in corps:
-            self._regler_seuil(projet, corps[configuration_projets.CHAMP_SEUIL])
+        champs = {c: corps[c] for c in configuration_projets.REGLAGES if c in corps}
+        if champs:
+            self._regler_champs(projet, champs)
             return
         if not isinstance(agent, str) or not agent or not isinstance(choisie, str):
             self._json(400, {"erreur": "Attendu : un projet, un agent et une version (vide pour retirer)."})
@@ -86,12 +88,31 @@ class ProjetsMixin:
             return
         self._rendre_configuration(projet)
 
-    def _regler_seuil(self, projet: str, valeur: object) -> None:
-        if valeur is not None and not configuration_projets.seuil_valide(valeur):
-            self._json(400, {"erreur": "Le seuil est un nombre entier de 1 à 100, en pour cent, ou vide pour aucun."})
+    def _get_orchestration(self, chemin: str, morceaux: list[str]) -> None:
+        self._json(200, orchestration.Interrupteur(self.deps.config.dossier_donnees).etat())
+
+    def _post_orchestration(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """Allume ou éteint l'orchestration de tous les projets : {active}."""
+        active = (corps or {}).get("active")
+        if not isinstance(active, bool):
+            self._json(400, {"erreur": "Attendu : « active », vrai ou faux."})
             return
+        interrupteur = orchestration.Interrupteur(self.deps.config.dossier_donnees)
         try:
-            configuration_projets.Registre(self.deps.config.dossier_donnees).regler_seuil(projet, valeur)
+            interrupteur.regler(active)
+        except OSError:
+            self._json(503, {"erreur": "Le réglage de l'orchestration ne s'écrit pas."})
+            return
+        self._json(200, interrupteur.etat())
+
+    def _regler_champs(self, projet: str, champs: dict) -> None:
+        for champ, valeur in champs.items():
+            raison = configuration_projets.refus(champ, valeur)
+            if raison:
+                self._json(400, {"erreur": raison})
+                return
+        try:
+            configuration_projets.Registre(self.deps.config.dossier_donnees).regler_champs(projet, champs)
         except configuration_projets.ConfigurationIllisible as exc:
             self._json(500, {"erreur": str(exc)})
             return
@@ -101,9 +122,10 @@ class ProjetsMixin:
         self._rendre_configuration(projet)
 
     def _seuil_du_projet(self, session) -> int | None:
-        """Le seuil qui vaut pour cette conversation. Sans carnet, ou si la
-        configuration ne se lit pas : aucun — rien ne se réinitialise au hasard."""
-        if not session.chantier:
+        """Le seuil qui vaut pour cette conversation. Sans carnet, orchestration
+        éteinte (O4a), ou si la configuration ne se lit pas : aucun — rien ne se
+        réinitialise au hasard."""
+        if not session.chantier or not orchestration.Interrupteur(self.deps.config.dossier_donnees).active():
             return None
         try:
             return configuration_projets.Registre(self.deps.config.dossier_donnees).seuil(commun.projet_de(session))
@@ -172,7 +194,8 @@ class ProjetsMixin:
             configuration = {
                 "projet": projet,
                 "equipe": _membres(registre.equipe(projet), declares, de_l_equipe),
-                configuration_projets.CHAMP_SEUIL: registre.seuil(projet),
+                **registre.reglages(projet),
+                "orchestration_active": orchestration.Interrupteur(self.deps.config.dossier_donnees).active(),
                 "sous_agents": _membres(registre.versions(projet, "sous-agent"), declares, en_sous_agent),
             }
         except (configuration_projets.ConfigurationIllisible, module_versions.VersionsIllisibles,
