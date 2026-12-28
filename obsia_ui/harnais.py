@@ -359,8 +359,7 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     if regles is not None and (raison := regles.refus(reel, ecriture=True)):
         return _refus_du_mur(raison, f"l'écriture de « {cible} »")
     # Hors des zones de la session (coffre, worktrees), tout élément caché
-    # est un secret, même accordé : au niveau Dangereux, un secret se demande,
-    # et un `sitecustomize.py` accordé de bonne foi s'exécuterait plus tard
+    # est un secret, même accordé : un `sitecustomize.py` accordé de bonne foi s'exécuterait plus tard
     # (contre-relecture de la PR #282). Dans une zone, seuls `.git`, `.ssh`…
     # Sans zones données : celles du coffre pour cet agent, sans worktree.
     if zones is None:

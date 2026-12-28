@@ -1,17 +1,11 @@
-"""Niveaux d'autorisation — tranche D : le niveau Dangereux.
-
-Ce que cette suite prouve :
+"""Un modèle local ou distant, et l'ancien niveau Dangereux (retiré le 2026-12-27).
 
   1. un modèle est « local » quand son adresse est sur la machine ou le réseau
      privé (boucle, IP privée, tailnet) ; un nom d'hôte, une adresse publique
      ou un agent en ligne de commande ne le sont pas ;
-  2. Dangereux se pose sur une session avec une confirmation écrite
-     (« dangereux ») et seulement ainsi ; sans elle, 400 ;
-  3. une session en Dangereux retombe en Prudent à la relecture (redémarrage) :
-     le danger ne survit pas à la conversation qui l'a confirmé ;
-  4. Dangereux ne devient jamais le défaut d'une version ;
-  5. en Dangereux, un secret se demande avec un modèle local, et reste refusé
-     avec un modèle distant.
+  2. Dangereux ne se pose plus, même confirmé, ni sur une session ni sur une version ;
+  3. une session qui le portait s'ouvre en Autonome au redémarrage ;
+  4. un secret est refusé à tous les niveaux.
 """
 import contextlib
 import http.client
@@ -117,21 +111,24 @@ def main():
         code, _ = appel("POST", f"/sessions/{sid}/niveau", {"niveau": "dangereux", "confirmation": "oui"})
         verifier("dangereux avec une mauvaise confirmation : 400", code == 400, code)
         code, corps = appel("POST", f"/sessions/{sid}/niveau", {"niveau": "dangereux", "confirmation": "dangereux"})
-        verifier("dangereux confirmé : 200", code == 200 and corps.get("niveau") == "dangereux", (code, corps))
+        verifier("dangereux, même confirmé : 400", code == 400, (code, corps))
         etat = appel("GET", f"/sessions/{sid}")[1]
-        verifier("la session dit son niveau et que son modèle est distant (agent ACP)",
-                 etat.get("niveau") == "dangereux" and etat.get("modele_local") is False, (etat.get("niveau"), etat.get("modele_local")))
+        verifier("la session reste prudente et dit que son modèle est distant (agent ACP)",
+                 etat.get("niveau") == "prudent" and etat.get("modele_local") is False, (etat.get("niveau"), etat.get("modele_local")))
         from obsia_ui.session import MagasinDeSessions
+        magasin = MagasinDeSessions(donnees)
+        ancienne = magasin.obtenir(sid)
+        ancienne.niveau = "dangereux"  # le fichier qu'une interface d'avant a laissé
+        magasin._sauvegarder(ancienne)
         relue = MagasinDeSessions(donnees).obtenir(sid)
-        verifier("au redémarrage, dangereux retombe en prudent", relue is not None and relue.niveau == "prudent",
+        verifier("au redémarrage, une session en dangereux s'ouvre en autonome", relue is not None and relue.niveau == "autonome",
                  relue and relue.niveau)
         code, _ = appel("POST", "/versions", {"nom": "x", "agent": "assistant", "outil": "acp:opencode",
                                               "modele": "", "niveau": "dangereux"})
         verifier("dangereux n'est jamais le défaut d'une version", code == 400, code)
-        verifier("secret en dangereux, modèle local : demandé",
-                 niveaux.decider("dangereux", "secret", lecture_seule=False, modele_local=True) == "demander")
-        verifier("secret en dangereux, modèle distant : refusé",
-                 niveaux.decider("dangereux", "secret", lecture_seule=False, modele_local=False) == "refuser")
+        for niveau in (*niveaux.NIVEAUX, "dangereux"):
+            verifier(f"secret, niveau {niveau} : refusé",
+                     niveaux.decider(niveau, "secret", lecture_seule=False) == "refuser")
     finally:
         srv.shutdown()
         srv.server_close()

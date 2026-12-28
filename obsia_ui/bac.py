@@ -3,7 +3,7 @@
 Tout sous-agent **prudent**, et tout sous-agent **vibe** quel que soit son
 niveau (correction de cap du 2026-11-16 : lui contourne un refus de lecture
 par le shell, mesuré — il ne sort jamais du bac) y tourne ; les claude et
-opencode de confiance / autonome / dangereux partent **hors bac**. C'est le
+opencode de confiance / autonome partent **hors bac**. C'est le
 **système** qui borne, pas la promesse d'un
 harness. Les décisions du 2026-11-15 :
 

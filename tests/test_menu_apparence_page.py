@@ -16,6 +16,7 @@
      par panneau (M2 ; ◀ ▶ ✕ et « Placer » jusqu'au 2026-12-10).
  10. Échap ferme le panneau Apparence (F10).
  11. Le preset courant est coché au chargement, sans clic (F9).
+ 11 bis. Une disposition reçue avant `equipes.js` finit de se poser (CI de la #385).
  12. Un échec de persistance (POST 500) est annoncé dans la zone de refus (M3).
  13. Réduire le nombre de colonnes annonce les modules partis au tiroir, et le message
      tient après le POST (M4 + 2e passe M4-bis).
@@ -261,6 +262,12 @@ def main():
     verifier("11. au chargement, le preset courant porte aria-pressed",
              cac.get("presetCoche") == "quatre-egales" and cac.get("presetCourant") == "quatre-egales",
              str(cac))
+
+    # 11 bis. La disposition arrive avant `equipes.js` (réseau lent) : elle est reprise.
+    eer = vu.get("equipes-en-retard", {})
+    verifier("11 bis. la disposition est réellement posée avant equipes.js", eer.get("poseeAvant") is True, str(eer))
+    verifier("11 bis. … et l'écran finit de la poser : le preset courant est coché",
+             eer.get("presetCoche") == "quatre-egales" and eer.get("presetCourant") == "quatre-egales", str(eer))
 
     # 12. Un échec de persistance se dit (relecture #84, M3).
     ep = vu.get("echec-persistance", {})

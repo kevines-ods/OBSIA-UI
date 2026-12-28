@@ -116,13 +116,13 @@ def main():
             x["niveau"] = "dangereux"
         with open(reg.chemin, "w", encoding="utf-8") as f:
             _j.dump(brut, f)
-        verifier("dangereux écrit à la main dans le fichier se relit prudent (tranche D)",
+        verifier("dangereux écrit à la main, jamais confirmé, se relit prudent",
                  all(x["niveau"] == "prudent" for x in reg.lister()))
         from obsia_ui.session import Session
         d = Session(id="s", agent="a", fournisseur="f", modele="m").vers_dict()
         d["niveau"] = "dangereux"
-        verifier("une session dont le fichier porte dangereux se relit prudente",
-                 Session.depuis_dict(d).niveau == "prudent")
+        verifier("une session dont le fichier porte dangereux se relit en Autonome (P3)",
+                 Session.depuis_dict(d).niveau == "autonome")
         from obsia_ui.permissions import classer
         cat = classer(coffre, "assistant", False, "", [os.path.join(donnees, "versions.json")], "edit",
                       noms_agents=(), interdits=[donnees])[0]
@@ -137,7 +137,7 @@ def main():
         verifier("POST /versions avec niveau : 201", code == 201 and v.get("niveau") == "autonome", (code, v))
         code, _ = appel("POST", "/versions", {"nom": "x", "agent": "assistant", "outil": "acp:opencode",
                                               "modele": "", "niveau": "dangereux"})
-        verifier("dangereux refusé à la création (tranche D)", code == 400, code)
+        verifier("dangereux refusé à la création : il n'existe plus", code == 400, code)
         _, s = appel("POST", "/sessions", {"version": v["id"]})
         verifier("la session ouverte sur la version part en autonome", s.get("niveau") == "autonome", s.get("niveau"))
         appel("POST", f"/sessions/{s['id']}/niveau", {"niveau": "prudent"})

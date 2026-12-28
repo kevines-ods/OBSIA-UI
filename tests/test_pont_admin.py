@@ -49,7 +49,7 @@ def consulte(commande):
 
 
 def juger(commande, niveau="autonome"):
-    return niveaux.decider(niveau, "commande", lecture_seule=False, modele_local=False,
+    return niveaux.decider(niveau, "commande", lecture_seule=False,
                            important=actions_importantes.juger(commande, dossier="/tmp/x") is not None)
 
 

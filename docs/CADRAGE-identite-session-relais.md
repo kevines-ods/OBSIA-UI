@@ -1,5 +1,9 @@
 # Cadrage — L'identité de session dans le relais, et la carte réseau
 
+> *Amendement du 2026-12-28 (P3, « Les permissions en trois niveaux »)* : « Dangereux » et le
+> cran « sorties assumées » n'existent plus. Les lignes et la décision D4 bis qui les citent sont
+> caduques : une destination hors liste ne s'accorde plus jamais d'office.
+
 > **Statut** : proposé, version 3 (2026-11-26) — validé sur le principe par l'utilisateur (relais non bloquant), en attente de la relecture du
 > `visionnaire` (cap) et de l'accord de l'utilisateur. Ce document suit le
 > patron des cadrages d'OBSIA-UI (`docs/CADRAGE.md`,

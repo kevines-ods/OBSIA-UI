@@ -203,8 +203,8 @@ def zones_de_lecture(config: Config, agent: str = "", projet: str = "") -> tuple
 
 
 def modele_local(config: Config, fournisseur: str) -> bool:
-    """Le fournisseur de la session est-il un modèle local (niveau Dangereux,
-    secrets) ? Un agent en ligne de commande (ACP) parle à un modèle qu'on ne
+    """Le fournisseur de la session est-il un modèle local (ses sorties
+    ne se masquent pas) ? Un agent en ligne de commande (ACP) parle à un modèle qu'on ne
     voit pas : distant."""
     if fournisseur == "openai_compat":
         return module_niveaux.adresse_locale(config.openai_base_url)

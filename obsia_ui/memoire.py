@@ -60,7 +60,7 @@ CONSIGNE_SANS_OUTILS = (
 CONSIGNE_CADRE = (
     " Cadre OBSIA-UI : l'interface accorde chaque appel d'outil, le soumet à la "
     "personne ou le refuse d'office selon le niveau ; les secrets (.ssh, .git, clés…) "
-    "sont refusés sauf au niveau Dangereux. Un refus dit son auteur : « par OBSIA-UI », "
+    "sont refusés. Un refus dit son auteur : « par OBSIA-UI », "
     "la personne, ou personne n'a répondu. Les commandes tournent dans un bac au "
     "dossier personnel jetable ; le réseau passe par un relais à liste blanche : un "
     "403 du proxy est un refus d'OBSIA-UI, pas une panne ; s'il dit « carte posée », "

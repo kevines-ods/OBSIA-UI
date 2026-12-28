@@ -113,6 +113,8 @@ def main():
         f.write(f"---\nname: assistant\ndescription: assistant\nread_only: false\nmcp:\n  - {OUTIL}\n  - alpha\n---\n\nFICHE-ASSISTANT-31.\n")
     with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp:\n  - alpha\n---\n\nFICHE-VISIONNAIRE-42.\n")
+    with open(os.path.join(agents, "contradicteur.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: contradicteur\ndescription: relit\nread_only: true\nmcp: []\n---\n\nFICHE.\n")
     with open(os.path.join(fiches, f"{OUTIL}.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nkind: mcp\nname: {OUTIL}\ndescription: sous-agent\ntransport: http\npermission: elevated\n---\n")
     with open(os.path.join(fiches, "alpha.md"), "w", encoding="utf-8") as f:
@@ -381,6 +383,32 @@ def main():
         os.environ.pop("FAKE_ACP_SANS_ONCE", None)
         verifier("un agent qui n'offre qu'un accord de session est refusé, même en zone autorisée",
                  not os.path.exists(sans_once), f"{sans_once} existe !")
+
+        # P3 — un agent en lecture seule n'écrit jamais sans carte, même en Autonome.
+        for nom, agent, avec_carte in (("relecteur-autonome", "contradicteur", True),
+                                       ("ecrivain-autonome", "visionnaire", False)):
+            cible = os.path.join(racine, "worktrees", f"{agent}-essai", f"{nom}.md")
+            os.makedirs(os.path.dirname(cible), exist_ok=True)
+            appel("POST", "/versions", {"nom": nom, "agent": agent, "outil": "acp:opencode", "modele": "",
+                                        "niveau": "autonome", "catalogue": "sous-agent"})
+            vider()
+            _, s5 = appel("POST", "/sessions", {"version": v_app["id"]})
+            os.environ["FAKE_ACP_SOUS_ECRIT"] = cible
+            poser_appel({"tache": "Écris.", "chemins": [], "version": nom})
+            lancer_tour(s5["id"])
+            t = attendre(s5["id"], lambda t: carte(t).get("statut") == "proposee")
+            decider(s5["id"], t, {"decision": "valider"})
+            t = attendre(s5["id"], lambda t: carte(t).get("statut") == "termine"
+                         or any(e.get("etat") == "attente" for e in carte(t).get("ecritures") or []), essais=400)
+            attentes = [e for e in carte(t).get("ecritures") or [] if e.get("etat") == "attente"]
+            verifier(f"{agent} en Autonome : {'une carte avant' if avec_carte else 'aucune carte pour'} d'écrire",
+                     bool(attentes) == avec_carte, json.dumps(carte(t), ensure_ascii=False)[:400])
+            for e in attentes:
+                appel("POST", f"/sessions/{s5['id']}/sous-agent/{carte(t)['id']}/ecritures/{e['id']}", {"accorde": False})
+            attendre(s5["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+            os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+            verifier(f"{agent} : {'refusée' if avec_carte else 'le fichier est écrit'}",
+                     os.path.exists(cible) is not avec_carte)
 
         # O2 — dans le coffre, EN-VRAC/ compris : la permission refuse aussi.
         hors_zone = os.path.join(coffre, "EN-VRAC", "ecrit-hors-zone.md")

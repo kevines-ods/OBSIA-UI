@@ -80,11 +80,9 @@ class VersionsMixin:
                 return
             try:
                 # Décision 2026-11-14 : plus de case « peut écrire » — le
-                # niveau est le seul réglage de permission, et Dangereux son
-                # mot écrit (le même que les sessions).
+                # niveau est le seul réglage de permission.
                 cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
                                                corps.get("niveau"), corps.get("catalogue"),
-                                               confirmation=corps.get("confirmation"),
                                                outils_harnais=corps.get("outils_harnais"),
                                                acces_distant=corps.get("acces_distant"))
             except module_versions.VersionInvalide as exc:
@@ -186,7 +184,6 @@ class VersionsMixin:
                 editee = self.deps.registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
                                                   corps.get("modele"), corps.get("niveau"),
                                                   corps.get("catalogue"),
-                                                  confirmation=corps.get("confirmation"),
                                                   outils_harnais=corps.get("outils_harnais"),
                                                acces_distant=corps.get("acces_distant"))
             except module_versions.VersionInvalide as exc:

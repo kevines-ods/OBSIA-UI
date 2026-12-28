@@ -58,6 +58,8 @@ const PLACEMENT_PAR_DEFAUT = {
 };
 const DISPOSITION_PAR_DEFAUT = { preset: "deux-fil-large", colonnes: [["conversations"], ["fil"]] };
 let dispositionCourante = DISPOSITION_PAR_DEFAUT;
+// La dernière disposition posée jusqu'au bout : `coque.js` reprend celle qui ne l'a pas été.
+let dispositionPosee = null;
 // US-69 (phase 24, tranche E4) : le module Conversations est rétractable —
 // ce drapeau dit s'il est replié (contenu caché, barre d'en-tête visible).
 let conversationsRetractees = false;
@@ -323,5 +325,6 @@ function appliquerDisposition(disposition) {
   // le bouton coché contredire l'écran. Ici, la coche suit l'appliqué par
   // construction : aucune application ne peut passer sans que le menu suive.
   if (typeof rafraichirMenuApparence === "function") rafraichirMenuApparence();
+  dispositionPosee = disposition;
 }
 

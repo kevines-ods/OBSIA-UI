@@ -616,14 +616,13 @@ function renommerSession(id) {
 // Le niveau ne vaut que pour la session ouverte ; un refus du serveur remet
 // le choix affiché sur le niveau réel, au lieu de laisser croire qu'il a pris.
 // Le niveau, ligne du « + » (2026-12-13) : la liste native reste la source
-// (cachée) ; la ligne dit sa valeur, ses cinq choix la règlent.
+// (cachée) ; la ligne dit sa valeur, ses trois choix la règlent.
 function majLigneNiveau() {
   const choix = document.getElementById("choix-niveau");
   const titre = document.getElementById("titre-niveau");
   if (!choix || !titre) return;
   // Une table plutôt que `choix.options` : le DOM simulé des tests ne les parcourt pas.
-  const libelles = { prudent: "Prudent", confiance: "Confiance", autonome: "Autonome",
-                     "sorties assumées": "Sorties assumées", dangereux: "Dangereux" };
+  const libelles = { prudent: "Prudent", confiance: "Confiance", autonome: "Autonome" };
   document.getElementById("valeur-niveau").textContent = libelles[choix.value] || "";
   titre.disabled = choix.disabled;
   const liste = document.getElementById("liste-niveau");
@@ -652,24 +651,7 @@ document.getElementById("choix-niveau").onchange = (e) => {
   if (!id) return;
   tenter(async () => {
     try {
-      const corps = { niveau: e.target.value };
-      if (e.target.value === "dangereux") {
-        // Une confirmation écrite, pas un clic : le niveau accorde d'office
-        // ce qui sort du coffre.
-        const mot = prompt("Le niveau Dangereux accorde d'office la lecture et l'écriture HORS du coffre, et toutes les commandes — y compris une commande qui lirait un secret (cat ~/.ssh/…). Seules les demandes de lecture d'un fichier secret nommé restent refusées.\n\nÉcrivez « dangereux » pour confirmer :");
-        if (mot === null) return;
-        corps.confirmation = mot.trim().toLowerCase();
-      }
-      if (e.target.value === "sorties assumées") {
-        // Même geste écrit que Dangereux : le cran enlève toute carte pendant
-        // deux heures, l'utilisateur assumant que les sorties partent chez le
-        // fournisseur du modèle. Seuls les secrets restent refusés ou masqués.
-        const mot = prompt("Le cran « sorties assumées » enlève toute demande de validation pendant deux heures — écritures, commandes et accès à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. Seuls les secrets restent refusés ou masqués, et l'agent en lecture seule n'écrit pas pour autant.\n\nÉcrivez « sorties assumées » pour confirmer :");
-        if (mot === null) return;
-        // Comme le serveur le juge : insensible à la casse et aux espaces.
-        corps.confirmation = mot.trim().toLowerCase().replace(/\s+/g, " ");
-      }
-      await appel("POST", `/sessions/${id}/niveau`, corps);
+      await appel("POST", `/sessions/${id}/niveau`, { niveau: e.target.value });
     } finally {
       e.target.blur();
       await rafraichir();

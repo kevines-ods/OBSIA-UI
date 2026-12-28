@@ -60,7 +60,7 @@ verifier("le cadre tient en 600 caractères", len(cadre) <= 600, len(cadre))
 for mot in ("refus", "OBSIA-UI", "bac", "personne"):
     verifier(f"le cadre parle de « {mot} »", mot in cadre, cadre)
 # Relecture adverse : le cadre n'affirme rien d'absolu que les niveaux démentent
-# (les chemins système se lisent sur carte, Dangereux demande pour un secret).
+# (les chemins système se lisent sur carte).
 # Réseau (2026-11-26) : un refus du relais n'est pas une panne.
 verifier("le cadre dit qu'un 403 du proxy est un refus d'OBSIA-UI, pas une panne",
          "403" in cadre and "liste blanche" in cadre and "pas une panne" in cadre, cadre)

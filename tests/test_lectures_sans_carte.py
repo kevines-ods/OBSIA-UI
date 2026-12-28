@@ -81,16 +81,16 @@ for c in PERMISES:
 for c in DEMANDEES:
     verifier(f"demandée : {c!r}", not niveaux.commande_sans_carte(c))
 
-d = lambda niveau, c, local=False: niveaux.decider(
-    niveau, "commande", lecture_seule=False, modele_local=local, harnais=True, commande=c)
+d = lambda niveau, c: niveaux.decider(
+    niveau, "commande", lecture_seule=False)
 verifier("autonome + distant + lecture confinée : accordée", d("autonome", "grep -n x a.py") == niveaux.ACCORDER)
 verifier("confiance + distant + lecture : demandée (la liste ne change rien)",
          d("confiance", "cat README.md") == niveaux.DEMANDER)
 verifier("autonome + distant + cat .env : demandée",
-         niveaux.decider("autonome", "commande", lecture_seule=False, modele_local=False, harnais=True,
+         niveaux.decider("autonome", "commande", lecture_seule=False,
                          important=actions_importantes.juger("cat .env") is not None) == niveaux.DEMANDER)
-verifier("autonome + local + cat /etc/hosts : inchangé (accordée)",
-         d("autonome", "cat /etc/hosts", local=True) == niveaux.ACCORDER)
+verifier("autonome + cat /etc/hosts : accordée",
+         d("autonome", "cat /etc/hosts") == niveaux.ACCORDER)
 
 # grep récursif : le harnais ajoute les exclusions, sur la seule commande de
 # la liste blanche (ailleurs le découpage n'est pas sûr : rien ne change).

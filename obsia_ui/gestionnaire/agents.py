@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import os
 import secrets
+from typing import Optional
 
-from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
+from .. import arbitre_reseau, agents_cli, bac as module_bac, cache_npm, harnais, isolation, juge_sous_agent, relais as module_relais, demandes as module_demandes, efforts as module_efforts, favoris as module_favoris, fournisseurs as module_fournisseurs, mcp_propres, niveaux as module_niveaux, permissions, secrets as module_secrets, versions as module_versions, sous_agents, vault
 from ..config import adresse_d_appairage
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
@@ -76,12 +77,13 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
     - prudent : lire dans le coffre ;
     - confiance : et écrire dans les worktrees de son agent (l'écriture est ensuite **validée**
       par la carte, `Pupitre.demander_ecriture`) ;
-    - autonome : et les commandes (`GENRES_DE_COMMANDE`), validées sur la carte
-      (`Pupitre.demander_commande`) — les écritures, elles, y sont **libres
-      pour la personne** (plus de carte d'écriture, décision 2026-11-15) mais
-      toujours jugées sans carte : ce que `classer` accepte passe, le reste
-      est refusé ;
-    - dangereux : tout, sans validation — le niveau, confirmé par son mot écrit.
+    - autonome : et les commandes (`GENRES_DE_COMMANDE`), que
+      `commande_du_sous_agent` juge ensuite : une action importante a sa carte ;
+      les écritures y sont **libres pour la personne** (décision 2026-11-15)
+      mais toujours jugées : ce que `classer` accepte passe, le reste est refusé.
+
+    Lire hors du coffre suit le même tableau que la conversation ; écrire hors
+    zone reste refusé à tout niveau (O2 : un sous-agent n'écrit que chez lui).
 
     Rend `(accordé, raison)`. La raison ne traverse pas ACP (le pont ne porte
     qu'un refus, sans texte) : elle sert au journal et aux cartes.
@@ -101,9 +103,9 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
     # le terminal — l'accorder ici élargirait ce que le niveau refuse.
     niveau = module_niveaux.normaliser(niveau)
     genres = list(sous_agents.GENRES_DE_LECTURE)
-    if niveau in ("confiance", "autonome", "dangereux"):
+    if niveau in ("confiance", "autonome"):
         genres += sous_agents.GENRES_D_ECRITURE
-    if niveau in ("autonome", "dangereux"):
+    if niveau == "autonome":
         genres += sous_agents.GENRES_DE_COMMANDE
     if genre not in genres:
         return False, (f"le genre « {genre or 'inconnu'} » n'est pas accordé à un "
@@ -124,16 +126,14 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
     except Exception:
         # Un juge qui lève n'accorde rien : le doute ne s'écrit pas.
         return False, "la demande n'a pas pu être jugée : refusée par précaution."
-    accordees = ["lecture_coffre"]
-    if niveau in ("confiance", "autonome", "dangereux"):
-        accordees += ["ecriture_zone", "commande"] if False else ["ecriture_zone"]
     if genre in sous_agents.GENRES_DE_COMMANDE:
-        # Une commande validée (autonome) ou accordée d'office (dangereux) :
-        # la classe dit « commande » quand elle ne nomme pas de fichier.
-        return (niveau in ("autonome", "dangereux")
-                and categorie in ("commande", "ecriture_zone", "lecture_coffre")), raison
-    accordees += ["lecture_hors_coffre", "ecriture_hors_zone"] if niveau == "dangereux" else []
-    return categorie in accordees, raison
+        return categorie in ("commande", "ecriture_zone", "lecture_coffre"), raison
+    if categorie == "ecriture_zone":
+        return True, raison
+    # Prudent lit le coffre sans carte : c'est tout ce qu'il fait, et la carte de
+    # lancement l'a dit.
+    return (categorie == "lecture_coffre" or categorie == "lecture_hors_coffre" and module_niveaux.decider(
+        niveau, categorie, lecture_seule=False) == module_niveaux.ACCORDER), raison
 
 
 class AgentsMixin:
@@ -310,14 +310,9 @@ class AgentsMixin:
         self._regler_niveau(morceaux[1], corps)
 
     def _regler_niveau(self, id_session: str, corps: dict) -> None:
-        """Règle le niveau d'autorisation d'une session.
-
-        L'ordre compte : si le canal refuse l'élévation (session d'origine
-        `voix`, Dangereux compris), la réponse est 409 `elevation_refusee`
-        **avant** l'invitation à écrire « dangereux » — on n'invite pas à
-        confirmer ce qui n'ouvrira rien. Vient ensuite la confirmation écrite
-        de Dangereux (`"confirmation": "dangereux"`, exacte), puis le domaine,
-        qui reste seul juge (`ElevationRefusee`, `ValueError`)."""
+        """Règle le niveau d'autorisation d'une session. Une session dictée ne
+        s'élève pas : 409 `elevation_refusee`. Le domaine reste seul juge
+        (`ElevationRefusee`, `ValueError`)."""
         session = self.deps.magasin.obtenir(id_session)
         if session is None:
             self._json(404, {"erreur": "session introuvable"})
@@ -331,40 +326,13 @@ class AgentsMixin:
                 "À la voix, une session ne s'élève pas : demandez le niveau à l'écran."),
                 "code": "elevation_refusee"})
             return
-        if niveau == "dangereux" and corps.get("confirmation") != module_niveaux.CONFIRMATION_DANGEREUX:
-            self._json(400, {"erreur": (
-                "Le niveau Dangereux se confirme en écrivant « dangereux » : il accorde d'office "
-                "la lecture et l'écriture hors du coffre.")})
-            return
-        # Le mot du cran se juge ici comme le domaine le juge : casse et
-        # espaces comprises — c'est la même définition, pas deux.
-        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES and " ".join(
-                str(corps.get("confirmation") or "").split()).lower() \
-                != module_niveaux.CONFIRMATION_SORTIES_ASSUMEES:
-            self._json(400, {"erreur": (
-                "Le cran « sorties assumées » se confirme en écrivant « sorties assumées » : "
-                "pendant deux heures, plus aucune carte ne se posera — écritures, commandes et accès "
-                "à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. "
-                "Seuls les secrets restent refusés ou masqués.")})
-            return
-        # Même ordre que Dangereux : le canal tranche avant le mot écrit. Le
-        # cran n'est pas un niveau (`est_une_elevation` ne le voit pas), la
-        # route le dit elle-même — le domaine jugerait pareil.
-        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES and session.origine == "voix":
-            self._json(409, {"erreur": (
-                "À la voix, une session ne s'élève pas : demandez le cran « sorties assumées » à l'écran."),
-                "code": "elevation_refusee"})
-            return
         try:
-            regle = self.deps.magasin.regler_niveau(session, niveau, confirmation=corps.get("confirmation"))
+            regle = self.deps.magasin.regler_niveau(session, niveau)
         except ElevationRefusee as refus:
             self._json(409, {"erreur": str(refus), "code": "elevation_refusee"})
             return
         except ValueError as exc:
             self._json(400, {"erreur": str(exc)})
-            return
-        if niveau == module_niveaux.NOM_SORTIES_ASSUMEES:
-            self._json(200, {"niveau": "autonome", "sorties_assumees": session.sorties_assumees})
             return
         self._json(200, {"niveau": regle})
 
@@ -475,10 +443,11 @@ class AgentsMixin:
             # réglage de permission — la carte l'affiche, la version fait foi.
             niveau = module_niveaux.normaliser(version.get("niveau"))
             # Bac selon le niveau (correction de cap, 2026-11-16) : prudent et
-            # vibe partent dans le bac ; claude/opencode en confiance, autonome
-            # ou dangereux, hors bac — worktrees de l'agent, réseau direct.
+            # vibe partent dans le bac ; claude/opencode en confiance ou
+            # autonome, hors bac — worktrees de l'agent, réseau direct.
             au_bac = sous_agents.declenche_le_bac(version)
-            fiche = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).corps
+            lue = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"])
+            fiche, lecture_seule = lue.corps, lue.read_only
             _, nom_cli, modele_outil = module_versions.vers_session(version)
             # Aucun MCP de la version n'est transmis au sous-agent : le juge ne
             # voit pas leurs appels (la mesure sur opencode n'a pas pu établir
@@ -497,6 +466,9 @@ class AgentsMixin:
                 if demande is not None:
                     demande.setdefault("a_la_fin", []).append(
                         lambda: isolation.ranger(dossier, utilisateur))
+            #: Les machines ouvertes à la consultation pendant ce lancement, et lui seul.
+            ouvertes: set[str] = set()
+
             def juge(permission: dict) -> bool:
                 """Le juge du **niveau**, le même que la boucle principale.
 
@@ -510,8 +482,9 @@ class AgentsMixin:
                 se valident sur la carte en confiance et sont **libres** en
                 autonome — sans carte, mais jugées (décision 2026-11-15, après
                 revue : opencode garde l'écriture en `ask`, sinon il ne
-                demande plus et le juge ne tourne pas) ; les commandes dès
-                autonome ; Dangereux ne valide plus rien. Et le bac borne ceux
+                demande plus et le juge ne tourne pas) ; en autonome, une commande
+                ne se valide que si elle porte une action importante, comme en
+                conversation (2026-12-27). Et le bac borne ceux
                 qui y partent (correction de cap, 2026-11-16) : dans le bac,
                 aucun fichier ne s'écrit par une demande (O2) ; hors bac (claude et
                 opencode au-delà de prudent), `juge_la_demande` suffit : les
@@ -529,7 +502,7 @@ class AgentsMixin:
                     return False
                 if genre in sous_agents.GENRES_DE_LECTURE and sous_agents.est_direct(version):
                     # Relecture #286 : un modèle direct lit par le serveur, pas
-                    # depuis le bac — seul ce juge le borne. Même Dangereux ne
+                    # depuis le bac — seul ce juge le borne. Il ne
                     # lit qu'où les murs du bac laisseraient lire : coffre et
                     # worktrees, comme les sous-agents dans le bac.
                     chemins = permissions.chemins_demandes(permission)
@@ -539,18 +512,27 @@ class AgentsMixin:
                     ):
                         return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
-                    if niveau == "dangereux":
-                        return True
                     # Sans carte vivante (appel direct, test), personne ne
                     # peut valider : pas de commande.
                     if demande is None:
                         return False
+                    j = juge_sous_agent.commande_du_sous_agent(
+                        permissions.commande_entiere(permission), niveau=niveau,
+                        lecture_seule=lecture_seule, dossier=dossier, ouvertes=ouvertes,
+                        worktrees=permissions.worktrees_de(
+                            self.deps.config.chemin_coffre, version["agent"], self.deps.config.dossier_worktrees,
+                            commun.noms_des_agents(self.deps.config), projet))
+                    if j.verdict != module_niveaux.DEMANDER:
+                        return j.verdict == module_niveaux.ACCORDER
                     # `racine` manquait (2026-11-18) : toute commande d'un
                     # sous-agent plantait — tests/test_appels_du_pupitre.py.
-                    return self.deps.pupitre.demander_commande(
+                    accord = self.deps.pupitre.demander_commande(
                         demande, permission, racine=coffre_reel, agent=version["agent"],
-                        delai=self.deps.config.delai_ecriture)
-                if genre in sous_agents.GENRES_D_ECRITURE and niveau == "confiance":
+                        delai=self.deps.config.delai_ecriture, motif=j.motif, consequences=j.consequences)
+                    if accord:
+                        ouvertes.update(j.a_ouvrir)
+                    return accord
+                if genre in sous_agents.GENRES_D_ECRITURE and (niveau == "confiance" or lecture_seule):
                     # T3b : être dans une zone ne suffit pas — la personne voit
                     # l'écriture et tranche. (Décision 2026-11-15 : en autonome,
                     # l'écriture est **libre** — pas de carte ; seules les
@@ -669,7 +651,7 @@ class AgentsMixin:
                     raise ValueError(module_relais.MESSAGE_CLE_VIBE)
             # La barrière du niveau (opencode) : prudent trace le deny mesuré
             # en B0, confiance ouvre l'écriture à `ask`, autonome y ajoute le
-            # shell, dangereux met le shell à `allow` — l'écriture reste jugée (O2).
+            # shell à `ask` — tout reste jugé (O2).
             environnement = sous_agents.barriere_opencode_depuis_niveau(environnement, niveau)
             if niveau != "prudent":
                 # Dès qu'un droit dépasse la lecture, le sous-agent charge le

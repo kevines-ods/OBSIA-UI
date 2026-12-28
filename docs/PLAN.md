@@ -2272,13 +2272,13 @@ Une PR par tranche.
   refusé puis redemandé ; même machine sous deux noms ; lecture suivie d'une
   modification dans la même commande ; redémarrage de l'interface.
   *Hors périmètre* : les droits de l'administrateur sur les machines.
-- P2 bis — la carte lisible. **Statut** : en revue. Demande de l'utilisateur, 2026-12-27.
+- P2 bis — la carte lisible. **Statut** : livrée (#384). Demande de l'utilisateur, 2026-12-27.
   *Livre* : la carte dit pourquoi elle vient, ce que l'agent dit faire et la conséquence ;
   la commande est repliée. *Critères* : au téléphone, la carte et ses boutons tiennent à
   l'écran quelle que soit la commande ; l'explication ne change jamais le jugement ; une
   commande coupée ou inexpliquée le dit ; même carte pour un sous-agent et un modèle
   direct. *Hors périmètre* : la raison et la conséquence sur la carte d'un sous-agent (P3).
-- P3 — trois niveaux. **Statut** : prête. *User stories* : US-126.
+- P3 — trois niveaux. **Statut** : en revue. *User stories* : US-126.
   *Livre* : « Dangereux » et « sorties assumées » disparaissent, sous-agents et carte
   réseau compris ; Prudent et Confiance suivent le cadrage. *Critères* : aucun des deux
   mots à l'écran ; une version ou une conversation en « Dangereux » s'ouvre en
@@ -2328,6 +2328,14 @@ Une PR par tranche.
   au téléphone. Choix faits en route : 20 000 caractères de commande montrés au plus, la
   coupure se dit hors du pli ; un modèle direct doit fournir une `explication`, son oubli
   n'empêche rien.
+- 2026-12-28 · P3 · Prudent, Confiance, Autonome, et rien d'autre ; un sous-agent en
+  Autonome suit la même liste d'actions importantes, sa carte dit la raison et la
+  conséquence · `test_trois_niveaux` vu rouge puis vert. Défaut de P2 bis trouvé et corrigé :
+  l'explication d'un sous-agent n'arrivait pas à sa carte. Choix faits en route : lire hors
+  du coffre passe en Confiance, un secret non ; écrire hors zone reste refusé en Prudent et
+  en Confiance, et à un sous-agent ; un « dangereux » écrit à la main sans sa confirmation
+  reste Prudent ; l'accès à une autre machine vaut pour un lancement de sous-agent ; un
+  sous-agent en lecture seule garde une carte par commande.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 

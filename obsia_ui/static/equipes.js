@@ -1056,8 +1056,7 @@ function droitDEcrire(v) {
   const NIVEAUX = {
     prudent: "Prudent : lecture seule — rien ne s'écrit, aucune commande ne part.",
     confiance: "Confiance : écriture de fichiers, chaque écriture validée ici, sur la carte — jamais de terminal.",
-    autonome: "Autonome : écriture de fichiers libre (dans les limites du contrat du coffre), terminal où chaque commande est validée ici, sur la carte.",
-    dangereux: "Dangereux : écriture et terminal sans validation, dans les limites du contrat du coffre.",
+    autonome: "Autonome : écriture de fichiers et commandes libres, dans les limites du contrat du coffre. Seules les actions importantes sont validées ici, sur la carte.",
   };
   return NIVEAUX[v.niveau] || NIVEAUX.prudent;
 }
@@ -1111,7 +1110,9 @@ function rendreEcritures(c) {
   if (!entrees.length) return "";
   const blocs = entrees.map((e) => {
     const tete = e.genre === "commande"
-      ? `${ligneExplication(e.explication)}${pliCommande(`${c.id}-${e.id}`, e.chemin || "", e.longueur)}`
+      ? `${e.motif ? ligneDeCarte("Pourquoi cette carte", e.motif) : ""}${ligneExplication(e.explication)}
+        ${e.etat === "attente" ? (e.consequences || []).map((c) => `<div class="action-motif">⚠ ${echapper(c)}</div>`).join("") : ""}
+        ${pliCommande(`${c.id}-${e.id}`, e.chemin || "", e.longueur)}`
       : `<div><code>${echapper(e.chemin || "")}</code>
       <span class="aide">zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}</span></div>`;
     const diff = e.diff

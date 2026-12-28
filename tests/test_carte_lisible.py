@@ -194,6 +194,9 @@ try:
     sa = m.get("sous-agent", {})
     verifier("sous-agent : l'explication se voit, la commande est repliée",
              "Pousser la branche" in sa.get("texte", "") and "MARQUE_DE_COMMANDE" not in sa.get("texte", "MARQUE_DE_COMMANDE"), sa)
+    verifier("sous-agent : pourquoi la carte vient et ce qui peut arriver, sans HTML",
+             all(t in sa.get("texte", "") for t in ("Pourquoi cette carte", "<img src=q>", "⚠ Un service peut s'arrêter.")) and sa.get("images") == 0, sa)
+    verifier("sous-agent : une commande déjà tranchée ne prévient plus", "CONSEQUENCE_PASSEE" not in sa.get("texte", "CONSEQUENCE_PASSEE"), sa)
 finally:
     shutil.rmtree(base, ignore_errors=True)
 

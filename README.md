@@ -319,7 +319,7 @@ python3 tests/test_mcp_par_version.py         # les MCP par version : cochés pa
 python3 tests/test_mcp_classes.py             # outils MCP des modèles directs : classe lue dans la fiche, tableau des niveaux (effet externe et non déclaré toujours demandés)
 python3 tests/test_client_mcp.py              # client MCP des modèles directs : stdio et http (SSE, session), carte factuelle, serveur muet ou mort nommé
 python3 tests/test_harnais_mcp.py             # outils MCP dans la boucle du harnais : carte, décision unique par classe, masquage, plafond, trace
-python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Dangereux, MCP sans la case des outils du harnais = outils MCP seuls
+python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Autonome, MCP sans la case des outils du harnais = outils MCP seuls
 python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
 python3 tests/test_socket_principale_masquee.py  # bacs : seule la socket du pont visible, où que vive XDG_RUNTIME_DIR
 python3 tests/test_identite_session_relais.py  # relais : identité de session, détenteurs, arbitre par niveau
@@ -347,7 +347,7 @@ python3 tests/test_sous_agent_en_lecture.py        # les sous-agents : outil MCP
 python3 tests/test_file_sous_agents_page.py        # la file des sous-agents vue par la page : rang affiché, compte rendu arrivé après la fin du tour (T2)
 python3 tests/test_sous_agent_qui_ecrit.py        # le suivi en direct du sous-agent : fichiers lus, outils appelés, consommation, droit d'écrire d'une version
 python3 tests/test_t3c_ecriture_par_carte.py      # le niveau de la version dit le droit du sous-agent ; les barrières suivent le niveau ; la file, le réveil et le lanceur le portent
-python3 tests/test_niveaux_sous_agent.py       # les niveaux de sous-agent (prudent / confiance / autonome / dangereux) : la case « peut écrire » disparaît, claude et vibe lançables, migration des versions, juge et barrières par niveau
+python3 tests/test_niveaux_sous_agent.py       # les niveaux de sous-agent (prudent / confiance / autonome) : la case « peut écrire » disparaît, claude et vibe lançables, migration des versions, juge et barrières par niveau
 python3 tests/test_sous_agent_d_office.py        # retrait de S8 : à tout niveau de conversation, un sous-agent attend le clic ; une carte ancienne « d_office » ne lance rien
 python3 tests/test_bac_sous_agents.py          # le bac à sable des sous-agents (bubblewrap) : murs prouvés en vrai (coffre en lecture seule, ENOENT hors bac), juge et bac d'accord, fail-closed sans bwrap ni XDG pour les versions du bac, vibe « ask » posé et vérifié
 python3 tests/test_relais_journal_route.py  # tranche S5 : GET /relais-journal sous jeton — N dernières lignes du journal, filtrables par version, un journal absent ou vide le dit, jamais de contenu d'en-tête ni d'URL (champs du journal seuls)
@@ -393,7 +393,7 @@ python3 tests/test_redemarrage_sans_perte.py     # /occupation (le déployeur at
 python3 tests/test_titre_de_secours.py          # un carnet sans titre: s'affiche sous un titre tiré de son nom (date et projet retirés)
 python3 tests/test_liste_blanche_commandes.py    # les commandes au découpage sûr, dont `grep -r` saute cachés et clés ; un crochet git du dépôt ne se lance pas
 python3 tests/test_lectures_sans_carte.py        # les lectures au découpage sûr, `grep -r` sans cachés ni clés, et ce que la description du terminal annonce
-python3 tests/test_sorties_assumees.py             # le cran « sorties assumées » : mot écrit, 2 heures, retombée à Autonome, secrets toujours refusés — moteur, domaine, route et écran
+python3 tests/test_trois_niveaux.py                # trois niveaux et trois seulement : anciens réglages relus, un sous-agent suit la même liste d'actions importantes, plus aucun accord réseau d'office
 python3 tests/test_lecture_bornee.py              # lectures au découpage sûr dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
 python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés en autonome à tout agent ; le mot en argument ne pose pas de carte
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord et d'une carte de sous-agent (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
@@ -414,7 +414,7 @@ python3 tests/test_pas_de_menu_des_conversations.py    # le menu déroulant des 
 python3 tests/test_niveaux_autorisation.py    # niveaux d'autorisation : catégories et tableau des quatre niveaux
 python3 tests/test_niveau_session.py    # niveaux : réglé dans la session, accord d'office de bout en bout
 python3 tests/test_niveau_version.py    # niveaux : défaut d'une version, isolement session ↔ version
-python3 tests/test_niveau_dangereux.py    # niveaux : Dangereux, confirmation, modèle local
+python3 tests/test_niveau_dangereux.py    # modèle local ou distant, et l'ancien Dangereux : il ne se pose plus, il se relit en Autonome
 python3 tests/test_lecture_des_secrets.py  # lecture : chemins secrets refusés (filet du harnais)
 python3 tests/test_refus_office_lisible.py  # refus d'office signé OBSIA-UI, cadre du prompt borné
 python3 tests/test_garde_ecriture.py  # écriture accordée hors zone : éléments cachés refusés

@@ -692,7 +692,7 @@ class SessionsMixin:
             # demande partie avant l'arrêt reçoit « non » sans attendre.
             if arretable["arret"].is_set():
                 return False
-            verdict = self._demander_permission(session, tour, demande, fournisseur=fournisseur)
+            verdict = self._demander_permission(session, tour, demande)
             # ACP ne porte pas de motif de refus : l'agent prendrait un refus
             # d'office pour un « non » de la personne. La raison attend le
             # prochain message, sur le pont qui la recevra (2026-11-25).
@@ -957,8 +957,7 @@ class SessionsMixin:
                         def demander_harnais(demande: dict) -> bool | None:
                             if arretable["arret"].is_set():
                                 return False
-                            return self._demander_permission(session, tour, demande,
-                                                             fournisseur=fournisseur)
+                            return self._demander_permission(session, tour, demande)
                         # Une fiche illisible : aucun worktree accordé plutôt
                         # qu'un tour qui meurt (contre-relecture de #283).
                         noms_agents = commun.noms_des_agents(self.deps.config)
@@ -1754,8 +1753,7 @@ class SessionsMixin:
         def decider(demande: dict, categorie: str) -> bool | None:
             if arretable["arret"].is_set():
                 return False
-            return self._demander_permission(session, tour, demande, categorie_imposee=categorie,
-                                             fournisseur=fournisseur)
+            return self._demander_permission(session, tour, demande, categorie_imposee=categorie)
 
         def perime() -> str:
             try:
@@ -1776,8 +1774,7 @@ class SessionsMixin:
         return boite
 
     def _demander_permission(self, session, tour, demande: dict,
-                             categorie_imposee: str | None = None,
-                             fournisseur: str | None = None) -> bool | None:
+                             categorie_imposee: str | None = None) -> bool | None:
         """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
 
         Trois responsabilités, dans cet ordre, et pas une de plus :
@@ -1792,8 +1789,8 @@ class SessionsMixin:
            `actions_importantes` lit la commande, puis le **niveau de la
            session** (`niveaux.decider`) l'accorde d'office, la pose à
            l'écran ou la refuse. Au niveau Prudent, une écriture
-           hors zone est refusée d'office ; en Autonome elle se demande, en
-           Dangereux elle s'accorde. Un secret ne s'accorde jamais d'office.
+           hors zone est refusée d'office ; en Autonome elle se demande. Un
+           secret est refusé à tous les niveaux.
         2. **Montrer sans exécuter.** On publie de quoi juger sur pièces —
            titre, genre, chemins, et le texte que l'agent se propose
            d'écrire — puis on attend la décision, jusqu'à `DELAI_PERMISSION`.
@@ -1867,19 +1864,8 @@ class SessionsMixin:
                     # carte qui porte aussi une modification n'ouvre rien.
                     a_ouvrir = {m: nom for m, nom in jugement.machines.items()
                                 if m not in session.machines_consultees}
-            # Le modèle local (niveau Dangereux, secrets) : tranche D.
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,
-                # Le cran « sorties assumées » de la session (2026-11-22), lu à
-                # chaque demande : celui qui expire pendant un tour fait
-                # repousser les cartes du même tour, à l'heure et pas au tour.
-                sorties_assumees=module_niveaux.sorties_assumees_en_vigueur(
-                    getattr(session, "sorties_assumees", "")),
-                # Local ou distant se juge sur le modèle **du tour** : un
-                # délégué sur pont ACP d'une session locale reste distant
-                # (vision, Q9 ; relecture de cap, PR #268).
-                modele_local=modele_local(self.deps.config, fournisseur or session.fournisseur),
-                harnais=demande.get("harnais") is True,
                 important=importante is not None or bool(a_ouvrir),
             )
             if importante is not None:
