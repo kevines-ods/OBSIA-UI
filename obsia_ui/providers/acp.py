@@ -74,7 +74,7 @@ import subprocess
 import threading
 from typing import Callable, FrozenSet, Iterator, Optional
 
-from .. import agents_cli, bac as module_bac, isolation, mcp as module_mcp, profil_de_version, sous_agents as module_sous_agents
+from .. import agents_cli, bac as module_bac, isolation, mcp as module_mcp, mentions, profil_de_version, sous_agents as module_sous_agents
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
@@ -328,6 +328,8 @@ class AcpProvider(Fournisseur):
         #: tous les ponts passent — session principale comme sous-agent.
         self.environnement = profil_de_version.barriere_environnement(
             outil, dict(environnement or {}))
+        if nom_agent == "claude":
+            self.environnement.update(mentions.REGLAGE_CLAUDE)
         #: Phase 21, tranche B : le niveau demandé, et à qui dire ce que le
         #: pont expose — pour que le panneau sache, sans deviner.
         self.effort = effort
@@ -881,6 +883,8 @@ class AcpProvider(Fournisseur):
             if not ouverte_ici:
                 prompt_systeme = ""
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
+            # Seul point d'envoi : rien de ce qui est cité ne fait joindre un fichier.
+            texte = mentions.neutraliser(texte, self.dossier_travail)
             # Phase 29 : un arrêt demandé pendant la poignée de main — le
             # prompt ne part pas, et la session ouverte reste pour le suivant.
             if self._annulation.is_set():

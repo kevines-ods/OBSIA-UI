@@ -184,6 +184,22 @@ cinquième point plus bas).
 ← {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{…}}}
 ```
 
+### Une arobase collée à un chemin joint le fichier
+
+Mesuré le 2026-12-28 par les vrais ponts, avec un fichier témoin cité dans le
+message et aucun outil appelé, donc ni carte ni juge :
+
+| Agent | Fichier hors du dossier de travail | Dans le dossier | Réglage pour couper |
+| --- | --- | --- | --- |
+| claude 2.1.282, 2.1.300, 2.1.355 | joint | non mesuré | `CLAUDE_CODE_DISABLE_FILE_MENTIONS`, dès 2.1.299 |
+| vibe | texte : non ; image : oui (lu dans son code) | joint | aucun |
+| opencode | non | non | sans objet |
+
+L'interface coupe la mention dans tout ce qu'elle envoie (`obsia_ui/mentions.py`) :
+une espace est glissée après l'arobase. Elle pose aussi le réglage de claude.
+L'agent ouvre le fichier par ses outils s'il en a besoin, et cet appel est jugé.
+Un nom relatif n'est coupé que s'il existe, pour laisser `@dataclass` intact.
+
 ### Où l'agent travaille, et où il ne travaille pas
 
 `cwd` de `session/new` est le **dossier de travail de l'agent** : c'est lui qui

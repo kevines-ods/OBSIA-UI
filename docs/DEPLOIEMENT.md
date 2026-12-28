@@ -273,6 +273,10 @@ preview, qui la rendraient lisible ; elle doit donc être commitée avant d'êtr
 L'interface et le lanceur installé vont ensemble : après la mise à jour qui apporte ces
 règles, aucun agent isolé ne part avant d'avoir relancé `installer.sh`.
 
+Le réglage qui empêche claude de joindre un fichier cité après une arobase est posé
+par `depart.py` : relancer `installer.sh` pour l'avoir. D'ici là, l'interface coupe
+déjà ces mentions dans le texte envoyé.
+
 Un agent isolé ne lit pas le dossier personnel de l'interface, worktrees compris :
 donner à relire un fichier du coffre. Sa mémoire est bornée à 4 Go par agent et ne
 compte plus dans celle du service.

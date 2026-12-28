@@ -2641,6 +2641,10 @@ la retirer plutôt que de l'intégrer.
   projet ; la carte arrive dessus et dit d'où elle vient ·
   `test_configuration_projet`, `test_configuration_projet_page`,
   `test_relecture_pr`, `test_carte_lisible`, vus rouges puis verts.
+- 2026-12-28 · Mentions de fichiers · une arobase collée à un chemin, dans un
+  compte rendu ou tout autre texte, faisait joindre le fichier par claude ou vibe
+  sans carte ni juge ; coupée à l'unique point d'envoi, et par le réglage de
+  claude · `test_mentions_de_fichiers`, vu rouge puis vert.
 - 2026-12-28 · O3b · le seuil se règle au sous-menu « Contexte », en part de la
   fenêtre du modèle ; l'instant du franchissement se garde sur la session ; un
   commit du carnet postérieur et portant une étape coupe le contexte à la fin

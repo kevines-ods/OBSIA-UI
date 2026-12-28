@@ -413,6 +413,7 @@ python3 tests/test_registre_impose.py         # le schéma de réponse imposé a
 python3 tests/test_ticket_skills_mcp_budget.py     # champs facultatifs skills/mcp (restriction seule) et budget (déclaratif) du bloc delegation (étape 4b-b)
 python3 tests/test_competences_sans_doublon.py     # skill nommé par la fiche : nom seul dans le message système (ligne D2)
 python3 tests/test_t4_voie_native.py     # la voie native du harness est coupée (T4), subagent.* de vibe reconnu (T1)
+python3 tests/test_mentions_de_fichiers.py     # une arobase collée à un chemin, dans un message, ne fait joindre aucun fichier
 python3 tests/test_pas_de_menu_des_conversations.py    # le menu déroulant des conversations a quitté la barre du haut (US-85)
 python3 tests/test_niveaux_autorisation.py    # niveaux d'autorisation : catégories et tableau des quatre niveaux
 python3 tests/test_niveau_session.py    # niveaux : réglé dans la session, accord d'office de bout en bout
