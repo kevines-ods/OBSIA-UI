@@ -2632,3 +2632,7 @@ la retirer plutôt que de l'intégrer.
   réinitialisation programmée sans toucher aux réglages · six suites étendues,
   vues rouges puis vertes, huit cassures sur huit détectées. L'orchestrateur ne
   tourne pas encore, et la page le dit.
+- 2026-12-28 · Mentions de fichiers · une arobase collée à un chemin, dans un
+  compte rendu ou tout autre texte, faisait joindre le fichier par claude ou vibe
+  sans carte ni juge ; coupée à l'unique point d'envoi, et par le réglage de
+  claude · `test_mentions_de_fichiers`, vu rouge puis vert.

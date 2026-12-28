@@ -403,6 +403,8 @@ for harness in ("claude", "vibe", "opencode"):
              not [n for n in noms if n.startswith(("OBSIA_UI_", "XDG_", "DBUS_", "FAKE_ACP_"))], noms)
     verifier(f"{harness} : la clé de l'interface ne passe pas", "ANTHROPIC_API_KEY" not in noms)
     verifier(f"{harness} : sa connexion, et seulement pour claude", vu["connexion"] == (harness == "claude"))
+    verifier(f"{harness} : aucun fichier joint par une arobase, réglage de claude seul",
+             ("CLAUDE_CODE_DISABLE_FILE_MENTIONS" in noms) == (harness == "claude"), noms)
 verifier("vibe garde sa barrière", any("VIBE_ENABLE_SUBAGENTS" in j["noms"] for j in lus(JOURNAL_AGENT)))
 systeme = json.dumps(lus(JOURNAL_SYSTEME))
 verifier("aucune connexion sur une ligne de commande", JETON not in systeme and CELUI_DE_L_INTERFACE not in systeme)

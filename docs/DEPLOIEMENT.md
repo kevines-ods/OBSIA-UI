@@ -277,6 +277,10 @@ Un agent isolé ne lit pas le dossier personnel de l'interface, worktrees compri
 donner à relire un fichier du coffre. Sa mémoire est bornée à 4 Go par agent et ne
 compte plus dans celle du service.
 
+Le réglage qui empêche claude de joindre un fichier cité après une arobase est posé
+par `depart.py` : relancer `installer.sh` pour l'avoir. D'ici là, l'interface coupe
+déjà ces mentions dans le texte envoyé.
+
 ## Éprouvé par
 
 `tests/test_deploiement.py` — un amont local (dépôt nu), un clone de service,

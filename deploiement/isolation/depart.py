@@ -29,7 +29,9 @@ PERMISES = {"claude": {"CLAUDE_CODE_OAUTH_TOKEN"}, "vibe": {"VIBE_ENABLE_SUBAGEN
 SECRET_MCP = re.compile(r"OBSIA_MCP_SECRET_[0-9]+")
 PRISE = re.compile(r"pont-[0-9a-f]{16}\.sock")
 SILENCE = {"DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
-           "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+           "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+           # Une arobase collée à un chemin ne joint aucun fichier (`obsia_ui.mentions`).
+           "CLAUDE_CODE_DISABLE_FILE_MENTIONS": "1"}
 MANDATAIRE = "http://127.0.0.1:3128"
 
 
