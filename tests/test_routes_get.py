@@ -74,6 +74,8 @@ CONNUES = {
     ("projets", "configuration"),
     # O4a (US-123) : l'interrupteur de l'orchestration.
     ("orchestration",),
+    # O4b (US-116) : son modèle et son journal.
+    ("orchestrateur",),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui

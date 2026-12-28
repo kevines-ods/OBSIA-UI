@@ -163,8 +163,8 @@ def juger(vu, ids):
              and o.get("serveur") == ["observateur", 4, 2], o)
     verifier("8. … seuls les champs changés partent : le réglage d'un autre appareil n'est pas écrasé",
              o.get("envoi") == ["priorite", "projet"] and o.get("apresAutre") == ["non_suivi", 5, 2], o)
-    verifier("8. … la page ne promet pas un orchestrateur qui n'est pas là",
-             "pas encore en service" in (r.get("avant") or {}).get("texte", ""), r.get("avant"))
+    verifier("8. … la page dit qu'il n'envoie rien et où choisir son modèle",
+             all(x in (r.get("avant") or {}).get("texte", "") for x in ("sans rien envoyer", "Il lui faut un modèle")), r.get("avant"))
     b = o.get("bouton") or {}
     verifier("9. l'interrupteur : une entrée du menu Configuration, un vrai interrupteur, allumé",
              b.get("avant") == {"role": "switch", "coche": "true", "presse": None, "texte": "Orchestration : activée", "groupe": "groupe-reglages", "menu": True}, b)
@@ -182,6 +182,23 @@ def juger(vu, ids):
     verifier("9. … son nom ne change pas avec l'état, que `aria-checked` porte", l.get("nom") == "Orchestration", l)
     verifier("9. téléphone : l'interrupteur et les champs se touchent sur 44 px",
              o.get("telephone") and all(x >= 44 for x in o["telephone"]), o.get("telephone"))
+
+    # -- O4b : le module « Orchestrateur » ------------------------------------------------
+    m = vu.get("module-orchestrateur") or {}
+    a = m.get("avant") or {}
+    verifier("10. le module s'ouvre du menu : aucun modèle, dit ; les fournisseurs proposés, local ou en ligne",
+             a.get("outil") == "" and "Aucun modèle choisi" in a.get("etat", "") and [x[1] for x in a.get("outils", [])][1:] == ["API compatible OpenAI (local)", "Lointain (en ligne)"], a)
+    verifier("10. un fournisseur choisi annonce ses modèles, aucun n'est choisi d'avance",
+             (m.get("choisi") or {}).get("modeles") == ["", "test-model"] and m["choisi"].get("modele") == "" and not m["choisi"].get("enLigne"), m.get("choisi"))
+    verifier("10. enregistrer sans modèle : refusé, rien ne change", m.get("sansModele") == {"outil": "", "modele": "", "raison": ""}, m.get("sansModele"))
+    verifier("10. enregistré, il est gardé et l'état le dit", m.get("serveur") == {"outil": "openai_compat", "modele": "test-model", "raison": ""}
+             and "test-model" in (m.get("regle") or {}).get("etat", ""), m)
+    verifier("10. rouvert, le choix est repris", (m.get("rouvert") or {}).get("outil") == "openai_compat" and m["rouvert"].get("modele") == "test-model", m.get("rouvert"))
+    verifier("10. un fournisseur en ligne : la page dit ce qui part ; muet, le nom s'écrit à la main",
+             (m.get("lointain") or {}).get("enLigne") and m["lointain"].get("libre"), m.get("lointain"))
+    verifier("10. les propositions se lisent, la plus récente d'abord, sans HTML venu d'ailleurs",
+             len(m.get("journal") or []) == 3 and "Cycle en échec" in m["journal"][0] and "Rien à envoyer" in m["journal"][1] and "<img src=x>" in m["journal"][2] and "Le titre" in m["journal"][2] and m.get("images") == 0, m.get("journal"))
+    verifier("10. téléphone : chaque commande se touche sur 44 px", m.get("telephone") and all(x >= 44 for x in m["telephone"]), m.get("telephone"))
 
     # -- 4. ce qui casse -------------------------------------------------------------
     verifier("4. un projet renommé depuis l'affichage : la page le dit",
@@ -248,11 +265,15 @@ def main():
                                                 "niveau": "confiance", "catalogue": "sous-agent"})
             verifier(f"préparation : version {nom}", st == 201, f"HTTP {st} {r}")
             ids[nom] = r.get("id", "")
+        # Un fournisseur en ligne qui ne répond pas, écrit tel que le panneau le range.
+        ecrire(os.path.join(donnees, "fournisseurs.json"), json.dumps(
+            {"fournisseurs": [{"id": "lointain", "nom": "Lointain", "adresse": "https://modeles.invalid/v1"}]}))
         node = shutil.which("node", path="/usr/bin:/usr/local/bin:" + os.environ.get("PATH", ""))
         if not verifier("node est disponible", bool(node)):
             return
         reglages = {"url": f"http://127.0.0.1:{srv.server_address[1]}/?token=j", "ids": ids, "un": un, "deux": deux,
-                    "fichier": os.path.join(donnees, "configuration-projets.json")}
+                    "fichier": os.path.join(donnees, "configuration-projets.json"),
+                    "journal": os.path.join(donnees, "orchestrateur-journal.jsonl")}
         sortie = subprocess.run([node, os.path.join(ICI, "configuration_projet_page.mjs"), json.dumps(reglages)],
                                 capture_output=True, text=True, timeout=240)
         vu = {}

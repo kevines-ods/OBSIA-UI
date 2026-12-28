@@ -354,7 +354,7 @@ class Dependances:
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
         "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour", "redemarrage", "deploiement",
-        "tests",
+        "tests", "orchestrateur",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -377,6 +377,8 @@ class Dependances:
         self.deploiement = deploiement
         # La section « Tests » : l'unité des suites, vue de l'interface.
         self.tests = tests
+        # O4b : le guetteur des carnets, posé par le serveur une fois les autres prêts.
+        self.orchestrateur = None
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
         self.env_fournisseurs = env_fournisseurs

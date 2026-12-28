@@ -136,7 +136,16 @@ class Registre:
     def reglages(self, projet: str) -> dict:
         """Chaque champ de `REGLAGES`, à sa valeur ou à son défaut."""
         with _VERROU:
-            objet = self._lire().get(projet)
+            return self._reglages(self._lire().get(projet))
+
+    def suivis(self) -> dict[str, dict]:
+        """Les réglages des projets que l'orchestrateur suit, par projet."""
+        with _VERROU:
+            tous = {projet: self._reglages(objet) for projet, objet in self._lire().items()}
+        return {projet: r for projet, r in tous.items() if r["niveau"] != "non_suivi"}
+
+    @staticmethod
+    def _reglages(objet: object) -> dict:
         objet = objet if isinstance(objet, dict) else {}
         return {champ: objet[champ] if champ in objet and valable(objet[champ]) else defaut
                 for champ, (valable, defaut, _) in REGLAGES.items()}

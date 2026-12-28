@@ -168,6 +168,8 @@ GESTES_ATTENDUS = [
     # 2026-11-16 : le « + » de la barre de conversation, local.
     "bouton-options:click",
     "bouton-options:keydown",
+    # O4b (US-116) : le module « Orchestrateur », son modèle et son journal.
+    "bouton-orchestrateur:click",
     # O4a (US-123) : l'interrupteur de l'orchestration, au menu Configuration.
     "bouton-orchestration:click",
     "bouton-plus-session:click",
@@ -276,6 +278,9 @@ GESTES_ATTENDUS = [
     "nouveau-version:change",
     # Relecture 2026-12-09 : ouvrir « Options » relit le choix — local.
     "nouvelle-options:toggle",
+    "orchestrateur-modele:submit",
+    "orchestrateur-outil:change",
+    "orchestrateur-relire:click",
     # M7 (US-125) : agent, « Changer » et version d'un projet en attente ; le
     # refus de la création se lit dans la page (test_projets_en_attente).
     "page-projet:click",

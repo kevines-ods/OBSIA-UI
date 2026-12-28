@@ -369,7 +369,7 @@ def main():
         # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
         verifier("le sous-menu Configuration réunit ses entrées (US-45, Voix depuis le 2026-11-16)",
                  # O4a : le libellé de l'interrupteur porte son état, relu à l'ouverture : seul son début se fige.
-                 [e.split(" :")[0] for e in menu.get("entrees") or []] == ["Contexte", "Agents", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾", "Orchestration"], str(menu.get("entrees")))
+                 [e.split(" :")[0] for e in menu.get("entrees") or []] == ["Contexte", "Agents", "Sous-agents", "Orchestrateur", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾", "Orchestration"], str(menu.get("entrees")))
         verifier("aucune des cinq n'est restée dans la barre du haut",
                  not {"bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"}
                  & set(menu.get("barre") or []), str(menu.get("barre")))

@@ -105,6 +105,46 @@ class ProjetsMixin:
             return
         self._json(200, interrupteur.etat())
 
+    def _fournisseurs_de_l_orchestrateur(self) -> list[dict]:
+        """Les fournisseurs directs seulement : un agent en ligne de commande
+        (ACP) a ses propres outils, et ne sait pas rendre une forme imposée."""
+        return [{**o, "en_ligne": not commun.modele_local(self.deps.config, o["id"])}
+                for o in commun._outils_connus(self.deps) if not o["id"].startswith(module_versions.PREFIXE_ACP)]
+
+    def _get_orchestrateur(self, chemin: str, morceaux: list[str]) -> None:
+        guetteur = self.deps.orchestrateur
+        moteur = guetteur.interrupteur.moteur()
+        outils = self._fournisseurs_de_l_orchestrateur()
+        connu = next((o for o in outils if o["id"] == moteur["outil"]), None)
+        self._json(200, {
+            **guetteur.interrupteur.etat(),
+            "moteur": {**moteur, "raison": "Ce fournisseur n'est plus enregistré : choisissez-en un autre."
+                       if moteur["outil"] and connu is None else ""},
+            "outils": outils, "en_cours": guetteur.en_cours,
+            "journal": guetteur.journal.lire()[:-51:-1],
+        })
+
+    def _post_orchestrateur(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """Choisit le modèle de l'orchestrateur : {outil, modele} ; un outil vide
+        n'en laisse aucun, et plus aucun cycle ne part."""
+        outil, modele = (corps or {}).get("outil"), (corps or {}).get("modele", "")
+        if not isinstance(outil, str) or not isinstance(modele, str):
+            self._json(400, {"erreur": "Attendu : un fournisseur et un modèle."})
+            return
+        modele = modele.strip() if outil else ""
+        if outil and outil not in [o["id"] for o in self._fournisseurs_de_l_orchestrateur()]:
+            self._json(400, {"erreur": "Ce fournisseur ne peut pas faire tourner l'orchestrateur : il en faut un du panneau Fournisseurs."})
+            return
+        if outil and not 0 < len(modele) <= orchestration.MODELE_MAX:
+            self._json(400, {"erreur": "Choisissez un modèle."})
+            return
+        try:
+            self.deps.orchestrateur.interrupteur.regler_moteur(outil, modele)
+        except OSError:
+            self._json(503, {"erreur": "Le modèle de l'orchestrateur ne s'écrit pas."})
+            return
+        self._get_orchestrateur(chemin, morceaux)
+
     def _regler_champs(self, projet: str, champs: dict) -> None:
         for champ, valeur in champs.items():
             raison = configuration_projets.refus(champ, valeur)

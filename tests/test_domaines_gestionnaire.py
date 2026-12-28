@@ -142,7 +142,9 @@ DOMAINES = {
                 # O3b : le seuil du projet et la réinitialisation en fin de tour.
                 "_regler_champs", "_seuil_du_projet", "_noter_seuil", "_reinitialiser_au_carnet",
                 # O4a : l'interrupteur de l'orchestration.
-                "_get_orchestration", "_post_orchestration"},
+                "_get_orchestration", "_post_orchestration",
+                # O4b : le modèle de l'orchestrateur et son journal.
+                "_get_orchestrateur", "_post_orchestrateur", "_fournisseurs_de_l_orchestrateur"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
@@ -222,7 +224,8 @@ try:
     # → 154 : le catalogue des sous-agents d'un projet (O3, 2026-12-28).
     # → 158 : le seuil et la réinitialisation programmée (O3b, 2026-12-28).
     # → 160 : l'interrupteur de l'orchestration (O4a, 2026-12-28).
-    verifier("les 160 méthodes du gestionnaire sont toutes réparties", len(tout) == 160, len(tout))
+    # → 163 : le modèle et le journal de l'orchestrateur (O4b, 2026-12-28).
+    verifier("les 163 méthodes du gestionnaire sont toutes réparties", len(tout) == 163, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

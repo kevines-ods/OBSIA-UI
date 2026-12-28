@@ -18,6 +18,9 @@ class FournisseurInjoignable(Exception):
     l'outil lui-même.
     """
 
+    #: Le code HTTP, quand le serveur a répondu par un refus.
+    code_http: int | None = None
+
 
 class FournisseurMalConfigure(Exception):
     """Une information nécessaire (clé, URL) manque — levée AVANT toute
@@ -168,7 +171,9 @@ def serveur_muet(adresse: str, exc: BaseException, modele: str = "", cle: str = 
                     "conversation, ou demandez des lectures plus courtes")
         elif dit:
             sens += f" — le serveur dit : « {dit} »"
-        return FournisseurInjoignable(f"Le serveur de modèles sur {adresse} a répondu HTTP {code}{pour} : {sens}.")
+        refus = FournisseurInjoignable(f"Le serveur de modèles sur {adresse} a répondu HTTP {code}{pour} : {sens}.")
+        refus.code_http = code
+        return refus
     cause = getattr(exc, "reason", exc)
     if isinstance(cause, ConnectionRefusedError):
         texte = "connexion refusée (rien n'écoute à cette adresse)"

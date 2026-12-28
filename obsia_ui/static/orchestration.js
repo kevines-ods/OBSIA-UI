@@ -65,3 +65,91 @@ boutonOrchestration.addEventListener("click", (e) => {
   return demanderOrchestration("POST", { active: !orchestrationConnue })
     .finally(() => { ecritureOrchestration = false; });
 });
+
+// --- O4b (US-116) : le module « Orchestrateur » -------------------------------
+let outilsOrchestrateur = [];
+let moteurOrchestrateur = { outil: "", modele: "" };
+const elementOrchestrateur = (nom) => document.getElementById(`orchestrateur-${nom}`);
+const EVENEMENTS_ORCHESTRATEUR = { etape: "étape commitée", attente: "conversation en attente", erreur: "conversation en erreur", carnet_clos: "carnet clos" };
+
+function chargerOrchestrateur() {
+  return tenter(async () => {
+    montrerOrchestrateur(await appel("GET", "/orchestrateur"), true);
+    await chargerModelesOrchestrateur();
+  });
+}
+
+// `choix` : reprendre aussi le modèle réglé ; sinon, ce qui est en cours de
+// saisie reste.
+function montrerOrchestrateur(vu, choix) {
+  outilsOrchestrateur = vu.outils;
+  moteurOrchestrateur = vu.moteur;
+  const { outil, modele, raison } = vu.moteur;
+  elementOrchestrateur("etat").textContent = vu.erreur || raison
+    || (!outil ? "Aucun modèle choisi : l'orchestrateur ne tourne pas."
+      : !vu.active ? "Orchestration éteinte au menu Configuration : l'orchestrateur ne tourne pas."
+        : vu.en_cours ? `Un cycle tourne sur ${modele}.` : `Modèle : ${modele}.`);
+  if (choix) {
+    elementOrchestrateur("outil").innerHTML = `<option value="">Aucun — l'orchestrateur ne tourne pas</option>`
+      + vu.outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}${o.en_ligne ? " (en ligne)" : " (local)"}</option>`).join("");
+    elementOrchestrateur("outil").value = vu.outils.some((o) => o.id === outil) ? outil : "";
+  }
+  elementOrchestrateur("journal").innerHTML = vu.journal.map(ligneOrchestrateur).join("")
+    || `<li class="aide">Rien encore.</li>`;
+}
+
+function ligneOrchestrateur(l) {
+  const quand = new Date((l.instant || 0) * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  const titre = l.statut === "propose" ? `Pour « ${l.titre || l.carnet || ""} »` : l.statut === "echec" ? "Cycle en échec" : "Rien à envoyer";
+  const carnet = String(l.carnet || "").split("/").pop().replace(/\.md$/, "");
+  return `<li data-statut="${attribut(l.statut || "")}"><strong>${echapper(titre)}</strong>
+    ${l.texte ? `<p class="texte">${echapper(l.texte)}</p>` : ""}
+    <p class="aide">${echapper(l.cause || "")}</p>
+    <p class="aide">${echapper([quand, EVENEMENTS_ORCHESTRATEUR[l.evenement] || l.evenement, l.projet, carnet, l.modele].filter(Boolean).join(" · "))}</p></li>`;
+}
+
+// La liste vient du fournisseur choisi, comme à la création d'une version.
+async function chargerModelesOrchestrateur() {
+  const outil = elementOrchestrateur("outil").value;
+  const choix = elementOrchestrateur("choix");
+  const libre = elementOrchestrateur("libre");
+  const etat = elementOrchestrateur("modeles-etat");
+  const regle = outil && outil === moteurOrchestrateur.outil ? moteurOrchestrateur.modele : "";
+  elementOrchestrateur("en-ligne").hidden = !outilsOrchestrateur.some((o) => o.id === outil && o.en_ligne);
+  choix.innerHTML = "";
+  choix.disabled = true;
+  choix.hidden = false;
+  libre.hidden = true;
+  libre.value = regle;
+  etat.textContent = outil ? "Interrogation du fournisseur…" : "";
+  if (!outil) return;
+  let rep;
+  try {
+    rep = await appel("GET", `/outils/modeles?outil=${encodeURIComponent(outil)}`);
+  } catch (e) {
+    rep = { expose: false, repond: false, erreur: e.message };
+  }
+  // Un autre fournisseur a pu être choisi pendant l'attente.
+  if (elementOrchestrateur("outil").value !== outil) return;
+  if (!rep.expose) {
+    choix.hidden = true;
+    libre.hidden = false;
+    etat.textContent = `${rep.repond === false ? rep.erreur : "Ce fournisseur n'annonce aucun modèle."} Vous pouvez écrire le nom du modèle.`;
+    return;
+  }
+  // Un modèle réglé que le fournisseur n'annonce plus reste visible.
+  const noms = regle && !rep.modeles.includes(regle) ? [regle, ...rep.modeles] : rep.modeles;
+  choix.innerHTML = `<option value="">Choisir un modèle</option>` + noms.map((m) => `<option value="${attribut(m)}">${echapper(m)}</option>`).join("");
+  choix.value = regle;
+  choix.disabled = false;
+  etat.textContent = `${rep.modeles.length} modèle(s) proposé(s).`;
+}
+
+elementOrchestrateur("outil").addEventListener("change", () => tenter(chargerModelesOrchestrateur));
+elementOrchestrateur("relire").addEventListener("click", () => tenter(async () => montrerOrchestrateur(await appel("GET", "/orchestrateur"), false)));
+elementOrchestrateur("modele").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const outil = elementOrchestrateur("outil").value;
+  const modele = elementOrchestrateur("choix").hidden ? elementOrchestrateur("libre").value : elementOrchestrateur("choix").value;
+  return tenter(async () => montrerOrchestrateur(await appel("POST", "/orchestrateur", { outil, modele: outil ? modele : "" }), false));
+});

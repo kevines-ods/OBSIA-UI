@@ -29,6 +29,10 @@ Routes :
                                   "priorite"?, "carnets_actifs_max"?}
   GET  /orchestration             l'interrupteur global (US-123) : {active, erreur}
   POST /orchestration             l'allume ou l'éteint : {"active": bool}
+  GET  /orchestrateur             son modèle, les fournisseurs possibles et son
+                                  journal (US-116) ; rien n'est envoyé
+  POST /orchestrateur             choisit son modèle : {"outil", "modele"} —
+                                  outil vide : aucun, et aucun cycle
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement
@@ -155,6 +159,7 @@ ROUTES_GET = {
     tuple(["chantiers", "carnet"]): "_get_carnet",
     tuple(["projets", "configuration"]): "_get_configuration_projet",
     tuple(["orchestration"]): "_get_orchestration",
+    tuple(["orchestrateur"]): "_get_orchestrateur",
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["favoris"]): "_get_favoris",
     tuple(["sessions"]): "_get_sessions",
@@ -187,6 +192,7 @@ ROUTES_POST = {
     tuple(["chantiers", "deplie"]): "_post_deplie",
     tuple(["projets", "configuration"]): "_post_configuration_projet",
     tuple(["orchestration"]): "_post_orchestration",
+    tuple(["orchestrateur"]): "_post_orchestrateur",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",

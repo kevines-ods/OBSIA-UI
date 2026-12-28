@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { attendre, attendreQue, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const { url, ids, un, deux, fichier } = JSON.parse(process.argv[2]);
+const { url, ids, un, deux, fichier, journal } = JSON.parse(process.argv[2]);
 
 const RELEVE = `(() => {
   const visible = (el) => !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
@@ -228,6 +228,48 @@ try {
   await clic("button[data-regler-projet]");
   await equipeAffichee();
   emettre({ scenario: "orchestrateur", releves, serveur: garde, envoi, apresAutre, bouton, mentions: dites, telephone, panne, lent });
+
+  // O4b : le module « Orchestrateur », ouvert du menu.
+  const etatModule = () => evaluer(`(() => { const e = (n) => document.getElementById("orchestrateur-" + n), v = (x) => !!x && x.getBoundingClientRect().height > 0;
+    if (!e("outil")) return null;
+    return { outil: e("outil").value, outils: [...e("outil").options].map((o) => [o.value, o.textContent]), modele: e("choix").value, modeles: [...e("choix").options].map((o) => o.value),
+      etat: e("etat").textContent, enLigne: v(e("en-ligne")), libre: v(e("libre")) && !v(e("choix")) }; })()`);
+  const moteur = () => evaluer(`appel("GET", "/orchestrateur").then((r) => r.moteur, () => null)`);
+  const choisirOutil = async (id, attendu) => {
+    await evaluer(`(() => { const s = document.getElementById("orchestrateur-outil"); if (!s) return; s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await attendreQue(evaluer, attendu, 12000);
+  };
+  const enregistrer = async () => { await evaluer(`document.getElementById("orchestrateur-modele")?.requestSubmit()`); await attendre(400); };
+  const ouvrirModuleOrchestrateur = async () => { await menu(); await clic("#bouton-orchestrateur"); await attendre(700); };
+  await evaluer(`fermerTiroir()`);
+  await ouvrirModuleOrchestrateur();
+  const module = { avant: await etatModule() };
+  await choisirOutil("openai_compat", `document.getElementById("orchestrateur-choix")?.options.length > 1`);
+  module.choisi = await etatModule();
+  await enregistrer();
+  module.sansModele = await moteur();
+  await evaluer(`(() => { const s = document.getElementById("orchestrateur-choix"); if (s) s.value = "test-model"; })()`);
+  await enregistrer();
+  module.regle = await etatModule();
+  module.serveur = await moteur();
+  const ligne = (plus) => JSON.stringify({ instant: 1798470000, evenement: "etape", projet: "alpha", carnet: "PROJETS/alpha/carnets/x.md", modele: "m", texte: "", cause: "c", ...plus });
+  fs.writeFileSync(journal, [ligne({ statut: "propose", titre: "Le titre", texte: "Reprends <img src=x>", cause: "Étape <b>faite</b>" }), ligne({ statut: "aucun" }), ligne({ statut: "echec", cause: "panne" })].join("\n") + "\n");
+  await evaluer(`fermerTiroir()`);
+  await ouvrirModuleOrchestrateur();
+  await attendreQue(evaluer, `document.getElementById("orchestrateur-choix")?.value === "test-model"`, 6000);
+  module.rouvert = await etatModule();
+  module.journal = await evaluer(`[...document.querySelectorAll("#orchestrateur-journal > li")].map((x) => x.textContent.replace(/\\s+/g, " "))`);
+  module.images = await evaluer(`document.querySelectorAll("#orchestrateur-journal img, #orchestrateur-journal b").length`);
+  await choisirOutil("enregistre:lointain", `document.getElementById("orchestrateur-libre")?.hidden === false`);
+  module.lointain = await etatModule();
+  await ecran(390, 844, true);
+  module.telephone = await evaluer(`[...document.querySelectorAll("#orchestrateur select, #orchestrateur input, #orchestrateur button")].map((x) => x.getBoundingClientRect().height).filter(Boolean)`);
+  await ecran(1280, 800, false);
+  await evaluer(`fermerTiroir()`);
+  await evaluer(`appel("POST", "/orchestrateur", { outil: "" }).catch(() => {})`);
+  emettre({ scenario: "module-orchestrateur", ...module });
+  await clic("button[data-regler-projet]");
+  await equipeAffichee();
 
   // Le nom du projet, en haut.
   await evaluer(`fermerTiroir()`);

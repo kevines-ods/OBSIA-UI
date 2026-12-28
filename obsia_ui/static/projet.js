@@ -198,7 +198,7 @@ function rendreOrchestrateur() {
   return `
       <details class="section-projet" data-section-projet="orchestrateur"${sectionsOuvertes.has("orchestrateur") ? " open" : ""}>
         <summary>Orchestrateur</summary>
-        <p class="aide">L'orchestrateur n'est pas encore en service : ces réglages sont gardés pour lui. Observateur : il lira les carnets du projet et montrera ce qu'il enverrait, sans rien envoyer.</p>
+        <p class="aide">Observateur : l'orchestrateur lit les carnets du projet et montre ce qu'il enverrait, sans rien envoyer. Il lui faut un modèle : Configuration, « Orchestrateur ».</p>
         ${mentionEteinte("aucun projet n'est suivi")}
         <form class="seuil-projet orchestrateur-projet" data-orchestrateur-du-projet>
           <label for="orchestrateur-niveau">Niveau</label>

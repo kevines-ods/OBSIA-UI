@@ -141,9 +141,9 @@ def main():
         # « Appairer » et « Fournisseurs ».
         # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
         # O0 (2026-12-22) : « Équipes » part avec le rappel d'équipe.
-        verifier("4. le menu Configuration montre ses entrées (treize : Orchestration depuis O4a, Sous-agents puis Voix depuis les cadrages, Mise à jour depuis U1, Tests depuis #304, Installer l'application depuis le 2026-12-11, sans Équipes depuis O0)",
+        verifier("4. le menu Configuration montre ses entrées (quatorze : Orchestration depuis O4a, Orchestrateur depuis O4b, Sous-agents puis Voix depuis les cadrages, Mise à jour depuis U1, Tests depuis #304, Installer l'application depuis le 2026-12-11, sans Équipes depuis O0)",
                  # O4a : le libellé de l'interrupteur porte son état, relu à l'ouverture : seul son début se fige.
-                 [e.split(" :")[0] for e in vu.get("menu", {}).get("entrees") or []] == ["Contexte", "Agents", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾", "Orchestration"],
+                 [e.split(" :")[0] for e in vu.get("menu", {}).get("entrees") or []] == ["Contexte", "Agents", "Sous-agents", "Orchestrateur", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾", "Orchestration"],
                  str(vu.get("menu")))
     finally:
         srv.shutdown()

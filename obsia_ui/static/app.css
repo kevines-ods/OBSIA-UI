@@ -733,6 +733,16 @@
   .menu-options-liste button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   .voix-etat:empty { display: none; }
   #voix-reglages label.ou { display: grid; gap: 4px; }
+  /* O4b : le modèle de l'orchestrateur, puis ses propositions. */
+  #orchestrateur .panel-body { white-space: normal; }
+  #orchestrateur-etat { margin: var(--space-2) 0; font-weight: 600; }
+  #orchestrateur-modele { display: grid; gap: var(--space-2); }
+  #orchestrateur-modele :is(select, input) { width: 100%; box-sizing: border-box; min-height: 44px; }
+  #orchestrateur-modele [hidden] { display: none; }
+  #orchestrateur-modele button, #orchestrateur-relire { min-height: 44px; justify-self: start; }
+  #orchestrateur-journal { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+  #orchestrateur-journal > li { padding: var(--space-2) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  #orchestrateur-journal .texte { margin: 4px 0; white-space: pre-wrap; }
   #voix-reglages label.ou input { width: 100%; box-sizing: border-box; }
   .voix-etat .lien { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
 

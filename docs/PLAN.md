@@ -2515,8 +2515,15 @@ la retirer plutôt que de l'intégrer.
   module. Précisé avec O4a : seuls `non_suivi` et `observateur` se règlent,
   `prudent` et `autonome` arrivent avec O6 et O9 ; priorité de 0 (défaut) à 9,
   le plus grand d'abord ; carnets actifs au plus de 1 à 99, absent = sans
-  limite ; un interrupteur illisible vaut « éteint ». À trancher avant O4b : la
-  version qui fait tourner le cycle, que le banc d'O5 ne choisit qu'après.
+  limite ; un interrupteur illisible vaut « éteint ».
+  Tranché le 2026-12-28 par l'utilisateur : le modèle se choisit dans un menu,
+  fournisseur puis modèle, comme pour une version d'agent ; aucun par défaut, et
+  sans choix aucun cycle. Précisé avec O4b : fournisseurs directs seulement (un
+  pont ACP a ses outils et n'impose pas de schéma) ; un message vise un numéro de
+  la file, que le code relie au carnet et à sa conversation ; le module
+  « Orchestrateur » naît avec O4b (modèle, journal), O4c y ajoute les projets
+  suivis et la file d'attente ; les refus et corrections n'entrent dans l'entrée
+  du cycle qu'avec O6, qui les produit.
 - O5 — le banc « orchestrateur ». *Livre* : dix cas écrits (entrée fixe →
   messages attendus), rejouables sur toute version ; un modèle retenu s'il en
   réussit 9. *Critères* : le banc tourne sur au moins un modèle local et un
@@ -2527,7 +2534,9 @@ la retirer plutôt que de l'intégrer.
 - O6 — le niveau prudent. *Livre* : les messages proposés attendent une
   validation en lot ; validés, ils partent en tours `orchestrateur`, signés,
   avec leur cause ; refusés ou corrigés, ils vont au journal, qui nourrit les
-  cycles suivants ; le prompt de l'agent dit ce que vaut ce rôle.
+  cycles suivants ; le prompt de l'agent dit ce que vaut ce rôle. Le code, et
+  non la seule consigne, écarte un message vers un carnet qui attend une
+  décision, dont l'agent travaille, ou qui n'est pas actif (relecture #395).
   *Critères* : valider un lot de trois → trois tours signés dans trois
   conversations ; en refuser un → rien ne part pour lui, ligne de journal ;
   l'agent reçoit la signature et la cause ; un message validé vers une
@@ -2632,3 +2641,11 @@ la retirer plutôt que de l'intégrer.
   réinitialisation programmée sans toucher aux réglages · six suites étendues,
   vues rouges puis vertes, huit cassures sur huit détectées. L'orchestrateur ne
   tourne pas encore, et la page le dit.
+- 2026-12-28 · O4b · `orchestrateur.py` : une passe toutes les 15 s compare les
+  carnets suivis à ce qui est déjà vu ; chaque différence fait un cycle, l'un
+  après l'autre, dont la réponse est relue champ par champ ; journal borné à 500
+  lignes ; modèle choisi au module « Orchestrateur » · cas dans
+  `cas_orchestrateur.py`, lancés par `test_registre_impose`, quatorze cassures
+  sur quatorze détectées. Limites : jamais essayé sur un vrai modèle (O5) ; un
+  point clé dont le cycle échoue n'est pas rejoué ; vers un modèle en ligne, les
+  secrets sont masqués, pas les adresses ni les noms internes, et la page le dit.
