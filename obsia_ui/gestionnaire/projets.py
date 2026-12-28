@@ -8,9 +8,11 @@ Méthodes du gestionnaire : une classe par domaine, assemblée dans
 
 from __future__ import annotations
 
+import traceback
 from urllib.parse import parse_qs, urlparse
 
-from .. import chantiers, configuration_projets, sous_agents, vault, versions as module_versions
+from .. import chantiers, configuration_projets, reinitialisation, sous_agents, vault, versions as module_versions
+from . import commun
 
 
 def _membres(reglees: dict[str, str], declares: list[str], juger) -> list[dict]:
@@ -48,10 +50,14 @@ class ProjetsMixin:
     def _post_configuration_projet(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """Règle la version d'un agent : {projet, agent, version, catalogue},
         version vide pour le retirer. `catalogue` : « agent » (l'équipe, par
-        défaut) ou « sous-agent »."""
+        défaut) ou « sous-agent ». Ou le seuil de réinitialisation (O3b) :
+        {projet, seuil_reinitialisation}, nul pour le retirer."""
         corps = corps or {}
         projet, agent, choisie = corps.get("projet"), corps.get("agent"), corps.get("version")
         if not self._projet_connu(projet):
+            return
+        if configuration_projets.CHAMP_SEUIL in corps:
+            self._regler_seuil(projet, corps[configuration_projets.CHAMP_SEUIL])
             return
         if not isinstance(agent, str) or not agent or not isinstance(choisie, str):
             self._json(400, {"erreur": "Attendu : un projet, un agent et une version (vide pour retirer)."})
@@ -79,6 +85,58 @@ class ProjetsMixin:
             self._json(503, {"erreur": "La configuration du projet ne s'écrit pas."})
             return
         self._rendre_configuration(projet)
+
+    def _regler_seuil(self, projet: str, valeur: object) -> None:
+        if valeur is not None and not configuration_projets.seuil_valide(valeur):
+            self._json(400, {"erreur": "Le seuil est un nombre entier de 1 à 100, en pour cent, ou vide pour aucun."})
+            return
+        try:
+            configuration_projets.Registre(self.deps.config.dossier_donnees).regler_seuil(projet, valeur)
+        except configuration_projets.ConfigurationIllisible as exc:
+            self._json(500, {"erreur": str(exc)})
+            return
+        except OSError:
+            self._json(503, {"erreur": "La configuration du projet ne s'écrit pas."})
+            return
+        self._rendre_configuration(projet)
+
+    def _seuil_du_projet(self, session) -> int | None:
+        """Le seuil qui vaut pour cette conversation. Sans carnet, ou si la
+        configuration ne se lit pas : aucun — rien ne se réinitialise au hasard."""
+        if not session.chantier:
+            return None
+        try:
+            return configuration_projets.Registre(self.deps.config.dossier_donnees).seuil(commun.projet_de(session))
+        except configuration_projets.ConfigurationIllisible:
+            return None
+
+    def _noter_seuil(self, session, tour) -> None:
+        """À chaque compte rapporté pendant un tour : retient l'instant où le
+        seuil est franchi, l'oublie s'il ne l'est plus."""
+        if tour.agent in ("", session.agent):
+            self.deps.magasin.noter_seuil(
+                session, reinitialisation.depasse(tour.tokens, tour.fenetre, self._seuil_du_projet(session)))
+
+    def _reinitialiser_au_carnet(self, session, tour) -> None:
+        """O3b : la dernière chose d'un tour réussi, tant qu'il est encore en
+        vol — aucun autre message ne peut partir entre la coupure et la
+        fermeture de l'ancienne session. Ne lève jamais."""
+        try:
+            if tour.agent not in ("", session.agent) or not session.seuil_franchi:
+                return
+            if not reinitialisation.depasse(tour.tokens, tour.fenetre, self._seuil_du_projet(session)):
+                return
+            coffre = self.deps.config.chemin_coffre
+            sha = reinitialisation.commit_d_etape(coffre, session.chantier, session.seuil_franchi)
+            if not sha:
+                return
+            bloc, en_cours = chantiers.carnet_de_relais(coffre, session.chantier)
+            if en_cours and self.deps.magasin.repartir_au_carnet(
+                    session, tour, reinitialisation.reprise(bloc), reinitialisation.AVIS,
+                    f"Contexte réinitialisé après le commit {sha[:8]} du carnet."):
+                self.deps.reserve.oublier(session.id)
+        except Exception:  # noqa: BLE001 — une réinitialisation manquée ne tue jamais un tour
+            traceback.print_exc()
 
     def _projet_connu(self, projet: object) -> bool:
         """Vrai si `projet` est un projet du coffre ; sinon le 404 est rendu."""
@@ -114,6 +172,7 @@ class ProjetsMixin:
             configuration = {
                 "projet": projet,
                 "equipe": _membres(registre.equipe(projet), declares, de_l_equipe),
+                configuration_projets.CHAMP_SEUIL: registre.seuil(projet),
                 "sous_agents": _membres(registre.versions(projet, "sous-agent"), declares, en_sous_agent),
             }
         except (configuration_projets.ConfigurationIllisible, module_versions.VersionsIllisibles,

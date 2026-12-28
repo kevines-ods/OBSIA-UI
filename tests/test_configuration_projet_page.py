@@ -124,11 +124,11 @@ def juger(vu, ids):
     def sous(cle):
         return {x["agent"]: x for x in page(cle).get("sousAgents", [])}
 
-    verifier("6. la page range ses réglages en deux sous-menus, l'équipe ouverte, les sous-agents repliés",
-             sections("sections") == [("equipe", True), ("sous-agents", False)] and equipe("sections") and not sous("sections"),
+    verifier("6. la page range ses réglages en sous-menus, l'équipe ouverte, les autres repliés",
+             sections("sections") == [("equipe", True), ("sous-agents", False), ("contexte", False)] and equipe("sections") and not sous("sections"),
              page("sections").get("sections"))
     verifier("6. déplié au toucher : une ligne par agent, sa version par défaut ; sans version, sans bouton",
-             sections("sous-agents") == [("equipe", True), ("sous-agents", True)]
+             sections("sous-agents") == [("equipe", True), ("sous-agents", True), ("contexte", False)]
              and "sous-un" in sous("sous-agents").get("visionnaire", {}).get("texte", "")
              and "par défaut" in sous("sous-agents")["visionnaire"]["texte"]
              and sous("sous-agents").get("veilleur", {}).get("bouton") is False, sous("sous-agents"))
@@ -137,9 +137,21 @@ def juger(vu, ids):
     verifier("6. la version touchée est réglée, le sous-menu reste ouvert, l'équipe ne bouge pas",
              "sous-deux" in sous("sous-agents-reglee").get("visionnaire", {}).get("texte", "") and "réglée" in sous("sous-agents-reglee")["visionnaire"]["texte"]
              and equipe("sous-agents-reglee") == equipe("sections") and page("sous-agents-reglee").get("focusSous") == "visionnaire", page("sous-agents-reglee"))
-    verifier("6. Entrée replie le sous-menu", sections("sous-agents-clavier") == [("equipe", True), ("sous-agents", False)], page("sous-agents-clavier").get("sections"))
+    verifier("6. Entrée replie le sous-menu", sections("sous-agents-clavier") == [("equipe", True), ("sous-agents", False), ("contexte", False)], page("sous-agents-clavier").get("sections"))
     verifier("6. téléphone : les titres des sous-menus se touchent sur 44 px, les sous-agents se voient",
              all(x["haut"] >= 44 for x in page("tel-ligne").get("sections", [{"haut": 0}])) and sous("tel-ligne"), page("tel-ligne").get("sections"))
+
+    q = (vu.get("seuils") or {}).get("seuils") or {}
+    verifier("7. le seuil : vide au départ, réglé, puis retiré, le sous-menu restant ouvert",
+             [(q.get(k) or {}).get("valeur") for k in ("avant", "haut", "bas", "vide")] == ["", "70", "5", ""]
+             and all(q[k]["ouvert"] for k in q), q)
+    verifier("7. un seuil bas prévient, un seuil haut non",
+             "Seuil bas" in (q.get("bas") or {}).get("texte", "") and "Seuil bas" not in (q.get("haut") or {}).get("texte", "Seuil bas"), q)
+    al = (vu.get("seuils") or {}).get("alertes") or {}
+    verifier("7. au-delà du seuil du projet, le fil alerte ; en dessous ou sans seuil, non",
+             "50 %" in al.get("dessus", "") and al.get("dessous") == "" and al.get("sans") == "" and "50 %" in al.get("plein", ""), al)
+    verifier("7. la ligne de coupure se lit, sans HTML venu d'ailleurs",
+             (vu.get("seuils") or {}).get("coupure") == {"texte": "Contexte <img src=x> réinitialisé", "images": 0, "vide": ""}, vu.get("seuils"))
 
     # -- 4. ce qui casse -------------------------------------------------------------
     verifier("4. un projet renommé depuis l'affichage : la page le dit",

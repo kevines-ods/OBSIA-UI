@@ -148,12 +148,17 @@ function afficherJaugeTexte(jauge, usage) {
 // cadrage : « tant qu'aucun seuil n'est fixé, aucune alerte n'a lieu » ; la
 // fenêtre rapportée par le modèle est une limite connue.
 // Elle ne promet rien : elle constate un compte, elle ne commande pas de geste.
+// O3b (US-114) : passé le seuil du projet, elle dit aussi ce qui va se passer.
 function alerteDeContexte(usage) {
   const mesure = mesureDuContexte(usage);
   if (!mesure || mesure.limite === null) return "";
-  if (mesure.valeur < mesure.limite * PART_DE_L_ALERTE) return "";
+  const projet = !mesure.estime && usage.fenetre && usage.seuil_projet
+    && mesure.valeur * 100 >= usage.seuil_projet * usage.fenetre;
+  if (!projet && mesure.valeur < mesure.limite * PART_DE_L_ALERTE) return "";
   const depasse = mesure.valeur >= mesure.limite;
-  const tete = depasse
+  const tete = projet
+    ? `Le contexte a passé le seuil du projet (${usage.seuil_projet} %). L'agent repartira en session neuve au prochain commit de son carnet qui porte « Étape en cours ».`
+    : depasse
     ? `Le contexte a atteint ${mesure.nomLimite}.`
     : `Le contexte approche ${mesure.nomLimite === "le seuil fixé" ? "du seuil fixé" : "de la fenêtre du modèle"}.`;
   return `<div class="alerte-contexte" id="alerte-contexte" role="status">`

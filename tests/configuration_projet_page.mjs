@@ -131,6 +131,19 @@ try {
   }
   await attendre(150);
   await relever("sous-agents-clavier");
+  // O3b : le seuil.
+  const seuil = () => evaluer(`(() => { const f = document.querySelector("#page-projet form[data-seuil-du-projet]"); return f && { valeur: f.querySelector("input").value, texte: f.closest("details").textContent.replace(/\\s+/g, " "), ouvert: f.closest("details").open, haut: f.querySelector("input").getBoundingClientRect().height }; })()`);
+  await clic("#page-projet details[data-section-projet='contexte'] > summary");
+  await attendre(150);
+  const regler = async (valeur) => {
+    await evaluer(`(() => { const f = document.querySelector("#page-projet form[data-seuil-du-projet]"); if (!f) return; f.querySelector("input").value = ${JSON.stringify(valeur)}; f.requestSubmit(); })()`);
+    await attendre(400);
+    return seuil();
+  };
+  const seuils = { avant: await seuil(), haut: await regler("70"), bas: await regler("5"), vide: await regler("") };
+  const alerte = (seuilProjet, tokens) => evaluer(`alerteDeContexte({ tokens: ${tokens}, fenetre: 200000, caracteres: 1, tours: 1, seuil_projet: ${seuilProjet} })`);
+  emettre({ scenario: "seuils", seuils, alertes: { dessus: await alerte(50, 110000), dessous: await alerte(50, 90000), sans: await alerte(null, 110000), plein: await alerte(50, 190000) },
+    coupure: await evaluer(`(() => { const d = document.createElement("div"); d.innerHTML = coupureEnHtml({ coupure: "Contexte <img src=x> réinitialisé" }); return { texte: d.textContent, images: d.querySelectorAll("img").length, vide: coupureEnHtml({}) }; })()`) });
 
   // Le nom du projet, en haut.
   await evaluer(`fermerTiroir()`);

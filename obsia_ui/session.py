@@ -77,6 +77,8 @@ class Tour:
     # Ce que l'interface dit du tour sans que ce soit la parole de l'agent
     # (phase 18, tranche E) : un modèle refusé par le pont, et celui retenu.
     avis: list[str] = field(default_factory=list)
+    # O3b (US-115) : la ligne qui suit ce tour quand le contexte s'arrête là.
+    coupure: str = ""
     # Demande d'agir d'un agent (phase 6, US-14) — l'agent demande, l'interface
     # transmet la décision, l'agent agit lui-même. Le dict porte `id` (pour que
     # la décision retrouve son tour), `titre`, `genre`, `chemins`, `apercu`,
@@ -180,6 +182,8 @@ class Session:
     # suivant ; elle reste tant qu'aucun tour n'a abouti avec elle. L'avis
     # qu'elle laisse au fil l'accompagne.
     relais_en_attente: str = ""
+    # O3b (US-114) : quand le seuil du projet a été franchi ; 0 en dessous.
+    seuil_franchi: float = 0.0
     relais_avis: str = ""
     # D'où part la transcription du relais en attente : un second relais (le
     # tour relayé a échoué à son tour) la reprend du même point, au lieu de
@@ -257,6 +261,7 @@ class Session:
             reprise_en_attente=d.get("reprise_en_attente", False),
             relais_en_attente=d.get("relais_en_attente", ""),
             relais_avis=d.get("relais_avis", ""),
+            seuil_franchi=d.get("seuil_franchi", 0.0),
             relais_depuis=d.get("relais_depuis", 0),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
@@ -855,6 +860,29 @@ class MagasinDeSessions:
             session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
 
+    def noter_seuil(self, session: Session, franchi: bool) -> None:
+        """O3b : garde l'instant du franchissement, le premier ; la fin du tour
+        l'enregistre avec le reste."""
+        with self._verrou:
+            if not franchi:
+                session.seuil_franchi = 0.0
+            elif not session.seuil_franchi:
+                session.seuil_franchi = time.time()
+
+    def repartir_au_carnet(self, session: Session, tour: Tour, reprise: str, avis: str, coupure: str) -> bool:
+        """O3b (US-114) : le contexte s'arrête après `tour`, encore en vol, et
+        `reprise` part avec le message suivant, par la voie du relais. Le fil
+        reste. Faux si un autre tour est en vol : il perdrait sa session."""
+        with self._verrou:
+            if self._tours_en_vol.get(session.id, set()) - {tour.id}:
+                return False
+            session.debut_contexte = session.relais_depuis = len(session.tours)
+            session.reprise_en_attente = False
+            session.relais_en_attente, session.relais_avis = reprise, avis
+            session.seuil_franchi = 0.0
+            tour.coupure = coupure
+        return True
+
     def noter_appel_harnais(self, session: Session, tour: Tour, donnees: dict) -> None:
         """H5 : la trace d'un appel du harnais, ou la marque du plafond ou de la boucle."""
         with self._verrou:
@@ -1043,6 +1071,7 @@ class MagasinDeSessions:
             # Relecture PR #101, BLOQUANT : le fil vidé, le contexte repart de son
             # début — un `debut_contexte` resté plus loin couperait tout l'historique.
             session.debut_contexte = 0
+            session.seuil_franchi = 0.0
             session.reprise_en_attente = False
             session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)

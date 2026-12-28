@@ -224,6 +224,7 @@ class SessionsMixin:
             if not t_json.get("agent"):
                 t_json["agent"] = session.agent
         etat["usage_contexte"] = self._usage_du_contexte(session)
+        etat["usage_contexte"]["seuil_projet"] = self._seuil_du_projet(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
         # Isolation (2026-12-25) : sous quel utilisateur Linux l'agent tourne.
         etat["utilisateur_linux"] = (isolation.utilisateur_affiche(session.agent)
@@ -1067,6 +1068,7 @@ class SessionsMixin:
                         # Étape 1 (plan optimisation) : le compte de tokens
                         # réel renvoyé par le fournisseur, posé sur le tour.
                         self.deps.magasin.ajouter_usage(session, tour, morceau.donnees or {})
+                        self._noter_seuil(session, tour)
 
                 # Le bloc ```delegation ne peut être reconnu qu'une fois la
                 # réponse entière assemblée — un modèle en streaming peut le
@@ -1107,6 +1109,7 @@ class SessionsMixin:
                 if reprise_neuve.get("avis"):
                     self.deps.magasin.ajouter_avis(session, tour, reprise_neuve["avis"])
                     self.deps.magasin.solder_reprise(session)
+                self._reinitialiser_au_carnet(session, tour)
                 self.deps.magasin.terminer_tour(session, tour)
             except FournisseurInjoignable as exc:
                 # Phase 29 : un pont fermé faute d'avoir obéi à l'arrêt —

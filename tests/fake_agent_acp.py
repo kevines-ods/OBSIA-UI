@@ -544,10 +544,15 @@ def traiter(message: dict) -> None:
             })
         # l'usage du contexte est bien émis, comme le fait le vrai agent : ce qui
         # est vérifié, c'est que l'interface ne le prend PAS pour une réponse
+        # O3b : l'usage et la lenteur se règlent d'un tour à l'autre, par un fichier.
+        conduite = {}
+        if os.environ.get("FAKE_ACP_CONDUITE"):
+            with open(os.environ["FAKE_ACP_CONDUITE"], encoding="utf-8") as f:
+                conduite = json.load(f)
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
             "params": {"sessionId": session, "update": {
-                "sessionUpdate": "usage_update", "used": 1200, "size": 200000,
+                "sessionUpdate": "usage_update", "used": conduite.get("used", 1200), "size": 200000,
                 "cost": {"amount": 0.0, "currency": "EUR"}}},
         })
         if PANNE == "muet_tour":
@@ -564,7 +569,7 @@ def traiter(message: dict) -> None:
         # avoir envoyé ses événements (outils, consommation) — pour que le
         # suivi en direct de la carte soit observable avant la fin du tour.
         import time
-        time.sleep(float(os.environ.get("FAKE_ACP_LENT_APRES", "0") or 0))
+        time.sleep(float(os.environ.get("FAKE_ACP_LENT_APRES", "0") or 0) + conduite.get("lent", 0))
         # Un vrai `claude` a envoyé ce contenu en **liste** de blocs, mêlant un
         # bloc qui n'est pas du texte et le texte de sa réponse. Le protocole
         # l'autorise ; le client ne connaissait que le bloc unique, et
