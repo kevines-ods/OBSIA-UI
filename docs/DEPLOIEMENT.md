@@ -309,7 +309,7 @@ pour une tâche et une commande :
 - Mal écrite, elle annule toutes celles de la tâche, et le compte rendu le dit.
 
 Limites : une action importante cachée dans un script ne se voit pas, ni des données glissées
-dans l'adresse d'une lecture (`curl -G -d`) ; les tâches
+dans l'adresse d'une lecture (`curl 'https://…?x=1'`) ; les tâches
 `mode: commande`, sans agent, ne sont pas concernées.
 
 ## Éprouvé par

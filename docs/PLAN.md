@@ -2371,7 +2371,8 @@ Une PR par tranche.
   script ne se voit pas, comme en conversation. Relecture du `contradicteur` : le programme ou
   ses données à portée d'écriture d'un agent empêchent le départ ; un secret ne passe plus par
   la raison citée ; un refus que Claude ne liste pas est cité quand même ; au-delà de vingt
-  constats, aucun type ne se perd. Découverte, non traitée : `curl -G -d` passe pour une lecture.
+  constats, aucun type ne se perd. `curl -G -d @fichier` compte
+  maintenant comme un envoi, en conversation aussi.
 
 ## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
 

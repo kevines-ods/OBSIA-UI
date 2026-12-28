@@ -932,8 +932,17 @@ class _Juge:
                 return True
         return not adresses
 
+    def _fichier_envoye(self, valeur: _Mot) -> bool:
+        """La donnée vient-elle d'un fichier (`@nom`, `champ@nom`) ou d'une valeur inconnue ?"""
+        _, arobase, nom = valeur.texte.partition("@")
+        if arobase and nom:
+            self.lire(_Mot(nom, valeur.opaque))
+        return bool(arobase) or valeur.opaque
+
     def _c_curl(self, reste) -> None:
         donnees, methode, en_get, adresses, k = False, "", False, [], 0
+        # `-G` met les données dans l'adresse : un paramètre écrit là se lit, un fichier non.
+        fichier = False
         while k < len(reste):
             mot, texte = reste[k], reste[k].texte
             k += 1
@@ -942,6 +951,7 @@ class _Juge:
                 suivant = _Mot(valeur) if valeur else (reste[k] if k < len(reste) else _Mot(""))
                 if nom.startswith(_CURL_DONNEES):
                     donnees, k = True, k + (not valeur)
+                    fichier |= nom.startswith(("--form", "--upload-file")) or self._fichier_envoye(suivant)
                 elif nom == "--request":
                     methode, k = suivant.texte, k + (not valeur)
                 elif nom == "--output":
@@ -969,12 +979,15 @@ class _Juge:
                         valeur, k = (reste[k] if k < len(reste) else _Mot("")), k + 1
                     if lettre in "dFT":
                         donnees = True
+                        if lettre == "T":
+                            self.lire(valeur)
+                        fichier |= lettre in "FT" or self._fichier_envoye(valeur)
                     elif lettre == "X":
                         methode = valeur.texte
                     elif lettre == "o":
                         self.ecrire(valeur)
                     break
-        envoie = (donnees and not en_get) or methode.upper() not in ("", "GET", "HEAD", "OPTIONS")
+        envoie = (donnees and (fichier or not en_get)) or methode.upper() not in ("", "GET", "HEAD", "OPTIONS")
         if envoie and self._vers_l_exterieur(adresses):
             self.noter(ENVOI, "elle envoie des données à l'extérieur")
 
