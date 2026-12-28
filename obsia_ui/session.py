@@ -214,6 +214,9 @@ class Session:
     #: Les machines dont l'utilisateur a ouvert la consultation dans cette
     #: conversation (P2, US-133) : leur adresse, telle que `lecture_distante` la rend.
     machines_consultees: list[str] = field(default_factory=list)
+    #: L'empreinte des demandes d'outils MCP que l'utilisateur a acceptées (P4) : la
+    #: carte signale celle qui revient à l'identique.
+    demandes_acceptees: list[str] = field(default_factory=list)
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -239,7 +242,7 @@ class Session:
                     "Interrompu par un redémarrage de l'interface : ce qui était en "
                     "attente (une permission comprise) est abandonné, pas rejoué.")
                 if isinstance(tour.permission, dict) and tour.permission.get("statut") == "en_attente":
-                    tour.permission = {**tour.permission, "statut": "abandonnee"}
+                    tour.permission = _sans_contenu({**tour.permission, "statut": "abandonnee"})
             if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") in (
                 "en_file", "proposee", "en_cours"
             ):
@@ -266,7 +269,14 @@ class Session:
             niveau=niveaux.relire(d.get("niveau")),
             origine=d.get("origine", "") if isinstance(d.get("origine", ""), str) else "",
             machines_consultees=_noms(d.get("machines_consultees")),
+            demandes_acceptees=_noms(d.get("demandes_acceptees")),
         )
+
+
+def _sans_contenu(permission: dict) -> dict:
+    """Une carte tranchée ne garde ni le destinataire ni le texte du mail (P4) : ils ne
+    servaient qu'à décider."""
+    return {c: v for c, v in permission.items() if c not in ("champs", "contenu", "contenu_longueur")}
 
 
 class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
@@ -1118,6 +1128,7 @@ class MagasinDeSessions:
 
     def _poser_permission(self, session: Session, tour: Tour, permission: dict) -> None:
         """Consigne la demande et son sort, et l'annonce aux écrans."""
+        permission = _sans_contenu(permission)
         with self._verrou:
             tour.permission = permission
         self._sauvegarder(session)
@@ -1130,6 +1141,13 @@ class MagasinDeSessions:
         sans carte dans cette conversation, redémarrage compris."""
         with self._verrou:
             session.machines_consultees += [m for m in machines if m not in session.machines_consultees]
+        self._sauvegarder(session)
+
+    def retenir_demande(self, session: Session, empreinte: str) -> None:
+        """L'utilisateur a accepté cette demande d'outil MCP."""
+        with self._verrou:
+            if empreinte not in session.demandes_acceptees:
+                session.demandes_acceptees.append(empreinte)
         self._sauvegarder(session)
 
     def decider_permission(

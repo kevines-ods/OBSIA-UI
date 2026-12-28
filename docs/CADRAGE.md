@@ -547,7 +547,7 @@ Validé en entier par l'utilisateur (US-126 à US-133). Le constat : trop de car
 - **Un modèle en ligne reste signalé dans le fil** à chaque tour, qu'une carte soit posée ou non (vision Q9).
 - **La relecture d'une PR** par le `contradicteur` part sans carte si la PR est ouverte et cette version pas encore relue, deux relectures au plus par PR ; sinon, une carte. L'agent demande, l'interface vérifie. *Précisé par l'utilisateur le 2026-12-28 : en Prudent, la carte reste ; une relecture en échec ou arrêtée compte ; l'interface vérifie la PR, pas la tâche écrite par l'agent.*
 - **Dans une tâche planifiée**, une action importante est refusée et notée au compte rendu, et la tâche continue. Une exception s'autorise d'avance, pour cette tâche seulement.
-- **Les mails** : lire passe sans carte ; écrire ou envoyer demande l'accord.
+- **Les mails** : lire passe sans carte ; écrire ou envoyer demande l'accord, et la carte dit à qui et quoi. *Précisé le 2026-12-28 : en Prudent, lire se demande aussi, comme tout le reste.*
 - **Limite connue** : une action importante cachée dans un script peut passer sans carte, tant que l'agent qui code n'est pas isolé.
 - **Hors périmètre** : reconnaître une action cachée dans un script ; l'isolation de l'agent qui code ; refaire les niveaux de l'orchestrateur, qui se pliera à ces règles ; la relecture automatique par le `visionnaire`.
 
