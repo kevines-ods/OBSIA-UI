@@ -15,6 +15,7 @@ let creationSurProjet = false;
 let equipeAffichee = null;
 let sousAgentsAffiches = [];
 let versionsDeSousAgent = [];
+let seuilDuProjet = null;
 let membreRegle = "";
 // Le sous-menu d'où vient l'agent touché, et ceux qui sont dépliés.
 let sectionReglee = "equipe";
@@ -92,11 +93,17 @@ function rendrePageProjet() {
   }
   bloc.innerHTML = `<h2>${echapper(projetAffiche)}</h2>${erreur ? `<p class="erreur-page" role="alert">${echapper(erreur)}</p>` : ""}${corps}
       <h3>Réglages du projet</h3>
-      <ul class="liste-page">${lignePage("data-equipe-du-projet", "Équipe et sous-agents", "›", "la version de chaque agent")}</ul>`;
+      <ul class="liste-page">${lignePage("data-equipe-du-projet", "Équipe, sous-agents, contexte", "›", "la version de chaque agent, le seuil")}</ul>`;
   return undefined;
 }
 
 // --- O1 : l'équipe du projet ----------------------------------------------
+
+function prendreConfiguration(configuration) {
+  equipeAffichee = configuration.equipe;
+  sousAgentsAffiches = configuration.sous_agents;
+  seuilDuProjet = configuration.seuil_reinitialisation;
+}
 
 function ouvrirEquipe() {
   const projet = projetAffiche;
@@ -110,8 +117,7 @@ function ouvrirEquipe() {
         chargerVersionsEtAgents()]);
       if (projet !== projetAffiche) return;
       versionsDeSousAgent = toutes.versions.filter((v) => v.catalogue === "sous-agent");
-      equipeAffichee = configuration.equipe;
-      sousAgentsAffiches = configuration.sous_agents;
+      prendreConfiguration(configuration);
       membreRegle = "";
       erreurDuProjet = "";
       rendreEquipe();
@@ -152,6 +158,52 @@ function rendreSection(section) {
       </details>`;
 }
 
+// O3b (US-114) : le seuil de réinitialisation. En dessous de cette valeur, la
+// page prévient : le contexte de départ peut déjà le dépasser.
+const SEUIL_BAS = 30;
+
+function rendreSeuil() {
+  const bas = seuilDuProjet !== null && seuilDuProjet < SEUIL_BAS
+    ? `<p class="aide seuil-bas" role="status">Seuil bas : l'agent peut repartir à neuf à chaque commit de son carnet.</p>` : "";
+  return `
+      <details class="section-projet" data-section-projet="contexte"${sectionsOuvertes.has("contexte") ? " open" : ""}>
+        <summary>Contexte</summary>
+        <p class="aide">Passé ce seuil, l'agent repart en session neuve, avec son seul carnet, à la fin d'un tour, dès que le dernier commit de ce carnet, fait après ce passage, porte « Étape en cours ». Le fil reste. Ce qu'il faisait tourner en arrière-plan s'arrête.</p>
+        <form class="seuil-projet" data-seuil-du-projet>
+          <label for="seuil-du-projet">Seuil, en % de la fenêtre du modèle</label>
+          <input id="seuil-du-projet" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="aucun" value="${seuilDuProjet ?? ""}">
+          <button type="submit">Enregistrer</button>
+        </form>
+        ${bas}
+        <p class="aide">Vide : jamais. Un modèle qui n'annonce pas sa fenêtre n'est jamais réinitialisé.</p>
+      </details>`;
+}
+
+function reglerSeuil(texte) {
+  if (reglageEnCours) return undefined;
+  reglageEnCours = true;
+  const projet = projetAffiche;
+  return tenter(async () => {
+    try {
+      const configuration = await appel("POST", "/projets/configuration",
+        { projet, seuil_reinitialisation: texte.trim() === "" ? null : Number(texte) });
+      if (projet !== projetAffiche || !equipeAffichee) return;
+      prendreConfiguration(configuration);
+      erreurDuProjet = "";
+      rendreEquipe();
+      document.getElementById("seuil-du-projet")?.focus();
+    } catch (e) {
+      if (e instanceof Refus && projet === projetAffiche && equipeAffichee) {
+        erreurDuProjet = e.raison;
+        rendreEquipe();
+      }
+      throw e;
+    } finally {
+      reglageEnCours = false;
+    }
+  });
+}
+
 function rendreEquipe() {
   const section = SECTIONS_DU_PROJET.find((s) => s.cle === sectionReglee);
   const membre = section.membres().find((m) => m.agent === membreRegle);
@@ -168,7 +220,7 @@ function rendreEquipe() {
       <h3>${section.question}</h3>
       <ul class="liste-page">${choix("", "Version par défaut", section.defaut)}${versions.map((v) => choix(v.id, v.nom, outilEtModele(v))).join("")}</ul>`;
   } else {
-    corps = `${SECTIONS_DU_PROJET.map(rendreSection).join("")}
+    corps = `${SECTIONS_DU_PROJET.map(rendreSection).join("")}${rendreSeuil()}
       <ul class="liste-page retour-projet">${lignePage("data-retour-au-projet", "Retour au projet", "›", "ouvrir une conversation")}</ul>`;
   }
   document.getElementById("page-projet").innerHTML =
@@ -197,8 +249,7 @@ function reglerMembre(version) {
         { projet, agent: membreRegle, version, catalogue: sectionReglee === "equipe" ? "agent" : "sous-agent" });
       // La page a pu changer de projet, ou revenir au choix de l'agent.
       if (projet !== projetAffiche || !equipeAffichee) return;
-      equipeAffichee = configuration.equipe;
-      sousAgentsAffiches = configuration.sous_agents;
+      prendreConfiguration(configuration);
       choisirMembre("");
     } catch (e) {
       if (e instanceof Refus && projet === projetAffiche && equipeAffichee) {
@@ -277,3 +328,9 @@ document.getElementById("page-projet").addEventListener("toggle", (e) => {
   if (e.target.open) sectionsOuvertes.add(cle);
   else sectionsOuvertes.delete(cle);
 }, true);
+
+document.getElementById("page-projet").addEventListener("submit", (e) => {
+  if (e.target.dataset.seuilDuProjet === undefined) return undefined;
+  e.preventDefault();
+  return reglerSeuil(e.target.querySelector("input").value);
+});

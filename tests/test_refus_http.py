@@ -278,6 +278,8 @@ GESTES_ATTENDUS = [
     # refus de la création se lit dans la page (test_projets_en_attente).
     "page-projet:click",
     # O3 : déplier un sous-menu de réglages — un geste local.
+    # O3b : le seuil ; son refus se lit dans la page, comme celui de l'équipe.
+    "page-projet:submit",
     "page-projet:toggle",
     "panneau-gauche:click",
     # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation

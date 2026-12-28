@@ -3,8 +3,9 @@
 Un objet par projet, clé = nom du dossier du projet sous `PROJETS/`. Deux
 champs, tous deux agent → identifiant de version : `equipe` (les conversations)
 et `versions_sous_agents` (O3 : la version proposée quand un agent délègue sans
-en nommer une). Les champs des tranches suivantes s'y ajouteront, et ceux qu'on
-ne connaît pas se gardent.
+en nommer une). Et `seuil_reinitialisation` (O3b) : une part de la fenêtre du
+modèle, de 1 à 100, ou absent. Les champs des tranches suivantes s'y
+ajouteront, et ceux qu'on ne connaît pas se gardent.
 Rangé dans `configuration-projets.json`, au dossier de données de l'interface —
 jamais dans le coffre.
 
@@ -23,8 +24,13 @@ import threading
 FICHIER = "configuration-projets.json"
 #: Le champ qui range les versions de chaque catalogue (cf. `versions.CATALOGUES`).
 CHAMPS = {"agent": "equipe", "sous-agent": "versions_sous_agents"}
+CHAMP_SEUIL = "seuil_reinitialisation"
 
 _VERROU = threading.Lock()
+
+
+def seuil_valide(valeur: object) -> bool:
+    return isinstance(valeur, int) and not isinstance(valeur, bool) and 1 <= valeur <= 100
 
 
 class ConfigurationIllisible(Exception):
@@ -101,4 +107,23 @@ class Registre:
                 reglees.pop(agent, None)
             objet = projets.get(projet)
             projets[projet] = {**(objet if isinstance(objet, dict) else {}), champ: reglees}
+            self._ecrire(projets)
+
+    def seuil(self, projet: str) -> int | None:
+        """Le seuil de réinitialisation du projet, en pour cent ; `None` sans
+        réglage, ou si la valeur écrite à la main n'en est pas un."""
+        with _VERROU:
+            objet = self._lire().get(projet)
+        valeur = objet.get(CHAMP_SEUIL) if isinstance(objet, dict) else None
+        return valeur if seuil_valide(valeur) else None
+
+    def regler_seuil(self, projet: str, valeur: int | None) -> None:
+        with _VERROU:
+            projets = self._lire()
+            objet = projets.get(projet)
+            objet = dict(objet) if isinstance(objet, dict) else {}
+            objet.pop(CHAMP_SEUIL, None)
+            if valeur is not None:
+                objet[CHAMP_SEUIL] = valeur
+            projets[projet] = objet
             self._ecrire(projets)

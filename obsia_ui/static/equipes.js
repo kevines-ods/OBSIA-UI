@@ -752,6 +752,7 @@ function rendreTour(tour, index, agentSession) {
 
   // M4 (US-105) : la fin de ce tour a rattaché la conversation au carnet
   // qu'elle a créé — ou dit pourquoi elle ne l'a pas fait (jamais deviné).
+  html += coupureEnHtml(tour);
   if (tour.rattachement && typeof tour.rattachement === "object") {
     const r = tour.rattachement;
     if (r.refus) {
@@ -1568,4 +1569,9 @@ function chargerTests() {
     };
     bloc.innerHTML = tete + `<div class="panel-body mise-a-jour">` + blocTests(e) + `</div>`;
   });
+}
+
+// O3b (US-115) : ce qui est au-dessus de cette ligne, l'agent ne l'a plus en tête.
+function coupureEnHtml(tour) {
+  return tour.coupure ? `<div class="rattachement coupure-contexte" role="note">${echapper(String(tour.coupure))}</div>` : "";
 }

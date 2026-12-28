@@ -215,6 +215,25 @@ try:
         verifier(f"sous-agents, refus : {libelle} (400, rien ne change)",
                  code == 400 and r.get("erreur") and open(fichier, encoding="utf-8").read() == tenu, f"{code} {r}")
 
+    # --- Le seuil de réinitialisation (O3b) ---
+    def regler_seuil(valeur, projet="alpha"):
+        return appel("POST", "/projets/configuration", {"projet": projet, "seuil_reinitialisation": valeur})
+
+    verifier("seuil : aucun par défaut", "seuil_reinitialisation" in lire()[1] and lire()[1]["seuil_reinitialisation"] is None)
+    equipe_avant = lire()[1]["equipe"]
+    code, r = regler_seuil(70)
+    verifier("seuil : réglé pour ce projet seul, sans toucher l'équipe",
+             code == 200 and r.get("seuil_reinitialisation") == 70 and r["equipe"] == equipe_avant
+             and lire("beta")[1].get("seuil_reinitialisation") is None, f"{code} {r}")
+    tenu = open(fichier, encoding="utf-8").read()
+    for mauvais in (0, 101, -5, 50.5, "70", True, [70]):
+        code, r = regler_seuil(mauvais)
+        verifier(f"seuil refusé : {mauvais!r} (400, rien ne change)",
+                 code == 400 and "seuil" in r.get("erreur", "") and open(fichier, encoding="utf-8").read() == tenu, f"{code} {r}")
+    verifier("seuil : un projet inconnu est un 404", regler_seuil(70, "absent")[0] == 404)
+    code, r = regler_seuil(None)
+    verifier("seuil : vide, il se retire", code == 200 and r.get("seuil_reinitialisation") is None, f"{code} {r}")
+
     # --- Refus : rien ne change ---
     tenu = open(fichier, encoding="utf-8").read()
     for libelle, attendu, corps in (

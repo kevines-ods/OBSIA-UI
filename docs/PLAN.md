@@ -2609,3 +2609,10 @@ la retirer plutôt que de l'intégrer.
   projet ; la carte arrive dessus et dit d'où elle vient ·
   `test_configuration_projet`, `test_configuration_projet_page`,
   `test_relecture_pr`, `test_carte_lisible`, vus rouges puis verts.
+- 2026-12-28 · O3b · le seuil se règle au sous-menu « Contexte », en part de la
+  fenêtre du modèle ; l'instant du franchissement se garde sur la session ; un
+  commit du carnet postérieur et portant une étape coupe le contexte à la fin
+  du tour, par la voie du relais R1 sans transcription ; ligne de coupure au
+  fil, alerte de la jauge · `test_reinitialisation_programmee`. Limites : un
+  modèle sans fenêtre annoncée n'est jamais réinitialisé ; ce que l'agent
+  faisait tourner en arrière-plan s'arrête avec sa session.
