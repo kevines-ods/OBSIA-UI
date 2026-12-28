@@ -153,6 +153,18 @@ verifier("la destination d'un déplacement est lue dans rawInput",
          c("DOCUMENTS", "d.md") in chemins_demandes({"toolCall": {"kind": "move",
              "rawInput": {"source": c("PROJETS", "a"), "destination": c("DOCUMENTS", "d.md")}}}))
 
+for legende, brut in (("à la racine", {"filePath": c("PROJETS", "a.md"), "movePath": c("DOCUMENTS", "d.md")}),
+                      ("dans files[]", {"files": [{"filePath": c("PROJETS", "a.md"),
+                                                   "movePath": c("DOCUMENTS", "d.md")}]})):
+    demande = {"toolCall": {"kind": "edit", "locations": [{"path": c("PROJETS", "a.md")}], "rawInput": brut}}
+    verifier(f"la destination `movePath` {legende} est lue, une fois chacune",
+             chemins_demandes(demande) == [c("PROJETS", "a.md"), c("DOCUMENTS", "d.md")], chemins_demandes(demande))
+    verifier(f"un déplacement hors zone est refusé en conversation (`movePath` {legende})",
+             j("", chemins=chemins_demandes(demande)) != "")
+for files in (None, "x", {"a": 1}, [None, 3, "x", {"movePath": 4}, {"movePath": ""}]):
+    verifier(f"`files` mal formé ne lève pas et n'invente aucun chemin ({files!r})",
+             chemins_demandes({"toolCall": {"kind": "edit", "rawInput": {"files": files}}}) == [])
+
 # --- 3 ter. seconde relecture ------------------------------------------------
 # Une lecture ne porte que des clés de lecture : toute autre clé vaut écriture.
 for entree in ({"file_path": "/x", "old_str": "a", "new_str": "b"}, {"path": "/x", "replacement": "b"},
