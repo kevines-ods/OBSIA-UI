@@ -2534,7 +2534,9 @@ la retirer plutôt que de l'intégrer.
 - O6 — le niveau prudent. *Livre* : les messages proposés attendent une
   validation en lot ; validés, ils partent en tours `orchestrateur`, signés,
   avec leur cause ; refusés ou corrigés, ils vont au journal, qui nourrit les
-  cycles suivants ; le prompt de l'agent dit ce que vaut ce rôle.
+  cycles suivants ; le prompt de l'agent dit ce que vaut ce rôle. Le code, et
+  non la seule consigne, écarte un message vers un carnet qui attend une
+  décision, dont l'agent travaille, ou qui n'est pas actif (relecture #395).
   *Critères* : valider un lot de trois → trois tours signés dans trois
   conversations ; en refuser un → rien ne part pour lui, ligne de journal ;
   l'agent reçoit la signature et la cause ; un message validé vers une

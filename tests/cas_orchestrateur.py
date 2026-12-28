@@ -207,6 +207,42 @@ def lancer(verifier):
         lignes, _ = passe()
         verifier("O4b. une carte qui attend est un point clé", [l["evenement"] for l in lignes] == ["attente"], str(lignes))
         t.permission = {"statut": "accordee"}
+        verifier("O4b. la carte tranchée : rien", passe() == ([], []))
+        t.permission = {"statut": "en_attente"}
+        lignes, _ = passe()
+        verifier("O4b. une seconde carte du même tour est un nouveau point clé", [l["evenement"] for l in lignes] == ["attente"], str(lignes))
+        t.permission = {"statut": "accordee"}
+        passe()
+
+        # -- un carnet illisible un instant, sans commit ----------------------------------
+        with open(os.path.join(coffre, B), encoding="utf-8") as f:
+            intact = f.read()
+        with open(os.path.join(coffre, B), "w", encoding="utf-8") as f:
+            f.write("")
+        verifier("O4b. un carnet à moitié écrit : rien", passe() == ([], []))
+        with open(os.path.join(coffre, B), "w", encoding="utf-8") as f:
+            f.write(intact)
+        verifier("O4b. … ni à son retour, faute de commit", passe() == ([], []))
+
+        # -- un fournisseur interdit, écrit à la main dans le fichier ----------------------
+        from obsia_ui.gestionnaire import commun
+        from obsia_ui.providers.base import FournisseurMalConfigure
+        construits, vrai = [], commun._construire_fournisseur
+
+        def espion(config_, outil, *a, **k):
+            construits.append(outil)
+            raise FournisseurMalConfigure("espion")
+        commun._construire_fournisseur = espion
+        try:
+            for interdit in ("acp", "acp:claude"):
+                guetteur.interrupteur.regler_moteur(interdit, "claude")
+                carnet("suivi", "b", f"ÉTAPE-{interdit}")
+                lignes, _ = passe()
+                verifier(f"O4b. un agent en ligne de commande réglé à la main ({interdit}) n'est jamais lancé, et se dit",
+                         not construits and [l["statut"] for l in lignes] == ["echec"], f"{construits} {lignes}")
+        finally:
+            commun._construire_fournisseur = vrai
+        guetteur.interrupteur.regler_moteur("openai_compat", "petit")
 
         # -- ce que le modèle rend de travers -------------------------------------------
         def essai(nom, reponse, n=[10]):
@@ -280,13 +316,17 @@ def lancer(verifier):
         with open(guetteur.journal.chemin, "a", encoding="utf-8") as f:
             f.write("{ cassé\n")
         verifier("O4b. une ligne de journal cassée n'empêche rien", appel("GET", "/orchestrateur")[0] == 200)
-        for i in range(orchestrateur.LIGNES_MAX + 5):
-            guetteur.journal.noter([{"instant": 1.0 + i, "statut": "aucun"}]) if i > orchestrateur.LIGNES_MAX - 3 else None
         with open(guetteur.journal.chemin, "w", encoding="utf-8") as f:
             f.write('{"statut": "aucun"}\n' * (orchestrateur.LIGNES_MAX + 5))
         guetteur.journal.noter([{"instant": 9.0, "statut": "echec"}])
         verifier("O4b. le journal est borné, la dernière ligne gardée", len(guetteur.journal.lire()) == orchestrateur.LIGNES_MAX and guetteur.journal.lire()[-1]["statut"] == "echec")
         verifier("O4b. … et n'appartient qu'à son propriétaire", oct(os.stat(guetteur.journal.chemin).st_mode)[-3:] == "600")
+        with open(os.path.join(donnees, orchestrateur.VUS), "w", encoding="utf-8") as f:
+            f.write("{ cassé")
+        carnet("suivi", "a", "ÉTAPE-VUS-CASSÉ")
+        verifier("O4b. « déjà vu » illisible : on repart de maintenant, sans rejouer le passé", passe() == ([], []))
+        carnet("suivi", "a", "ÉTAPE-VUS-REPRIS")
+        verifier("O4b. … et le commit suivant compte", len(passe()[1]) == 1)
         with open(os.path.join(donnees, "configuration-projets.json"), "w", encoding="utf-8") as f:
             f.write("{ cassé")
         verifier("O4b. une configuration illisible : aucun cycle, aucune erreur", passe() == ([], []))

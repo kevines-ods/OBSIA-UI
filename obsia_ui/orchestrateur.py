@@ -22,7 +22,7 @@ import threading
 import time
 import traceback
 
-from . import chantiers, configuration_projets, etats, masquage, orchestration, reinitialisation
+from . import chantiers, configuration_projets, etats, fournisseurs, masquage, orchestration, reinitialisation
 from .ligne_de_tour import _git
 from .providers.base import FournisseurInjoignable, FournisseurMalConfigure
 
@@ -81,6 +81,8 @@ def _ecrire(chemin: str, texte: str) -> None:
     try:
         with os.fdopen(descripteur, "w", encoding="utf-8") as f:
             f.write(texte)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(temporaire, chemin)
     except BaseException:
         if os.path.exists(temporaire):
@@ -300,6 +302,9 @@ class Guetteur:
             # Tant que l'agent travaille, son étape peut encore bouger : elle attend.
             if sha and sha != vu.get("commit") and etat != "travaille":
                 points.append(({**base, "type": "etape"}, {"commit": sha}))
+            if not alerte and vu.get("alerte"):
+                # Tranchée : une autre carte du même tour comptera.
+                depart["carnets"][c.carnet] = {**vu, "alerte": ""}
             if alerte and alerte != vu.get("alerte"):
                 points.append(({**base, "type": "attente" if etat == "attend" else "erreur"}, {"alerte": alerte}))
         partis = [c for c in depart["carnets"] if c not in ouverts]
@@ -309,8 +314,9 @@ class Guetteur:
                 session = conversations.get(carnet)
                 points.append(({"projet": chantiers.projet_du_carnet(carnet), "carnet": carnet,
                                 "conversation": session.id if session else "", "type": "carnet_clos"}, None))
-            else:
+            elif not os.path.exists(os.path.join(coffre, carnet)):
                 del depart["carnets"][carnet]
+            # Sinon, illisible ou suspendu : ce qui est vu reste, pour son retour.
         if depart != vus:
             self._ecrire_vus(depart)
         return points
@@ -368,6 +374,9 @@ class Guetteur:
     def _demander(self, moteur: dict, entree: str, schema: dict | None) -> str:
         # Importé ici : `commun` importe lui-même ce module par le serveur.
         from .gestionnaire import commun
+        # Le menu le refuse déjà ; le fichier, lui, a pu être écrit à la main.
+        if moteur["outil"] != "openai_compat" and not moteur["outil"].startswith(fournisseurs.PREFIXE):
+            raise FournisseurMalConfigure("Ce fournisseur ne peut pas faire tourner l'orchestrateur : choisissez-en un autre au menu.")
         modele = commun._construire_fournisseur(self.deps.config, moteur["outil"], moteur["modele"], format_reponse=schema)
         fin, morceaux, taille = time.monotonic() + DUREE_MAX, [], 0
         flux = modele.repondre(CONSIGNE, entree)
