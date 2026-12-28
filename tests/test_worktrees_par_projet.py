@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from obsia_ui import niveaux, permissions  # noqa: E402
 from obsia_ui.gestionnaire import commun, sessions as module_sessions  # noqa: E402
-from obsia_ui.gestionnaire.agents import juge_la_demande  # noqa: E402
+from obsia_ui.gestionnaire.agents import juge_la_demande, worktrees_ouverts  # noqa: E402
 
 echecs = 0
 
@@ -157,6 +157,10 @@ def sous_agent(chemin, projet):
 verifier("sous-agent : le worktree du projet, pas celui d'un autre",
          sous_agent(a_moi, "Appli") and not sous_agent(dautre_projet, "Appli") and not sous_agent(a_moi, ""))
 zones = commun.zones_de_lecture(config, "batisseur", "Appli")
+annonces = worktrees_ouverts(config, "batisseur", "Appli")
+verifier("sous-agent : les worktrees annoncés sont ceux du projet, tous ouverts par le juge",
+         os.path.realpath(a_moi) in annonces and os.path.realpath(dautre_projet) not in annonces
+         and all(sous_agent(w, "Appli") for w in annonces), str(annonces))
 verifier("modèle direct : lit dans le coffre et le worktree du projet, pas ailleurs",
          set(zones) == {coffre, a_moi}, zones)
 verifier("… sans projet, le coffre et le dossier réglé",

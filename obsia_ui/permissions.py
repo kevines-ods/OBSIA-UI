@@ -154,6 +154,10 @@ def _candidat(chemin: str) -> str:
     return _norme(chemin)
 
 
+def _hors_zone(chemin: str, nom_agent: str) -> str:
+    return f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit."
+
+
 def chemin_autorise(
     chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None,
     projet: str = "",
@@ -164,7 +168,7 @@ def chemin_autorise(
     for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet):
         if _dans(candidat, zone):
             return candidat
-    raise HorsZone(f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit.")
+    raise HorsZone(_hors_zone(chemin, nom_agent))
 
 
 #: Ce que le modèle lit après un refus d'office, côté harnais comme dans la
@@ -400,6 +404,9 @@ def classer(
     chez_soi = [_norme(chemin_coffre)] + worktrees_de(
         chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet)
     racines = chez_soi + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
+    # Une fois par demande : les relire par fichier rendait un gros patch lent à juger.
+    zones = [] if lit else zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet)
+    fermes = [_norme(i) for i in interdits if i]
     pire, raison = "autre", ""
     for chemin in chemins:
         try:
@@ -409,27 +416,19 @@ def classer(
         # Les dossiers de l'interface elle-même (ses données : versions,
         # sessions, niveaux) : ni lus ni écrits par un agent, à aucun niveau —
         # sinon un agent réécrirait le niveau de sa propre version.
-        if any(_dans(candidat, _norme(i)) for i in interdits if i):
+        if any(_dans(candidat, i) for i in fermes):
             return "refus", f"« {chemin} » appartient à l'interface elle-même : un agent n'y touche pas."
-        en_zone = False
-        if not lit:
-            try:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents, projet)
-                en_zone = True
-            except HorsZone:
-                pass
+        en_zone = any(_dans(candidat, z) for z in zones)
         secret = _secret(candidat, racines, ecriture_en_zone=en_zone, lecture=lit)
         if secret:
             categorie, motif = "secret", f"« {chemin} » est un secret : {secret}."
         elif lit:
             dedans = any(_dans(candidat, r) for r in chez_soi)
             categorie, motif = ("lecture_coffre" if dedans else "lecture_hors_coffre"), ""
+        elif en_zone:
+            categorie, motif = "ecriture_zone", ""
         else:
-            try:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents, projet)
-                categorie, motif = "ecriture_zone", ""
-            except HorsZone as exc:
-                categorie, motif = "ecriture_hors_zone", str(exc)
+            categorie, motif = "ecriture_hors_zone", _hors_zone(chemin, nom_agent)
         if CATEGORIES.index(categorie) > CATEGORIES.index(pire):
             pire, raison = categorie, motif
     return pire, raison
@@ -460,7 +459,7 @@ def juger(
 
 #: Les clés sous lesquelles un agent ACP a été vu nommer le fichier qu'il
 #: s'apprête à écrire dans `rawInput`. `file_path` est celle qu'un vrai agent a
-#: produite (docs/ACP.md, relevé du 2026-10-15) ; les deux autres sont les
+#: produite (docs/ACP.md, relevé du 2026-10-15) ; les autres sont les
 #: écritures voisines du même mot, gardées parce qu'un autre agent les
 #: emploiera sans que rien ne l'en empêche. En ajouter une n'affaiblit rien :
 #: tout chemin trouvé est **vérifié**, et c'est `locations[].path` qui fait foi
@@ -487,22 +486,22 @@ def chemins_demandes(demande: dict) -> list[str]:
     outil = (demande or {}).get("toolCall") or {}
     if not isinstance(outil, dict):
         return []
-    trouves: list[str] = []
+    trouves: dict[str, None] = {}  # ordonné, sans doublon
     lieux = outil.get("locations")
     if isinstance(lieux, list):
         for lieu in lieux:
             chemin = lieu.get("path") if isinstance(lieu, dict) else None
-            if isinstance(chemin, str) and chemin and chemin not in trouves:
-                trouves.append(chemin)
+            if isinstance(chemin, str) and chemin:
+                trouves[chemin] = None
     entree = outil.get("rawInput")
     if isinstance(entree, dict):
         fichiers = entree.get("files")
         for porteur in [entree] + (fichiers if isinstance(fichiers, list) else []):
             for cle in _CLES_DE_CHEMIN if isinstance(porteur, dict) else ():
                 chemin = porteur.get(cle)
-                if isinstance(chemin, str) and chemin and chemin not in trouves:
-                    trouves.append(chemin)
-    return trouves
+                if isinstance(chemin, str) and chemin:
+                    trouves[chemin] = None
+    return list(trouves)
 
 
 def apercu_de_la_demande(demande: dict) -> str:

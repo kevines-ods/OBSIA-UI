@@ -57,6 +57,16 @@ def ecrit_dans_le_coffre(racine: str, demande: dict) -> bool:
                for chemin in permissions.chemins_demandes(demande))
 
 
+def worktrees_ouverts(config, nom_agent: str, projet: str = "", utilisateur: str = "") -> list[str]:
+    """Les worktrees à annoncer au sous-agent : ceux où le juge le laisse écrire.
+    Aucun sous un utilisateur isolé, qui n'atteint pas ceux de l'interface."""
+    if utilisateur:
+        return []
+    return [w for w in permissions.worktrees_de(
+                config.chemin_coffre, nom_agent, config.dossier_worktrees, commun.noms_des_agents(config), projet)
+            if not tous_dans([w], config.chemin_coffre)]
+
+
 def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: str = "") -> tuple:
     """Ce que ce **niveau** de sous-agent accorde — avec le même juge que la
     boucle principale (décision du 2026-11-14 : le niveau remplace la case
@@ -111,8 +121,6 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
         return False, (f"le genre « {genre or 'inconnu'} » n'est pas accordé à un "
                        f"sous-agent de niveau {niveau}.")
     chemins = permissions.chemins_demandes(demande)
-    if ecrit_dans_le_coffre(config.chemin_coffre, demande):
-        return False, REFUS_COFFRE
     noms_agents = commun.noms_des_agents(config)
     try:
         categorie, raison = permissions.classer(
@@ -126,6 +134,11 @@ def juge_la_demande(config, nom_agent: str, niveau: str, demande: dict, projet: 
     except Exception:
         # Un juge qui lève n'accorde rien : le doute ne s'écrit pas.
         return False, "la demande n'a pas pu être jugée : refusée par précaution."
+    # Après `classer` : un chemin relatif garde son motif, au lieu de passer pour le coffre.
+    if categorie == "refus":
+        return False, raison
+    if ecrit_dans_le_coffre(config.chemin_coffre, demande):
+        return False, REFUS_COFFRE
     if genre in sous_agents.GENRES_DE_COMMANDE:
         return categorie in ("commande", "ecriture_zone", "lecture_coffre"), raison
     if categorie == "ecriture_zone":
@@ -723,7 +736,8 @@ class AgentsMixin:
             )
             prompt, instruction = sous_agents.consigne(
                 fiche, session.agent, tache.strip(), absolus, self.deps.config.chemin_coffre, niveau,
-                au_bac=au_bac)
+                au_bac=au_bac,
+                worktrees=worktrees_ouverts(self.deps.config, version["agent"], projet, utilisateur))
             return fournisseur_sous, prompt, instruction
 
         texte = self.deps.pupitre.proposer(

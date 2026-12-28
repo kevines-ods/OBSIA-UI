@@ -5,13 +5,13 @@ La décision du 2026-11-14 était « un coffre en lecture seule pour les
 sous-agents en lecture seule » ; la consigne de la tranche T-bac l'avait
 élargie à « tout sous-agent dans bwrap ». Règle désormais :
 
-  - niveau **prudent** → bac (coffre en lecture seule, seul
-    `EN-VRAC/<version>/` en écriture, réseau par le relais) ;
+  - niveau **prudent** → bac (coffre en lecture seule, seul le dossier de
+    travail jetable en écriture, réseau par le relais) ;
   - **vibe** → toujours dans le bac, quel que soit son niveau (il contourne
     un refus de lecture par le shell) ;
   - claude et opencode en confiance / autonome → **hors bac** :
-    écriture jugée par `classer` dans les zones habituelles de la voie
-    déléguée (`interdite_a_cette_voie` compris), réseau direct.
+    écriture jugée par `classer` dans les worktrees de l'agent, jamais dans
+    le coffre (`ecrit_dans_le_coffre`, O2), réseau direct.
 
 Cette suite prouve :
 
@@ -180,6 +180,7 @@ def pipeline():
     # — pour vibe, le pont est `vibe-acp`, un autre binaire (mesuré).
     for nom in ("opencode", "vibe", "vibe-acp"):
         lignes = ["os.environ['FAKE_ACP_JOURNAL'] = %r\n" % journal,
+                  "os.environ['FAKE_ACP_EVENEMENTS'] = %r\n" % (journal + ".evenements"),
                   "os.environ['FAKE_ACP_JOURNAL_ENV'] = '1'\n",
                   "sys.path.insert(0, %r)\n" % ICI,
                   "import fake_agent_acp\nfake_agent_acp.main()\n"]
@@ -363,7 +364,8 @@ def pipeline():
         temoin_vrac = os.path.join(coffre, "EN-VRAC", "temoin.md")
         t = cible(s1["id"], "-", "éditeur", temoin_vrac)
         verifier("un sous-agent de confiance hors bac n'écrit pas dans EN-VRAC/, et rien n'est proposé",
-                 not os.path.exists(temoin_vrac) and not carte(t).get("ecritures"),
+                 not os.path.exists(temoin_vrac) and carte(t).get("statut") == "termine"
+                 and not carte(t).get("ecritures"),
                  f"carte={carte(t)}"[:300])
         _, s1 = appel("POST", "/sessions", {"version": v_app["id"]})
         temoin_zone = os.path.join(racine, "worktrees", "visionnaire-essai", "temoin.md")
@@ -373,6 +375,11 @@ def pipeline():
                  os.path.exists(temoin_zone),
                  f"{temoin_zone} absent ; carte={carte(t).get('statut')}")
         j = journal_du_sous_agent()
+        with open(journal + ".evenements", encoding="utf-8") as f:
+            recus = [e["texte"] for e in map(json.loads, f)
+                     if e["nature"] == "session/prompt" and e["pid"] == j.get("_pid")]
+        verifier("hors bac : la consigne reçue nomme ce worktree",
+                 any(f"- {os.path.realpath(os.path.dirname(temoin_zone))}\n" in r for r in recus), str(recus)[:600])
         verifier("hors bac : aucun proxy de relais dans l'environnement du sous-agent",
                  not any(k in (j.get("_env") or {}) for k in ("HTTP_PROXY", "HTTPS_PROXY",
                                                               "http_proxy", "https_proxy")),

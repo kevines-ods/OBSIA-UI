@@ -217,6 +217,26 @@ verifier("un accord « toujours » seul se repère ; « une fois » ou aucun acc
          toujours_seul([{"kind": "allow_always"}, {"kind": "reject_once"}])
          and not toujours_seul([{"kind": "allow_always"}, {"kind": "allow-once"}]) and not toujours_seul([]))
 
+# --- le coût : juger mille fichiers ne relit pas mille fois les worktrees ----
+from obsia_ui import permissions  # noqa: E402
+
+
+def relectures(nombre: int) -> int:
+    vrai, compte = permissions.zones_autorisees, []
+    permissions.zones_autorisees = lambda *a, **k: compte.append(1) or vrai(*a, **k)
+    try:
+        assert j("", chemins=[c("PROJETS", f"n{i}.md") for i in range(nombre)]) == ""
+    finally:
+        permissions.zones_autorisees = vrai
+    return len(compte)
+
+
+verifier("les zones se lisent une fois par demande, quel que soit le nombre de fichiers",
+         relectures(1) == relectures(200) == 1, f"{relectures(1)} puis {relectures(200)}")
+verifier("un seul fichier hors zone parmi d'autres suffit au refus, où qu'il soit",
+         all(j("", chemins=[*([c("PROJETS", "a.md")] * i), c("DOCUMENTS", "d.md"), c("PROJETS", "b.md")]) != ""
+             for i in range(3)))
+
 # --- 4. écriture sans fichier ------------------------------------------------
 verifier("écriture qui ne nomme aucun fichier refusée", j(None, chemins=[]) != "")
 verifier("exécution sans fichier : rien à juger", j(None, "execute", chemins=[]) == "")

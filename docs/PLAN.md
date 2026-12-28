@@ -2573,3 +2573,7 @@ la retirer plutôt que de l'intégrer.
   mutations. Restent ouverts : les worktrees de l'agent, hors bac. Limite : hors
   bac, une commande n'est pas jugée au chemin — validée sur la carte en
   autonome, libre en Dangereux.
+- 2026-12-28 · O2, suite · la consigne du sous-agent suit ses droits réels :
+  worktrees du projet nommés, aucune écriture promise dans le bac, sans worktree
+  ou sous un utilisateur isolé ; un chemin relatif est refusé pour ce qu'il est ;
+  les zones se lisent une fois par demande (1 000 fichiers : 1,25 s → 0,03 s).
