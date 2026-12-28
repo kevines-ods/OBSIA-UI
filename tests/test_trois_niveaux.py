@@ -26,15 +26,45 @@ import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest import mock
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 sys.path.insert(0, RACINE)
 
 from obsia_ui import arbitre_reseau, juge_sous_agent, niveaux, sous_agents, versions  # noqa: E402
+from obsia_ui.gestionnaire import commun  # noqa: E402
+from obsia_ui.gestionnaire.agents import AgentsMixin  # noqa: E402
 from obsia_ui.session import Session  # noqa: E402
 
 echecs = 0
+
+
+def juge_du_lancement(base, travail, demande):
+    """Le juge que le **vrai** lancement remet à un sous-agent direct en Autonome."""
+    coffre = os.path.join(base, "coffre")
+    with open(os.path.join(coffre, "OBSIA/IA/agents/assistant.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: assistant\ndescription: x\nread_only: false\n---\nx\n")
+    version = {"id": "v1", "nom": "v", "agent": "assistant", "outil": "openai_compat", "modele": "m",
+               "catalogue": "sous-agent", "niveau": "autonome", "mcp": []}
+    pris = []
+    config = SimpleNamespace(chemin_coffre=coffre, dossier_donnees=os.path.join(base, "d-juge"),
+                             dossier_worktrees=os.path.join(base, "wt"), delai_ecriture=0.1)
+    faux = SimpleNamespace(_reveiller_sur_sous_agent=None, deps=SimpleNamespace(
+        config=config,
+        registre_versions=SimpleNamespace(lister=lambda: [version], obtenir=lambda i: version),
+        magasin=SimpleNamespace(reserver_sous_agent=lambda t: True, liberer_sous_agent=lambda t: None,
+                                poser_sous_agent=lambda *a: None, inscrire_sous_agent_reseau=lambda *a: None,
+                                retirer_sous_agent_reseau=lambda *a: None),
+        pupitre=SimpleNamespace(proposer=lambda sid, poser, carte, lancer, **k: pris.append(lancer) or "")))
+    session = SimpleNamespace(id="s", agent="assistant", niveau="autonome",
+                              tours=[SimpleNamespace(termine=False, agent="assistant")])
+    with mock.patch.object(commun, "_construire_fournisseur", lambda *a, **k: None), \
+            mock.patch.object(commun, "modele_local", lambda *a: True), \
+            mock.patch.object(sous_agents, "contrat_de_poche", lambda c: ""), \
+            mock.patch.object(sous_agents, "lancable", lambda v: (True, "")):
+        AgentsMixin._appel_sous_agent(faux, session, {"tache": "Relis.", "version": "v"})
+        return pris[0](travail, "v1", demande)[0].juge
 
 
 def verifier(libelle, condition, detail=""):
@@ -161,6 +191,11 @@ try:
         verifier("un jugement qui plante refuse", False)
     finally:
         juge_sous_agent.actions_importantes.examiner = vrai
+    # Sans carte vivante, personne ne peut répondre : aucune commande, même ordinaire.
+    ordinaire = {"toolCall": {"kind": "execute", "title": "ls", "rawInput": {"command": "ls -la"}}}
+    vivante = {"arret": threading.Event(), "carte": {}, "poser": lambda e: None}
+    verifier("Autonome, carte vivante : une commande ordinaire passe", juge_du_lancement(base, travail, vivante)(ordinaire) is True)
+    verifier("Autonome, sans carte vivante : la même est refusée", juge_du_lancement(base, travail, None)(ordinaire) is False)
     for niveau in ("prudent", "confiance", "dangereux", "n-importe"):
         verifier(f"sous-agent {niveau} : jamais accordée d'office", jugement("ls", niveau=niveau).verdict != A)
 

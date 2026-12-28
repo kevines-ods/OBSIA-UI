@@ -766,6 +766,9 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
 // autre disposition n'a parlé depuis (l'identité — pas le contenu — distingue
 // l'amorçage d'un retour au défaut qui, lui, passe par le serveur).
 if (dispositionCourante === DISPOSITION_PAR_DEFAUT) appliquerDisposition(DISPOSITION_PAR_DEFAUT);
+// Une disposition reçue avant `equipes.js` s'est interrompue à mi-chemin (réseau
+// lent, CI de la #385) : tous les scripts sont là, elle se reprend.
+if (dispositionCourante !== DISPOSITION_PAR_DEFAUT && dispositionPosee !== dispositionCourante) appliquerDisposition(dispositionCourante);
 chargerChantiersGauche();
 
 chargerSessions();

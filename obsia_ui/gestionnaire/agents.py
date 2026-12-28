@@ -512,6 +512,10 @@ class AgentsMixin:
                     ):
                         return False
                 if genre in sous_agents.GENRES_DE_COMMANDE:
+                    # Sans carte vivante (appel direct, test), personne ne
+                    # peut valider : pas de commande.
+                    if demande is None:
+                        return False
                     j = juge_sous_agent.commande_du_sous_agent(
                         permissions.commande_entiere(permission), niveau=niveau,
                         lecture_seule=lecture_seule, dossier=dossier, ouvertes=ouvertes,
@@ -520,10 +524,6 @@ class AgentsMixin:
                             commun.noms_des_agents(self.deps.config), projet))
                     if j.verdict != module_niveaux.DEMANDER:
                         return j.verdict == module_niveaux.ACCORDER
-                    # Sans carte vivante (appel direct, test), personne ne
-                    # peut valider : pas de commande.
-                    if demande is None:
-                        return False
                     # `racine` manquait (2026-11-18) : toute commande d'un
                     # sous-agent plantait — tests/test_appels_du_pupitre.py.
                     accord = self.deps.pupitre.demander_commande(
