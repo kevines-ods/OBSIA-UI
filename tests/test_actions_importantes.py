@@ -50,6 +50,7 @@ coffre, w = os.path.join(base, "coffre"), os.path.join(base, "worktrees", "batis
 notes = os.path.join(coffre, "EN-VRAC")
 for d in (notes, os.path.join(coffre, "DOCUMENTS"), os.path.join(w, "sous")):
     os.makedirs(d)
+os.makedirs(jetable)
 os.symlink(coffre, os.path.join(w, "lien"))
 os.symlink("/run/secrets", os.path.join(w, "secrets-poses"))
 os.makedirs(os.path.join(base, ".ssh"))
@@ -168,6 +169,41 @@ try:
             rendu = juger(c)
             verifier(f"… avec sa raison : {c!r}", bool(rendu) and len(rendu[1]) > 10, rendu)
 
+    # --- 2 bis. les cartes en trop (2026-12-29) -------------------------------------
+    # Un dossier temporaire nommé par un modèle se situe ; `$D` garde sa place dans `sh -c`.
+    m = f"D=$(mktemp -d {jetable}/essai.XXXX)"
+    for c in (f"{m}; rm -rf $D", f'{m} && echo x > "$D/a" && rm -rf "$D"', f"{m}; cd $D && rm a", f"D=`mktemp {jetable}/e-XXXXXX`; rm $D",
+              f"D=$(mktemp -d -p {jetable} e-XXXX); rm -r $D", f"D=$(mktemp -dp {jetable}); rm -r $D/a",
+              f"D=$(mktemp -d --tmpdir={jetable} e-XXX); rm -r $D", "D=$(mktemp -dt e-XXXX); rm -r $D",
+              f"D=$(mktemp --suffix=.py {jetable}/e-XXXX); rm $D", f"B={jetable}; D=$(mktemp -d $B/e-XXXX); rm -r $D",
+              f"D=$(mktemp -d {jetable}/e-XXXX 2>/dev/null) || exit 1; rm -r $D", f"D=$(mktemp -d {w}/e-XXXX); rm -r $D",
+              f'{m}; ls | xargs -I{{}} sh -c "cd $D/{{}} && make > ../{{}}.log 2>&1"', f'{m}; eval "cd $D/x; rm a"',
+              f'sh -c "cd {jetable}/$1/x && echo a > b"', 'sh -c "cd $X/a && echo a > ../b"',
+              "cat secrets.py", "grep -n x sous/secrets.mjs", f"cat {w}/secrets.py"):
+        verifier(f"sans carte : {c!r}", juger(c) is None, juger(c))
+    for c, attendu in (
+            # `mktemp` échouerait ou rend un lieu inconnu : `$D` peut être vide.
+            (f"D=$(mktemp -d {jetable}/absent/e-XXXX); rm -rf $D/*", "suppression"), (f"D=$(mktemp -d {jetable}/e); rm -rf $D/*", "suppression"),
+            (f"TMPDIR={jetable}/absent; D=$(mktemp -d); rm -rf $D/*", "suppression"), ("D=$(mktemp -dt a/e-XXXX); rm -rf $D/*", "suppression"),
+            (f"D=$(mktemp -d -p {jetable} {jetable}/e-XXXX); rm -rf $D/*", "suppression"),
+            (f"D=$(mktemp -d --suffix=/x {jetable}/e-XXXX); rm -rf $D/*", "suppression"),
+            ("D=$(mktemp -d $X/e-XXXX); rm -rf $D", "suppression"), ("D=$(mktemp -d --inconnue); rm -rf $D", "suppression"),
+            ("D=$(mktemp -d; echo /etc); rm -rf $D", "suppression"), ("export TMPDIR=/etc; D=$(mktemp -d); rm -rf $D/x", "suppression"),
+            (f"D=$(mktemp -d {coffre}/e-XXXX); rm -rf $D", "suppression"), (f"D=$(mktemp -d {coffre}/e-XXXX); echo x > $D/a", "hors_zone"),
+            (f"{m}; rm -rf $D/../../x", "suppression"), (f"{m} && git push -f", "push_force"), (f"D=$(mktemp -d {jetable}/$(git push -f)XXXX)", "push_force"),
+            # L'inconnu garde sa place, il ne cache rien.
+            ('sh -c "rm -rf $X/a"', "suppression"), ("sh -c \"rm -rf '$X'/a\"", "suppression"), ('sh -c "cd $X/a; rm b"', "suppression"),
+            ('sh -c "cd $X; echo a > /etc/b"', "hors_zone"), ('sh -c "$X git push -f"', "push_force"), ('sh -c "${X}git push -f"', "push_force"),
+            ('sh -c "$X$Y rm -rf /etc"', "suppression"), ('eval "$X git push -f"', "push_force"), ('sh -c "git push $X -f"', "push_force"),
+            ('sh -c "sh -c \'$X git push -f\'"', "push_force"), ('sh -c "A=$X git push -f"', "push_force"),
+            ('sh <<< "$X git push -f"', "push_force"), ('sh -c "cat <<E$X\nx\nE$X\ngit push -f"', "push_force"),
+            ('sh -c "cat $X/.env"', "secret"),
+            # Du code, dans le worktree seulement, et sans lien qui mène ailleurs.
+            (f"cat {coffre}/secrets.py", "secret"), ("cat ~/secrets.py", "secret"), ("cat secrets.yaml", "secret"), ("cat secrets.json", "secret"),
+            ("cat $X/secrets.py", "secret"), ("ln -s ~/x secrets.py; cat secrets.py", "secret"), ("ln -s $X secrets.py; cat secrets.py", "secret"),
+            ("cat lien/secrets.py", "secret"), ("cat .ssh/secrets.py", "secret")):
+        verifier(f"garde sa carte, {attendu} : {c!r}", genre(c) == attendu, juger(c))
+
     # --- 3. enchaînée, enveloppée, substituée -------------------------------------
     for c in ("git status && git push -f", "ls; git push -f", "ls | git push -f", "ls\ngit push -f", "ls & git push -f",
               "(git push -f)", "{ git push -f; }", "bash -c 'git push -f'", "sh -ec \"ls; git push -f\"",
@@ -198,7 +234,7 @@ try:
     # Sous le traceur de couverture, chaque ligne coûte environ quinze fois plus : le
     # délai suit. Une lecture au carré (44 s sans traceur) dépasse l'un et l'autre.
     delai = 45 if os.environ.get("OBSIA_UI_TRACEUR") else 3
-    for longue in ("echo a; " * 20000 + "git push -f", "(" * 5000 + "ls", "$(" * 5000 + "ls", "(" * 150000, "((a " * 40000, "`" * 100001,
+    for longue in ("$(mktemp " * 5000 + "x", 'sh -c "$X' * 5000, "echo a; " * 20000 + "git push -f", "(" * 5000 + "ls", "$(" * 5000 + "ls", "(" * 150000, "((a " * 40000, "`" * 100001,
                    "cat <<E;" * 5000, "$((" * 40000, "\"$(" * 40000, "((a)" * 40000, "echo '" + "a" * 500000 + "'",
                    "env " + "-S" * 90000 + "x", "X='-S$X'; env -S\"$X\" ls",
                    "".join(f"ln -s a b{k};" for k in range(7000)) + "cat x;" * 14000):

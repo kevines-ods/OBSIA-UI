@@ -1077,7 +1077,8 @@ class SessionsMixin:
                         # prend l'outil de sous-agent de son harnais et la
                         # délégation sort de la voie que la personne voit.
                         # Carnet : 2026-11-05-OBSIA-UI-t5-consigne-delegation.md.
-                        instruction = memoire.CONSIGNE_DELEGATION + "\n\n" + instruction
+                        # La consigne des essais part avec elle, une fois par session du pont.
+                        instruction = "\n\n".join((memoire.CONSIGNE_DELEGATION, memoire.CONSIGNE_ESSAIS, instruction))
                         fournisseur_obj.consigne_delegation_donnee = True
                     if fournisseur == "acp":
                         with self.deps.verrou_refus_office:

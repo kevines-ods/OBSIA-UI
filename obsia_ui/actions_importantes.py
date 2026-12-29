@@ -37,6 +37,8 @@ PROFONDEUR = 12
 LONGUEUR = 200_000
 #: Combien de liens posés par une même commande se suivent ; au-delà, elle se demande.
 LIENS = 50
+#: Au-delà, en caractères, un `mktemp` ne se situe plus : ce qu'il rend est inconnu.
+MKTEMP = 500
 #: Combien de raisons la carte montre au plus.
 RAISONS = 3
 #: Où se cherche un secret écrit en clair, en caractères. Par tranches de 2000 qui
@@ -53,6 +55,9 @@ CONSEQUENCES = {
     SECRET: "Un mot de passe ou une clé peut s'afficher dans le fil et partir chez le fournisseur du modèle.",
     ILLISIBLE: "Je n'ai pas pu tout vérifier : ouvrez la commande avant d'accepter.",
 }
+#: Tient la place d'une valeur inconnue dans un texte à relire (`sh -c "cd $D/a"`) :
+#: sans elle, `$D/a` se relirait `/a`. Aucune vraie commande ne porte ce caractère.
+_INCONNU = "\x00"
 BRANCHES_PRINCIPALES = ("main", "master")
 #: Les dossiers jetables : ceux du système, et celui où les agents rangent leurs essais
 #: (accord de l'utilisateur, 2026-12-27). Y écrire et y supprimer est toujours libre.
@@ -72,6 +77,13 @@ class _Mot:
     debut: str = ""
     #: Ce que bash développerait encore dans ce mot, hors guillemets : `{`, `*`, `?`, `[`, `$'`.
     developpe: str = ""
+    #: Le même texte, `_INCONNU` à la place de chaque partie inconnue.
+    marque: str = ""
+    #: Porte une valeur déjà inconnue du shell qui lance ce texte.
+    herite: bool = False
+
+    def a_relire(self) -> str:
+        return self.marque or (self.debut + _INCONNU + self.texte.removeprefix(self.debut) if self.opaque else self.texte)
 
 
 class _Entree(str):
@@ -176,22 +188,58 @@ class _Lecteur:
         return self.variables.get(nom) or _Mot("", True)
 
     def _substituer(self, texte: str) -> _Mot:
-        """Une substitution : à juger à son tour. `mktemp` rend un brouillon neuf."""
+        """Une substitution : à juger à son tour. `mktemp` rend un chemin neuf, qui se situe."""
         self.substitutions.append(texte)
-        if BROUILLONS and re.fullmatch(r"\s*mktemp(\s+-[dqu]+)*\s*", texte):
-            return _Mot(os.path.join(BROUILLONS[0], "mktemp"))
+        if BROUILLONS and len(texte) <= MKTEMP and re.match(r"\s*mktemp(\s|$)", texte):
+            return self._mktemp(texte) or _Mot("", True)
         return _Mot("", True)
 
+    def _mktemp(self, texte: str) -> _Mot | None:
+        """Le chemin que rend ce `mktemp`, ses X tels quels ; `None` s'il ne se sait
+        pas, ou si `mktemp` échouerait : la variable serait vide, et `$D/*` la racine."""
+        commandes = list(_Lecteur(texte, self.variables).commandes())
+        if len(commandes) != 1 or any(m.opaque or m.developpe for m in commandes[0].mots):
+            return None
+        mots, modeles = [m.texte for m in commandes[0].mots[1:]], []
+        dossier, temporaire, suffixe = None, False, ""
+        while mots:
+            mot = mots.pop(0)
+            if groupe := re.fullmatch(r"-[dqut]*(p?)(.*)", mot):
+                if not groupe[1] and groupe[2]:
+                    if mot.startswith("--tmpdir"):
+                        dossier, temporaire = mot.partition("=")[2] or dossier, True
+                    elif mot.startswith("--suffix="):
+                        suffixe = mot.partition("=")[2]
+                    elif mot not in ("--directory", "--quiet", "--dry-run"):
+                        return None
+                elif groupe[1]:
+                    dossier = groupe[2] or (mots.pop(0) if mots else "")
+                temporaire = temporaire or bool(re.match(r"-[dqu]*t", mot))
+            else:
+                modeles.append(mot)
+        if len(modeles) > 1 or (modeles and "XXX" not in modeles[0]):
+            return None
+        nom = (modeles[0] if modeles else "mktemp") + suffixe
+        # Ce que `mktemp` refuse : une barre dans le suffixe, ou dans un modèle à ranger ailleurs.
+        if "/" in suffixe or ("/" in nom and temporaire) or (dossier and os.path.isabs(nom)):
+            return None
+        if dossier is None and (temporaire or not modeles):
+            defaut = self.variables.get("TMPDIR", _Mot(BROUILLONS[0]))
+            if defaut is None or defaut.opaque:
+                return None
+            dossier = defaut.texte or BROUILLONS[0]
+        chemin = os.path.join(dossier or "", nom)
+        # Un chemin relatif dépend du dossier courant, que cette lecture ne connaît pas.
+        return _Mot(chemin) if os.path.isabs(chemin) and os.path.isdir(os.path.dirname(chemin)) else None
+
     def _mot(self) -> _Mot:
-        s, morceaux, connu, debut, developpe = self.s, [], None, self.i, ""
+        s, morceaux, debut, developpe = self.s, [], self.i, ""
 
         def developper() -> None:
-            nonlocal connu, developpe
+            nonlocal developpe
             valeur = self._developper()
             developpe += valeur.developpe
-            if valeur.opaque and connu is None:
-                connu = "".join(morceaux) + valeur.debut
-            morceaux.append(valeur.texte)
+            morceaux.append(valeur.a_relire())
         while self.i < self.n:
             c = s[self.i]
             if c in " \t\n;|&()<>":
@@ -237,7 +285,11 @@ class _Lecteur:
                 morceaux.append(s[self.i:fin])
                 self.i = fin
         self.i = min(self.i, self.n)
-        return _Mot("".join(morceaux), connu is not None, connu or "", developpe)
+        marque = "".join(morceaux)
+        if _INCONNU not in marque:
+            return _Mot(marque, developpe=developpe)
+        return _Mot(marque.replace(_INCONNU, ""), True, marque.partition(_INCONNU)[0], developpe, marque,
+                    herite=_INCONNU in s[debut:self.i])
 
     def _developper(self) -> _Mot:
         if self.s[self.i] == "$":
@@ -265,7 +317,7 @@ class _Lecteur:
                 fin = self.n if fin < 0 else fin
                 ligne, self.i = self.s[self.i:fin], min(fin + 1, self.n)
                 ligne = ligne.lstrip("\t") if tabulations else ligne
-                if ligne == delimiteur:
+                if ligne.replace(_INCONNU, "") == delimiteur:
                     break
                 lignes.append(ligne)
             corps = "\n".join(lignes)
@@ -299,7 +351,7 @@ class _Lecteur:
             brut = s[debut:self.i]
             self.heredocs.append((commande, mot.texte, not re.search(r"['\"\\]", brut), operateur == "<<-"))
         elif operateur == "<<<":
-            commande.entrees.append(_entree(mot.texte, not (mot.opaque or mot.developpe)))
+            commande.entrees.append(_entree(mot.a_relire(), not (mot.opaque or mot.developpe)))
         elif operateur in (">&", "<&") and re.fullmatch(r"\d*-?", mot.texte):
             return
         elif operateur == "<":
@@ -385,6 +437,8 @@ _LECTEURS = {"cat", "head", "tail", "less", "more", "cp", "mv", "base64", "xxd",
 #: Ce qui porte des identifiants, au-delà des noms de `permissions`.
 _FICHIERS_D_IDENTIFIANTS = {".netrc", ".npmrc", ".pypirc", ".pgpass", ".my.cnf", ".git-credentials", ".vault-token",
                             ".credentials.json", ".dockercfg"}
+#: Du code, pas un fichier de valeurs, malgré un nom que `permissions` tient pour secret.
+_CODE_NOMME_SECRETS = re.compile(r"secrets\.(py|js|mjs|ts)")
 _DOSSIERS_D_IDENTIFIANTS = (".config/gh", ".config/sops", ".config/age", ".config/gcloud", ".config/rclone")
 #: Par commande qui pilote des services : ce qui ne fait que lire.
 _LECTURES_DE_SERVICE = {
@@ -559,12 +613,22 @@ class _Juge:
                 or (elements[-1] in ("config", "credentials") and ".git" in elements) \
                 or any(f"{os.sep}{d}{os.sep}" in lu + os.sep for d in _DOSSIERS_D_IDENTIFIANTS) \
                 or any(_sous(lu, r) for r in permissions._RACINES_SECRETES if r not in ("/proc", "/sys", "/dev"))
+        if not cache and lus and self._est_du_code(chemin, lus):
+            return
         nomme = "/" in texte or nom.startswith((".", "id_")) or "." in nom
         # Le nom d'arrivée compte aussi quand un lien mène ailleurs.
         noms = [nom] * nomme + [os.path.basename(lu).lower() for lu in lus if os.path.basename(lu).lower() != nom]
         if cache or any(n in permissions._NOMS_SECRETS or n.startswith(permissions._PREFIXES_SECRETS)
                         or n.endswith(permissions._SUFFIXES_SECRETS) for n in noms):
             self.noter(SECRET, f"elle peut lire un secret : « {mot.texte} »")
+
+    def _est_du_code(self, chemin: str, lus: list[str]) -> bool:
+        """`secrets.py` dans un worktree : un module qui parle de secrets. Ailleurs, ce nom
+        porte souvent de vrais mots de passe, tenus hors de git donc absents d'un worktree."""
+        nu = os.path.normpath(chemin)
+        return not any(nu == lien or _sous(nu, lien) for lien, _ in self.liens) and all(
+            _CODE_NOMME_SECRETS.fullmatch(os.path.basename(lu)) and any(_sous(os.path.realpath(lu), w) for w in self.worktrees)
+            for lu in lus)
 
     # -- les textes et les commandes
 
@@ -591,8 +655,12 @@ class _Juge:
         if profondeur > PROFONDEUR:
             raise _TropImbriquee
         mots = list(mots)
-        while mots and mots[0].texte in _MOTS_CLES and not mots[0].opaque:
-            mots.pop(0)
+        while mots and (mots[0].herite and not _AFFECTATION.match(mots[0].texte)
+                        or mots[0].texte in _MOTS_CLES and not mots[0].opaque):
+            # `sh -c "$X git push -f"` : `$X` peut être vide, la suite se juge quand même.
+            premier = mots.pop(0)
+            if premier.herite and premier.texte:
+                mots.insert(0, _Mot(premier.texte))
         affectations = []
         while mots and _AFFECTATION.match(mots[0].texte):
             affectations.append(mots.pop(0))
@@ -602,7 +670,8 @@ class _Juge:
                 self.noter(AUTRE_MACHINE, "elle change la façon dont git se connecte à une autre machine")
             if not mots:
                 connu = mot.debut.split("=", 1)[-1] if mot.opaque else ""
-                self.variables[nom.rstrip("+")] = None if nom.endswith("+") else _Mot(valeur, mot.opaque, connu)
+                self.variables[nom.rstrip("+")] = None if nom.endswith("+") else _Mot(
+                    valeur, mot.opaque, connu, marque=mot.marque.partition("=")[2])
         if not mots or mots[0].opaque:
             return
         nom, reste = os.path.basename(mots[0].texte), mots[1:]
@@ -631,7 +700,7 @@ class _Juge:
         if nom in _COQUILLES:
             for k, mot in enumerate(reste):
                 if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", mot.texte) and k + 1 < len(reste):
-                    self.texte(reste[k + 1].texte, profondeur + 1)
+                    self.texte(reste[k + 1].a_relire(), profondeur + 1)
                     return
                 if not mot.texte.startswith("-"):
                     return  # un script : ce qu'il fait ne se lit pas
@@ -639,7 +708,7 @@ class _Juge:
                 self.texte(entree, profondeur + 1)
             return
         if nom == "eval":
-            self.texte(" ".join(m.texte for m in reste), profondeur + 1)
+            self.texte(" ".join(m.a_relire() for m in reste), profondeur + 1)
             return
         if nom in _LECTEURS or (nom == "git" and any(m.texte == "add" for m in reste[:3])):
             for mot in reste:

@@ -375,6 +375,15 @@ CONSIGNE_DELEGATION = (
     "`proposer_sous_agent` n'est ni montré, ni validé, ni conduit par l'interface."
 )
 
+#: Où ranger un essai (2026-12-29) : un brouillon posé ailleurs dans `~/.cache`
+#: demande une carte à chaque écriture et à chaque suppression. Ces dossiers sont
+#: ceux d'`actions_importantes.BROUILLONS`.
+CONSIGNE_ESSAIS = (
+    "Consigne de l'interface : range tes fichiers d'essai et tes brouillons dans "
+    "`~/.cache/obsia-essais/` (crée-le s'il manque) ou dans `/tmp/`, chacun dans un "
+    "sous-dossier au nom fixe : y écrire et y supprimer ne demande pas d'accord à la "
+    "personne. Ailleurs hors de ta zone, chaque écriture lui pose une carte."
+)
 
 #: La taille au-delà de laquelle la transcription d'une reprise (US-83) laisse
 #: tomber ses échanges les plus anciens.
