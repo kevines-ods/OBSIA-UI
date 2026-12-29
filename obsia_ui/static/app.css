@@ -757,7 +757,8 @@
   #orchestrateur-messages .case-message:not([hidden]) { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
   #orchestrateur-messages .case-message input { flex: none; width: 20px; height: 20px; margin: 0; }
   #orchestrateur-messages .note-message { margin: 4px 0; font-weight: 600; }
-  #orchestrateur-messages .gestes-messages:not([hidden]) { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  #orchestrateur-messages { margin-bottom: var(--space-3); }
+  #orchestrateur-messages .gestes-messages:not([hidden]) { margin-top: var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-2); }
   #orchestrateur-messages .gestes-messages button { min-height: 44px; }
   #orchestrateur-journal { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
   #orchestrateur-journal > li { padding: var(--space-2) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
