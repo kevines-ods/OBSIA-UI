@@ -692,7 +692,34 @@ if os.path.isdir(f"{dossier}/a"):
     os.chmod(f"{dossier}/a", 0o700)
 shutil.rmtree(dossier, ignore_errors=True)
 
+# Le groupe d'une copie est celui de l'agent, même quand Linux retire le setgid que pose un
+# compte qui n'en est pas membre (mesuré le 2026-12-29 : l'agent n'aurait rien pu lire).
+origine = f"{DONNEES}/pieces-jointes/essai"
+os.makedirs(origine)
+poser(f"{origine}/a.txt", "x", 0o644)
+groupe = next((g for g in os.getgroups() if g != os.getgid()), None)
+verifier("ce compte a un second groupe, sans quoi l'épreuve suivante ne prouve rien", groupe is not None)
+if groupe is not None:
+    os.chown(f"{RENCONTRE}/{U}", -1, groupe)
+    os.chmod(f"{RENCONTRE}/{U}", 0o2710)
+    garde_chmod, isolation.os.chmod = os.chmod, lambda c, m, **k: garde_chmod(c, m & 0o777, **k)
+    remis = isolation.Lancement(U, "claude", COFFRE, DONNEES, conversation="essai")
+    try:
+        copie = remis.remettre_les_pieces(f"{origine}/a.txt")
+    finally:
+        isolation.os.chmod = garde_chmod
+    verifier("une pièce copiée, et son dossier, sont au groupe de l'agent", copie.startswith(RENCONTRE)
+             and {os.stat(c).st_gid for c in (copie, os.path.dirname(copie))} == {groupe}, copie)
+    remis.reprendre_les_pieces()
+    os.chown(f"{RENCONTRE}/{U}", -1, os.getgid())
+    os.chmod(f"{RENCONTRE}/{U}", 0o2710)
+shutil.rmtree(origine)
+
 # Au démarrage : seulement les unités de cette instance.
+laissees = [f"{RENCONTRE}/{U}/pieces-{isolation._identifiant(d)}" for d in (DONNEES, COFFRE)]
+for d in laissees:
+    os.mkdir(d)
+    poser(f"{d}/x.txt", "x", 0o640)
 mienne = isolation._identifiant(DONNEES)
 autre = isolation._identifiant(COFFRE)
 garde_run = subprocess.run
@@ -713,6 +740,8 @@ try:
 finally:
     isolation.subprocess.run = garde_run
 verifier("au démarrage, seuls les agents laissés par cette interface s'arrêtent", arretes == [mienne], arretes)
+verifier("… et seules leurs copies de pièces jointes s'effacent", [os.path.exists(d) for d in laissees] == [False, True])
+shutil.rmtree(laissees[1])
 garde_ouvrir, garde_reglage, rendues = isolation.ouvrir_ses_notes, os.environ[isolation.REGLAGE], []
 isolation.subprocess.run, isolation.ouvrir_ses_notes = faux_run, lambda u, d: rendues.append((u, d, len(arretes)))
 os.environ[isolation.REGLAGE] = f"{U},obsia-notes"
@@ -785,6 +814,49 @@ def interface():
         verifier("conversation : l'écran reçoit l'utilisateur Linux",
                  appel("GET", f"/sessions/{sid}")[1].get("utilisateur_linux") == U)
         verifier("conversation : rien n'est parti sous le compte de l'interface", not os.path.exists(SOUS_L_INTERFACE))
+
+        # Une pièce jointe : rangée chez l'interface, que l'agent isolé ne lit pas.
+        recus = f"{T}/pieces-recues.jsonl"
+        poser(f"{T}/pilotage.json", json.dumps({"FAKE_ACP_EVENEMENTS": recus}), 0o644)
+
+        def joindre(sid, contenu):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=30)
+            c.request("POST", f"/sessions/{sid}/pieces-jointes?token=jeton-is", body=contenu,
+                      headers={"X-Nom-Fichier": "note.txt"})
+            return json.loads(c.getresponse().read())["chemin"]
+
+        def texte_recu(sid, instruction):
+            appel("POST", f"/sessions/{sid}/tours", {"instruction": instruction})
+            tour = attendre(sid, lambda t: t.get("termine"))
+            with open(recus, encoding="utf-8") as f:
+                return tour, f.read()
+        relecteur = version(nom="pièces", agent="contradicteur", outil="acp:opencode")
+        sid, voisine = session(relecteur), session(relecteur)
+        piece, etrangere = joindre(sid, b"contenu joint"), joindre(voisine, b"d'une autre")
+        tour, vu = texte_recu(sid, f"Lis `{piece}`, puis {etrangere}.")
+        copies = glob.glob(f"{RENCONTRE}/{U}/pieces-*/*")
+        copie = copies[0] if copies else ""
+        copiee = copie and os.stat(copie).st_ino
+        verifier("pièce jointe : l'agent isolé en reçoit une copie, là où il peut lire",
+                 len(copies) == 1 and open(copie, "rb").read() == b"contenu joint", copies)
+        verifier("… et c'est ce chemin-là que porte son message", copie and f"`{copie}`" in vu and piece not in vu, vu[-600:])
+        verifier("… ouverte à son seul groupe, sans écriture", copie and (
+            stat.S_IMODE(os.stat(copie).st_mode), stat.S_IMODE(os.stat(os.path.dirname(copie)).st_mode) & 0o777) == (0o640, 0o750))
+        verifier("… la pièce d'une autre conversation n'est pas copiée", etrangere in vu)
+        verifier("… l'écran garde le chemin d'origine, et l'original reste", piece in tour["instruction"] and os.path.isfile(piece))
+        texte_recu(sid, f"Encore `{piece}`.")
+        verifier("… citée deux fois, copiée une fois", copie and os.stat(copie).st_ino == copiee)
+        unites = " ".join(a for j in lus(JOURNAL_SYSTEME) for a in j["argv"])
+        verifier("… son dossier ne se devine pas par la liste des unités",
+                 copie and os.path.basename(os.path.dirname(copie)).removeprefix("pieces-") not in unites)
+        appel("POST", f"/sessions/{sid}/suppression", {})
+        for _ in range(100):
+            if not glob.glob(f"{RENCONTRE}/{U}/pieces-*"):
+                break
+            time.sleep(0.05)
+        verifier("… et la copie part avec l'agent", not glob.glob(f"{RENCONTRE}/{U}/pieces-*"))
+        appel("POST", f"/sessions/{voisine}/suppression", {})
+        os.unlink(f"{T}/pilotage.json")
 
         # L'outil `commiter` : à l'agent isolé qui écrit, à lui seul.
         recu = f"{T}/session-new.jsonl"

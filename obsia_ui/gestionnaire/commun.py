@@ -237,6 +237,7 @@ def _construire_fournisseur(
     format_reponse: dict | None = None,
     agent: str = "",
     sonde: bool = False,
+    conversation: str = "",
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -313,7 +314,8 @@ def _construire_fournisseur(
         isolement = None
         if utilisateur:
             isolation.exiger(utilisateur, config.chemin_coffre)
-            isolement = isolation.Lancement(utilisateur, modele, config.chemin_coffre, config.dossier_donnees)
+            isolement = isolation.Lancement(utilisateur, modele, config.chemin_coffre, config.dossier_donnees,
+                                             conversation=conversation)
         return AcpProvider(
             modele,
             isolement=isolement,

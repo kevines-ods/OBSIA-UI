@@ -885,6 +885,8 @@ class AcpProvider(Fournisseur):
             if not ouverte_ici:
                 prompt_systeme = ""
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
+            if self.isolement is not None:
+                texte = self.isolement.remettre_les_pieces(texte)
             # Seul point d'envoi : rien de ce qui est cité ne fait joindre un fichier.
             texte = mentions.neutraliser(texte, self.dossier_travail)
             # Phase 29 : un arrêt demandé pendant la poignée de main — le
@@ -989,6 +991,8 @@ class AcpProvider(Fournisseur):
             self._arreter(cnx["processus"])
             if self.isolement is not None:
                 self.isolement.apres_le_tour()
+        if self.isolement is not None:
+            self.isolement.reprendre_les_pieces()
 
     @property
     def vivant(self) -> bool:

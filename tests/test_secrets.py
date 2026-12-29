@@ -95,6 +95,44 @@ def tester_le_fichier_de_service():
         shutil.rmtree(donnees, ignore_errors=True)
 
 
+def tester_les_noms_que_le_panneau_ne_gere_pas():
+    """2026-12-29 : réécrit entier, le fichier perdait les connexions des agents isolés."""
+    installe = fake_sops.installer()
+    nom = "OBSIA_UI_JETON_CLAUDE_OBSIA_LECTURE"
+    try:
+        fake_sops.poser(installe)
+        module_secrets.oublier()
+        fake_sops.ecrire_fichier(installe.fichier, {
+            module_secrets.TEMOIN: "obsia-ui", nom: "jeton-du-fichier-0001", "MAL-FORME": "jeton-0005", "OBSIA_UI_CLE_retiree": "cle-retiree-0002"})
+        # Le service a reçu l'ancien au démarrage ; le fichier fait foi.
+        os.environ[nom] = "jeton-perime-0003"
+        module_secrets.enregistrer({"neuve": "cle-neuve-0004"})
+        verifier("une clé saisie garde la connexion d'un agent isolé, telle que le fichier la porte",
+                 {n.strip(chr(34)): v for n, v in fake_sops.lire(installe.fichier).items()} == {
+                     module_secrets.TEMOIN: "obsia-ui", nom: "jeton-du-fichier-0001", "MAL-FORME": "jeton-0005",
+                     "OBSIA_UI_CLE_neuve": "cle-neuve-0004"},
+                 sorted(fake_sops.lire(installe.fichier)))
+        verifier("aucune valeur ne part en argument",
+                 not any("jeton-" in a or "cle-" in a for appel in fake_sops.appels(installe) for a in appel["arguments"]))
+
+        # Illisible : mieux vaut refuser la clé que perdre la connexion.
+        abime = f"{module_secrets.TEMOIN}: ENC[x]\n{nom}: ENC[x]\n"
+        with open(installe.fichier, "w", encoding="utf-8") as f:
+            f.write(abime)
+        try:
+            module_secrets.enregistrer({"neuve": "cle-neuve-0004"})
+            refus = ""
+        except module_secrets.SecretsIndisponibles as exc:
+            refus = str(exc)
+        verifier("ce qui ne se relit pas refuse l'écriture, en nommant ce qui serait perdu",
+                 nom in refus and "cle-neuve" not in refus, refus)
+        verifier("… et le fichier n'a pas bougé", contenu(installe.fichier) == abime)
+    finally:
+        os.environ.pop(nom, None)
+        fake_sops.retirer()
+        shutil.rmtree(installe.dossier, ignore_errors=True)
+
+
 def tester_les_refus():
     installe = fake_sops.installer()
     try:
@@ -447,6 +485,7 @@ def tester_une_ecriture_ratee_ne_bloque_pas_le_demarrage():
 def main():
     tester_le_fichier_de_service()
     tester_les_refus()
+    tester_les_noms_que_le_panneau_ne_gere_pas()
     tester_le_sops_de_l_unite()
     tester_le_temoin_nominatif()
     tester_la_migration_des_cles_en_clair()
