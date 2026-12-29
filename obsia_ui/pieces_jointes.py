@@ -107,7 +107,13 @@ def dossier_de_rangement(chemin_coffre: str, dossier_donnees: str, session) -> t
         projet = os.path.realpath(projet)
         if os.path.commonpath([racine, projet]) == racine and projet != racine and os.path.isdir(projet):
             return os.path.join(projet, "documents"), True
-    return os.path.join(os.path.realpath(dossier_donnees), "pieces-jointes", session.id), False
+    return dossier_hors_chantier(dossier_donnees, session.id), False
+
+
+def dossier_hors_chantier(dossier_donnees: str, id_session: str) -> str:
+    """Celui d'une conversation sans chantier. Un agent isolé ne le lit pas : il reçoit
+    une copie de ce que le message cite (`isolation.Lancement.remettre_les_pieces`)."""
+    return os.path.join(os.path.realpath(dossier_donnees), "pieces-jointes", id_session)
 
 
 def ranger(dossier: str, nom: str, octets: bytes) -> str:

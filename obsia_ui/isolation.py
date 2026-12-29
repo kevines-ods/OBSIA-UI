@@ -33,7 +33,7 @@ import tempfile
 import time
 from typing import Optional
 
-from . import acces, ouverture
+from . import acces, ouverture, pieces_jointes
 from .providers.base import FournisseurMalConfigure
 
 REGLAGE = "OBSIA_UI_ISOLATION"
@@ -225,11 +225,16 @@ class Lancement:
     """Ce qu'il faut pour lancer **un** agent isolé, puis l'arrêter."""
 
     def __init__(self, utilisateur: str, harness: str, dossier: str, dossier_donnees: str = "",
-                 bac: Optional[dict] = None) -> None:
+                 bac: Optional[dict] = None, conversation: str = "") -> None:
         self.utilisateur, self.harness, self.dossier = utilisateur, harness, dossier
         self.bac = bac
         self.identifiant = _identifiant(dossier_donnees)
         self.dossier_donnees = dossier_donnees
+        #: La conversation servie, tour délégué compris ; vide pour un sous-agent, lancé à part.
+        self.conversation = conversation
+        #: Ses copies de pièces jointes. Nom au hasard : l'identifiant, lui, se lit dans la
+        #: liste des unités, et un autre agent du même utilisateur ouvrirait le dossier.
+        self._pieces = os.path.join(RENCONTRE, utilisateur, f"pieces-{_identifiant(dossier_donnees)}")
         self._acces()  # un refus se dit tout de suite
 
     def _acces(self) -> dict:
@@ -278,6 +283,43 @@ class Lancement:
         """Et ce que l'agent a écrit, à la personne."""
         if self._ecrit:
             ouvrir_ses_notes(self.utilisateur, self.dossier_donnees)
+
+    def remettre_les_pieces(self, texte: str) -> str:
+        """`texte`, où chaque pièce jointe de **cette** conversation est remplacée par une
+        copie que l'agent peut lire : l'original est chez l'interface, qui lui est fermée.
+        Une pièce qui ne se copie pas garde son chemin, et l'agent dira ne pas la lire."""
+        if not self.conversation:
+            return texte
+        origine = pieces_jointes.dossier_hors_chantier(self.dossier_donnees, self.conversation)
+
+        def remettre(m: re.Match) -> str:
+            copie = os.path.join(self._pieces, m[1])
+            _sans_lever("une pièce jointe à l'agent", lambda: self._copier(m[0], copie))
+            return copie if os.path.isfile(copie) else m[0]
+        # Les noms sont ceux d'`assainir` : ni espace ni barre, et une extension au bout.
+        return re.sub(re.escape(origine + os.sep) + r"([A-Za-z0-9_-][A-Za-z0-9._-]*\.[a-z]+)", remettre, texte)
+
+    def _copier(self, source: str, copie: str) -> None:
+        if os.path.exists(copie):
+            return
+        # Ce seul utilisateur lit, par le groupe hérité du dossier de rencontre (setgid). La
+        # copie y naît donc, puis se déplace : dans `_pieces`, Linux a retiré ce bit, car
+        # l'interface n'est pas membre du groupe.
+        os.makedirs(self._pieces, exist_ok=True)
+        os.chmod(self._pieces, 0o750)
+        provisoire = f"{self._pieces}.partiel"
+        try:
+            shutil.copyfile(source, provisoire)
+            os.chmod(provisoire, 0o640)
+            if os.stat(provisoire).st_gid != os.stat(os.path.dirname(provisoire)).st_gid:
+                raise RefusIsolation(f"Le dossier de rencontre de « {self.utilisateur} » est mal réglé (groupe).")
+            os.replace(provisoire, copie)
+        finally:
+            if os.path.exists(provisoire):
+                os.unlink(provisoire)
+
+    def reprendre_les_pieces(self) -> None:
+        shutil.rmtree(self._pieces, ignore_errors=True)
 
     def arreter(self, processus: subprocess.Popen) -> None:
         """Fermer l'entrée, attendre un peu, puis arrêter l'unité entière. Le
@@ -331,6 +373,11 @@ def arreter_les_restants(dossier_donnees: str) -> int:
         for dossier in glob.glob(os.path.join(
                 RENCONTRE, utilisateur, f"travail-{_instance(dossier_donnees)}_*")):
             ranger(dossier, utilisateur)
+        for dossier in glob.glob(os.path.join(RENCONTRE, utilisateur, f"pieces-{_instance(dossier_donnees)}*")):
+            if dossier.endswith(".partiel"):
+                os.unlink(dossier)
+            else:
+                shutil.rmtree(dossier, ignore_errors=True)
         # Tuée net, l'interface n'a pas rendu ce que l'agent venait d'écrire.
         if utilisateur != "obsia-lecture":
             ouvrir_ses_notes(utilisateur, dossier_donnees)
