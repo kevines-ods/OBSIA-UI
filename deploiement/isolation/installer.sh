@@ -31,7 +31,7 @@ for u in $DEJA; do case " $* " in *" $u "*) ;; *) set -- "$@" "$u" ;; esac; done
 for u in "$@"; do
     case "$u" in obsia-admin|obsia-code|obsia-notes|obsia-lecture) ;; *) arret "Utilisateur inconnu : $u" ;; esac
 done
-for outil in bwrap systemd-run visudo node; do
+for outil in bwrap systemd-run visudo node getfacl; do
     command -v "$outil" >/dev/null || arret "Il manque : $outil"
 done
 [ -z "$(systemctl list-units --plain --no-legend 'obsia-agent-*.service')" ] \
@@ -66,7 +66,7 @@ rm -rf "$OPT"; mv "$NEUF" "$OPT"
 echo "2/5 lanceur, dans $LIB"
 install -d -o root -g root -m 755 "$LIB" "$(dirname "$CONF")"
 install -o root -g root -m 755 "$ICI/lanceur" "$LIB/lanceur"
-install -o root -g root -m 644 "$ICI/depart.py" "$ICI/connecter-vibe.py" "$LIB/"
+install -o root -g root -m 644 "$ICI/depart.py" "$ICI/connecter-vibe.py" "$ICI/../../obsia_ui/ouverture.py" "$LIB/"
 T=$(mktemp)
 sudo -u "$COMPTE" env -C "$ICI/../.." PYTHONDONTWRITEBYTECODE=1 python3 -c \
     'from obsia_ui import relais; print(relais.SOURCE_TRANSFEREUR.format(python="/usr/bin/python3"))' > "$T"
@@ -83,6 +83,19 @@ for u in "$@"; do
     # À l'interface ; traversable par ce seul utilisateur ; setgid : le groupe s'hérite.
     printf 'd %s/%s 2710 %s %s -\n' "$RENCONTRE" "$u" "$COMPTE" "$u" >> "$TMPFILES"
 done
+
+# Qui écrit dans le coffre y reçoit ses droits, posés sous le compte de l'interface et
+# jamais en root : les noms du coffre viennent des agents. L'état d'avant est gardé.
+ECRIVENT=()
+for u in "$@"; do [ "$u" = obsia-lecture ] || ECRIVENT+=("$(id -u "$u")"); done
+if [ ${#ECRIVENT[@]} -gt 0 ]; then
+    SAUVE="$MAISON/.local/share/obsia-ui/droits-du-coffre-$(date +%Y%m%d-%H%M%S).acl"
+    sudo -u "$COMPTE" -H bash -c 'umask 077; mkdir -p "$(dirname "$2")"; cd "$1" && getfacl -RP . > "$2"' _ "$COFFRE" "$SAUVE" \
+        || arret "Les droits du coffre n'ont pas pu être relevés : rien n'y est changé."
+    N=$(sudo -u "$COMPTE" /usr/bin/python3 -I "$LIB/ouverture.py" poser "$COFFRE" "$(id -u "$COMPTE")" "${ECRIVENT[@]}") \
+        || arret "Les droits du coffre n'ont pas pu être posés."
+    echo "    coffre ouvert en écriture ($N droits changés) ; l'état d'avant : $SAUVE"
+fi
 
 echo "4/5 dossiers de rencontre, sous $RENCONTRE"
 systemd-tmpfiles --create "$TMPFILES"

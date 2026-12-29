@@ -131,6 +131,7 @@ for nom, echanges in (
         source = source.replace(a, b)
     poser(f"{LIB}/{nom}", source)
 
+shutil.copy(f"{RACINE}/obsia_ui/ouverture.py", f"{LIB}/ouverture.py")
 FAUX = (f"#!{sys.executable}\nimport json, os, sys\n"
         f"open({JOURNAL_AGENT!r}, 'a').write(json.dumps({{'argv': sys.argv, 'cwd': os.getcwd(), "
         "'noms': sorted(os.environ), 'maison': os.environ.get('HOME'), "
@@ -206,6 +207,8 @@ for nom, args in {
     "un dossier qui remonte": ("lancer", U, "vibe", "travail-../../x", BON, "{}"),
     "le bac sans dossier de travail": ("lancer", U, "vibe-bac", "coffre", BON, "{}"),
     "le ménage dans le coffre": ("lancer", U, "menage", "coffre", BON, "{}"),
+    "d'ouvrir les notes de qui n'en écrit pas": ("lancer", U, "ouvrir", "coffre", BON, "{}"),
+    "d'ouvrir ailleurs que le coffre": ("lancer", U, "ouvrir", "travail-essai", BON, "{}"),
     "un identifiant piégé": ("lancer", U, "vibe", "coffre", "x --uid=root", "{}"),
     "un identifiant suivi d'un saut de ligne": ("lancer", U, "vibe", "coffre", BON + "\n", "{}"),
     "un argument en trop": ("lancer", U, "vibe", "coffre", BON, "{}", "--uid=root"),
@@ -417,6 +420,68 @@ list(f.repondre("Test.", "Bonjour."))
 f.fermer()
 verifier("les secrets des MCP de claude lui parviennent sous leur nom masqué",
          "OBSIA_MCP_SECRET_1" in lus(JOURNAL_AGENT)[-1]["noms"])
+
+# Une note que l'un écrit reste modifiable par l'autre, aux deux sens (`ouverture`).
+from obsia_ui import ouverture  # noqa: E402
+N = "obsia-notes"
+configurer((U, N))
+os.makedirs(f"{RENCONTRE}/{N}", exist_ok=True)
+os.makedirs(f"{COFFRE}/SAVOIRS", exist_ok=True)
+isolation.exiger(N, COFFRE)
+ouverture.poser(COFFRE, [64001])
+
+
+def ouverte_a_l_autre(nom):
+    fd = os.open(f"{COFFRE}/SAVOIRS/{nom}", os.O_RDONLY)
+    try:
+        return bool(ouverture.lire(fd, ouverture.ACCES).get((ouverture.MASQUE, ouverture.SANS_NOM), 0) & 2)
+    finally:
+        os.close(fd)
+
+
+def etroite(nom, mode):
+    """Écrite à part puis renommée, comme le font les éditeurs."""
+    poser(f"{T}/provisoire", "x", mode)
+    os.rename(f"{T}/provisoire", f"{COFFRE}/SAVOIRS/{nom}")
+
+
+shutil.copy(f"{OPT}/bin/opencode", f"{T}/garde")
+poser(f"{OPT}/bin/opencode", FAUX + f"""
+masque = os.getxattr('{COFFRE}/SAVOIRS/de-la-personne.md', 'system.posix_acl_access')
+open('{T}/vu-au-depart', 'w').write(masque.hex())
+open('{T}/p2', 'w').write('x'); os.chmod('{T}/p2', 0o600); os.rename('{T}/p2', '{COFFRE}/SAVOIRS/de-l-agent.md')
+import fake_agent_acp
+fake_agent_acp.main()
+""")
+for persistante in (True, False):
+    etroite("de-la-personne.md", 0o644)
+    etroite("reservee.md", 0o600)
+    f = AcpProvider("opencode", dossier_travail=COFFRE, isolement=isolation.Lancement(N, "opencode", COFFRE, DONNEES))
+    f.persistante = persistante
+    list(f.repondre("Test.", "Bonjour."))
+    dit = f"session {'gardée' if persistante else 'refermée'}"
+    verifier(f"{dit} : la note de la personne était ouverte avant le départ", "10000600ffffffff" in open(f"{T}/vu-au-depart").read())
+    verifier(f"{dit} : la note de l'agent est ouverte après la réponse", ouverte_a_l_autre("de-l-agent.md"))
+    f.fermer()
+    etroite("tardive.md", 0o644)
+os.unlink(f"{COFFRE}/SAVOIRS/reservee.md")
+etroite("tardive.md", 0o600)
+f = AcpProvider("opencode", dossier_travail=COFFRE, isolement=isolation.Lancement(N, "opencode", COFFRE, DONNEES))
+f.persistante = True
+list(f.repondre("Test.", "Bonjour."))
+etroite("tardive.md", 0o600)
+f.fermer()
+verifier("écrite après la réponse : ouverte à l'arrêt de l'agent", ouverte_a_l_autre("tardive.md"))
+etroite("tardive.md", 0o600)
+isolation.Lancement(U, "opencode", COFFRE, DONNEES).apres_le_tour()
+isolation.Lancement(N, "opencode", f"{RENCONTRE}/{N}/travail-x", DONNEES).apres_le_tour()
+verifier("ni obsia-lecture ni un sous-agent ne déclenchent rien", not ouverte_a_l_autre("tardive.md"))
+with contextlib.redirect_stderr(io.StringIO()) as dit:
+    isolation.ouvrir_ses_notes("obsia-code", DONNEES)
+verifier("un échec se dit au journal, sans couper la réponse", "obsia-code" in dit.getvalue())
+shutil.copy(f"{T}/garde", f"{OPT}/bin/opencode")
+shutil.rmtree(f"{COFFRE}/SAVOIRS")
+configurer()
 
 # Les accès par dossier : réglés dans l'interface, tenus par le lanceur (murs éprouvés
 # sous un vrai systemd dans test_montage_du_coffre).

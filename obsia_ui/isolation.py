@@ -33,7 +33,7 @@ import tempfile
 import time
 from typing import Optional
 
-from . import acces
+from . import acces, ouverture
 from .providers.base import FournisseurMalConfigure
 
 REGLAGE = "OBSIA_UI_ISOLATION"
@@ -187,6 +187,29 @@ def ranger(dossier: str, utilisateur: str) -> None:
     shutil.rmtree(dossier, ignore_errors=True)
 
 
+# ------------------------------------------------------------- les notes ouvertes
+
+def _sans_lever(quoi: str, geste) -> None:
+    """Un droit qui ne s'ouvre pas ne coupe pas la réponse : il se dit au journal."""
+    try:
+        geste()
+    except (OSError, subprocess.SubprocessError, RefusIsolation) as exc:
+        print(f"isolation : ouvrir {quoi} a échoué ({type(exc).__name__}).", file=sys.stderr)
+
+
+def ouvrir_ses_notes(utilisateur: str, dossier_donnees: str) -> None:
+    """Rend modifiable par la personne ce que cet utilisateur a écrit dans le coffre. Le
+    lanceur le fait sous lui, derrière les mêmes murs : lui seul peut changer ses droits."""
+    def geste() -> None:
+        subprocess.run([*APPEL, "lancer", utilisateur, "ouvrir", "coffre", _identifiant(dossier_donnees),
+                        json.dumps(acces.lire(dossier_donnees), ensure_ascii=False)],
+                       input=b"{}\n", capture_output=True, timeout=DELAI_ARRET, check=True)
+    try:
+        _sans_lever(f"les notes de « {utilisateur} »", geste)
+    except acces.AccesIllisibles as exc:
+        print(f"isolation : {exc}", file=sys.stderr)
+
+
 # -------------------------------------------------------------- le lancement
 
 def _instance(dossier_donnees: str) -> str:
@@ -239,6 +262,22 @@ class Lancement:
                     "fichier de secrets. L'agent ne part pas avec celle de l'interface.")
             variables["CLAUDE_CODE_OAUTH_TOKEN"] = jeton
         return json.dumps({"variables": variables, **(self.bac or {})}) + "\n"
+
+    @property
+    def _ecrit(self) -> bool:
+        """Un sous-agent, dans son dossier de travail, n'écrit pas dans le coffre."""
+        return self.utilisateur != "obsia-lecture" and os.path.dirname(self.dossier) != os.path.join(
+            RENCONTRE, self.utilisateur)
+
+    def avant_le_tour(self) -> None:
+        """Ce que la personne a écrit trop fermé s'ouvre à l'agent (`ouverture`)."""
+        if self._ecrit:
+            _sans_lever("tes notes à l'agent", lambda: ouverture.ouvrir(self.dossier, aussi_prives=False))
+
+    def apres_le_tour(self) -> None:
+        """Et ce que l'agent a écrit, à la personne."""
+        if self._ecrit:
+            ouvrir_ses_notes(self.utilisateur, self.dossier_donnees)
 
     def arreter(self, processus: subprocess.Popen) -> None:
         """Fermer l'entrée, attendre un peu, puis arrêter l'unité entière. Le
