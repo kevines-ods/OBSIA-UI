@@ -480,16 +480,16 @@ print(json.dumps(r))
     # d bis) Le plafond se compte par sous-agent (2026-12-29) : deux lancements
     #    de la même version ont chacun le leur, et le journal garde son nom nu.
     cible = socket.socket()
-    cible.bind(("127.0.0.1", 0)); cible.listen(64)
+    cible.bind(("127.0.0.1", 0)); cible.listen(256)
     tenues = []
     with open(os.path.join(DONNEES, relais.LISTE_BLANCHE_NOM), "w", encoding="utf-8") as f:
         json.dump({"acp:opencode": [f"127.0.0.1:{cible.getsockname()[1]}"]}, f)
     prise_du_pont = relais.socket_du_pont(r.chemin, "acp:opencode")
 
-    def tunnel(etiquette):
+    def tunnel(etiquette, prise=prise_du_pont):
         c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         c.settimeout(5)
-        c.connect(prise_du_pont)
+        c.connect(prise)
         c.sendall(f"X-Obsia-Sous-Agent: {etiquette}\r\nCONNECT 127.0.0.1:{cible.getsockname()[1]} HTTP/1.1\r\n\r\n".encode())
         tenues.append(c)
         try:
@@ -506,6 +506,11 @@ print(json.dumps(r))
         verifier("plafond : un second lancement de la même version a les siennes", tunnel(deux))
         verifier("plafond : une étiquette sans lancement reste bornée par son nom",
                  [tunnel("Jumeau") for _ in range(borne + 1)] == [True] * borne + [False])
+        # Un modèle direct sort sous la même étiquette pour tous : c'est la prise
+        # de son identité (`sa-…`, une par lancement) qui le distingue.
+        prises = [relais.socket_du_pont(r.chemin, "acp:opencode", f"conversation/sa-v1-{j}") for j in ("0a1b2c", "3d4e5f")]
+        verifier("plafond : deux sous-agents sur modèle direct ont chacun le leur",
+                 [tunnel("harnais", prises[0]) for _ in range(borne + 1)] == [True] * borne + [False] and tunnel("harnais", prises[1]))
         for c in tenues:
             c.close()
         limite = time.monotonic() + 10

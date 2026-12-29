@@ -229,8 +229,9 @@ def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
 PLAFOND_CONNEXIONS = 64
 #: Combien un seul sous-agent peut tenir à la fois — les siennes comptent
 #: double : c'est lui qui a tout intérêt à ouvrir sans fin. Par lancement
-#: (`LANCEMENT`), non par version. L'étiquette se pose dans le bac : un
-#: sous-agent hostile peut en changer, et c'est `PLAFOND_CONNEXIONS` qui le borne.
+#: (`LANCEMENT`, ou l'identité de la prise), non par version. L'étiquette se
+#: pose dans le bac : un sous-agent hostile peut en changer, et c'est
+#: `PLAFOND_CONNEXIONS` qui le borne.
 PLAFOND_PAR_ETIQUETTE = 16
 #: Trop grand pour une tête HTTP honnête (quelques Ko, pas 64).
 TETE_MAX = 8 * 1024
@@ -1040,7 +1041,9 @@ class Relais:
                         self._refuser(client, raison, sous_agent=sous_agent,
                                       hote=hote, port=port, pont=pont or "", session=identite)
                     return
-            lanceur = sous_agent + lancement
+            # Dans le bac, le lancement finit l'étiquette ; sur modèle direct,
+            # l'étiquette est la même pour tous et l'identité vient de la prise.
+            lanceur = f"{sous_agent}{lancement}\0{identite}"
             with self._compteur:
                 occupes = self._par_etiquette.get(lanceur, 0)
                 sature = occupes >= PLAFOND_PAR_ETIQUETTE
