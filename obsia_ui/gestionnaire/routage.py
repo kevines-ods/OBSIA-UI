@@ -29,8 +29,9 @@ Routes :
                                   "priorite"?, "carnets_actifs_max"?}
   GET  /orchestration             l'interrupteur global (US-123) : {active, erreur}
   POST /orchestration             l'allume ou l'éteint : {"active": bool}
-  GET  /orchestrateur             son modèle, les fournisseurs possibles et son
-                                  journal (US-116) ; rien n'est envoyé
+  GET  /orchestrateur             son modèle, les fournisseurs possibles, les
+                                  projets suivis, la file d'attente et son
+                                  journal (US-116, US-117) ; rien n'est envoyé
   POST /orchestrateur             choisit son modèle : {"outil", "modele"} —
                                   outil vide : aucun, et aucun cycle
   GET  /coffre/recherche?q=…&limite=20&chemin=…

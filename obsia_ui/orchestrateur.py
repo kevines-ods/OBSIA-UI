@@ -323,11 +323,12 @@ class Guetteur:
 
     # -- la file -------------------------------------------------------------------
 
-    def file_d_attente(self) -> list[dict]:
+    def file_d_attente(self, suivis: dict[str, dict] | None = None) -> list[dict]:
         """Les carnets en cours des projets suivis : priorité du projet, puis ce
         qui bloque, puis le plus récent. `actif` : dans la limite du projet, ceux
-        dont l'agent travaille étant comptés d'abord."""
-        suivis = self._suivis()
+        dont l'agent travaille étant comptés d'abord. `suivis` : les réglages déjà
+        lus par l'appelant, pour que tout vienne de la même lecture."""
+        suivis = self._suivis() if suivis is None else suivis
         if not suivis:
             return []
         conversations = self._conversations()

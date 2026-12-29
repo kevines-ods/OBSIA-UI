@@ -639,11 +639,14 @@ recu = []
 garde_ligne = isolation.Lancement.premiere_ligne
 isolation.Lancement.premiere_ligne = lambda self, env: recu.append(garde_ligne(self, env)) or recu[-1]
 g = construire(harness="opencode")
+lances = len(lus(JOURNAL_AGENT))
 try:
     g._fermeture_demandee.clear()
     threading.Thread(target=lambda: refuse(lambda: list(g.repondre("Test.", "Bonjour."))), daemon=True).start()
+    # Sa ligne au journal aussi : fermé avant de l'écrire, l'agent l'ajoutait plus
+    # tard, au milieu d'un comptage de la suite (CI des PR #389 et #399).
     for _ in range(200):
-        if recu:
+        if recu and len(lus(JOURNAL_AGENT)) > lances:
             break
         time.sleep(0.05)
 finally:

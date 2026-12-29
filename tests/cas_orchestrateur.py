@@ -95,7 +95,7 @@ def lancer(verifier):
     os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
                        "OBSIA_UI_DATA": donnees, "HOME": racine, "OBSIA_UI_PAS_ORCHESTRATEUR": "0",
                        "OBSIA_UI_OPENAI_BASE_URL": faux.url, "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
-    from obsia_ui import config, orchestrateur, server
+    from obsia_ui import config, configuration_projets, orchestrateur, server
     with contextlib.redirect_stderr(io.StringIO()):
         srv = server.construire_serveur(config.charger())
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -242,6 +242,15 @@ def lancer(verifier):
                          not construits and [l["statut"] for l in lignes] == ["echec"], f"{construits} {lignes}")
         finally:
             commun._construire_fournisseur = vrai
+        # Écrit tel que le panneau le range : y passer demanderait `sops` pour la clé.
+        with open(os.path.join(donnees, "fournisseurs.json"), "w", encoding="utf-8") as f:
+            json.dump({"fournisseurs": [{"id": "panneau", "nom": "Du panneau", "adresse": faux.url}]}, f)
+        code, r = appel("POST", "/orchestrateur", {"outil": "enregistre:panneau", "modele": "grand"})
+        faux.repondre = lambda c: message()
+        carnet("suivi", "b", "ÉTAPE-PANNEAU")
+        lignes, corps = passe()
+        verifier("O4c. un fournisseur enregistré au panneau fait tourner un cycle entier",
+                 code == 200 and [c["model"] for c in corps] == ["grand"] and [l["statut"] for l in lignes] == ["propose"], f"{code} {r.get('erreur')} {lignes}")
         guetteur.interrupteur.regler_moteur("openai_compat", "petit")
 
         # -- ce que le modèle rend de travers -------------------------------------------
@@ -273,6 +282,45 @@ def lancer(verifier):
         file = guetteur.file_d_attente()
         verifier("O4b. la file suit la priorité du projet, puis l'urgence", [f["carnet"] for f in file][0] == C and {f["carnet"] for f in file} == {A, B, C}, str(file))
         verifier("O4b. … et le nombre de carnets actifs au plus", [f["actif"] for f in file if f["projet"] == "suivi"] == [True, False], str(file))
+
+        code, r = appel("GET", "/orchestrateur")
+        verifier("O4c. la page reçoit les projets suivis, la plus haute priorité d'abord, et eux seuls",
+                 code == 200 and r.get("projets") == [{"projet": "urgent", "niveau": "observateur", "priorite": 9, "carnets_actifs_max": None},
+                                                      {"projet": "suivi", "niveau": "observateur", "priorite": 2, "carnets_actifs_max": 1}]
+                 and r.get("projets_erreur") == "", str(r.get("projets")))
+        verifier("O4c. … et la file du cycle, dans le même ordre, avec ce que le modèle en reçoit au plus",
+                 r.get("file") == file and r.get("file_max") == orchestrateur.FILE_MAX, str(r.get("file")))
+        appel("POST", "/orchestration", {"active": False})
+        nb = len(faux.corps)
+        verifier("O4c. … même éteint : la file se regarde sans qu'un cycle parte",
+                 appel("GET", "/orchestrateur")[1].get("file") == file and len(faux.corps) == nb)
+        lectures, vrai = [], guetteur.projets.suivis
+
+        def une_fois():
+            lectures.append(1)
+            if len(lectures) > 1:
+                raise configuration_projets.ConfigurationIllisible("illisible à la seconde lecture")
+            return vrai()
+        guetteur.projets.suivis = une_fois
+        try:
+            r = appel("GET", "/orchestrateur")[1]
+        finally:
+            guetteur.projets.suivis = vrai
+        verifier("O4c. … projets et file viennent d'une seule lecture : ils ne se contredisent pas",
+                 len(lectures) == 1 and len(r.get("projets") or []) == 2 and r.get("file") == file, f"{len(lectures)} {r.get('file')}")
+
+        def casse(session):
+            raise RuntimeError("état cassé")
+        guetteur._etat, sa_chantier = casse, magasin.creer("assistant", "openai_compat", "petit", chantier=C)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                code, r = appel("GET", "/orchestrateur")
+        finally:
+            del guetteur._etat
+            magasin.supprimer(sa_chantier.id)
+        verifier("O4c. une file qui ne se calcule pas se dit, et laisse le modèle et le journal accessibles",
+                 code == 200 and r["moteur"]["modele"] == "petit" and r["journal"] and r["file"] == [] and r.get("file_erreur"), f"{code} {str(r)[:300]}")
+        appel("POST", "/orchestration", {"active": True})
 
         # -- interrupteur et niveau pendant un cycle -----------------------------------------
         passe()
@@ -330,6 +378,9 @@ def lancer(verifier):
         with open(os.path.join(donnees, "configuration-projets.json"), "w", encoding="utf-8") as f:
             f.write("{ cassé")
         verifier("O4b. une configuration illisible : aucun cycle, aucune erreur", passe() == ([], []))
+        code, r = appel("GET", "/orchestrateur")
+        verifier("O4c. … que la page dit, au lieu d'annoncer « aucun projet suivi »",
+                 code == 200 and r.get("projets") == [] and r.get("file") == [] and "illisible" in r.get("projets_erreur", ""), str(r)[:400])
         verifier("O4b. rien n'est écrit dans le coffre",
                  not subprocess.run(["git", "-C", coffre, "status", "--porcelain"], capture_output=True, text=True).stdout)
     finally:

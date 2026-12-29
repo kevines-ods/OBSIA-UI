@@ -2567,6 +2567,8 @@ la retirer plutôt que de l'intégrer.
   décision, dont l'agent travaille, ou qui n'est pas actif (relecture #395).
   *Critères* : valider un lot de trois → trois tours signés dans trois
   conversations ; en refuser un → rien ne part pour lui, ligne de journal ;
+  un message visant un carnet qui attend une décision, dont l'agent travaille
+  ou qui n'est pas actif → écarté par le code, dit au journal, jamais envoyé ;
   l'agent reçoit la signature et la cause ; un message validé vers une
   conversation occupée attend la fin du tour. *Consomme* : O4. *Produit* :
   le rôle `orchestrateur`. *Focus de revue* : conversation supprimée entre la
@@ -2681,3 +2683,9 @@ la retirer plutôt que de l'intégrer.
   sur quatorze détectées. Limites : jamais essayé sur un vrai modèle (O5) ; un
   point clé dont le cycle échoue n'est pas rejoué ; vers un modèle en ligne, les
   secrets sont masqués, pas les adresses ni les noms internes, et la page le dit.
+- 2026-12-29 · O4c · les projets suivis et la file d'attente au module
+  « Orchestrateur » : un projet y ouvre ses réglages, un carnet sa conversation ;
+  servis même éteint ou sans modèle. Réserves de la relecture de la #395 : un
+  cycle entier sur un fournisseur du panneau, l'annonce d'un modèle en ligne
+  complétée, la garde des destinataires dans les critères d'O6. La course de
+  `test_replis_mobile` (rouge une fois sur `main`) est retirée. O4 est complète.

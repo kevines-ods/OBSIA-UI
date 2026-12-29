@@ -28,13 +28,13 @@ let pageProjetSurEquipe = false;
 // D'où l'on vient : ‹ y ramène, au téléphone (`fermer-tiroir`).
 let pageProjetDepuisLeFil = false;
 
-function ouvrirPageProjet(nom, { equipe = false, depuisLeFil = false } = {}) {
+function ouvrirPageProjet(nom, { equipe = false, depuisLeFil = false, section = "equipe" } = {}) {
   projetAffiche = nom;
   pageProjetSurEquipe = equipe;
   pageProjetDepuisLeFil = depuisLeFil;
   equipeAffichee = null;
   membreRegle = "";
-  sectionsOuvertes = new Set(["equipe"]);
+  sectionsOuvertes = new Set([section]);
   agentDuProjet = "";
   erreurDuProjet = "";
   // Un seul écran plein au téléphone ; au bureau, la page prend la place des

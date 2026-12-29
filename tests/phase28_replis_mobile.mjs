@@ -68,8 +68,9 @@ try {
   await n.evaluer(`window.confirm = () => true; document.getElementById("bouton-reinitialiser").click()`);
   // L'effet du bouton, pas une durée : sur une CI chargée, 1,2 s ne suffisait pas.
   await attendreQue(n.evaluer, `![...plisOuverts.keys()].some((c) => c.startsWith(${JSON.stringify(idSession + ":")}))`);
-  await n.evaluer(rendre(idSession));
-  emettre({ scenario: "reinitialise", ...(await n.evaluer(MESURE)) });
+  // Rendu et mesure d'un seul trait : le bouton relit ensuite la conversation,
+  // et ce fil vide pouvait s'intercaler entre les deux.
+  emettre({ scenario: "reinitialise", ...(await n.evaluer(`${rendre(idSession)}; ${MESURE}`)) });
 } finally {
   n.fermer();
 }

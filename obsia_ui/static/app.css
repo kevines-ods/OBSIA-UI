@@ -740,6 +740,13 @@
   #orchestrateur-modele :is(select, input) { width: 100%; box-sizing: border-box; min-height: 44px; }
   #orchestrateur-modele [hidden] { display: none; }
   #orchestrateur-modele button, #orchestrateur-relire { min-height: 44px; justify-self: start; }
+  #orchestrateur-relire { margin-top: var(--space-3); }
+  :is(#orchestrateur-projets, #orchestrateur-file) { margin: var(--space-2) 0; padding: 0; list-style: none; }
+  :is(#orchestrateur-projets, #orchestrateur-file) > li { border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  #orchestrateur-suivi .ligne-suivi { display: block; width: 100%; min-height: 44px; padding: var(--space-2) 0; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
+  #orchestrateur-suivi .ligne-suivi > span { display: block; }
+  #orchestrateur-suivi .ligne-suivi .nom { font-weight: 600; }
+  #orchestrateur-suivi button.ligne-suivi:hover .nom, #orchestrateur-suivi button.ligne-suivi:focus-visible .nom { color: var(--accent); }
   #orchestrateur-journal { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
   #orchestrateur-journal > li { padding: var(--space-2) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
   #orchestrateur-journal .texte { margin: 4px 0; white-space: pre-wrap; }

@@ -278,8 +278,11 @@ GESTES_ATTENDUS = [
     "nouveau-version:change",
     # Relecture 2026-12-09 : ouvrir « Options » relit le choix — local.
     "nouvelle-options:toggle",
+    # O4c : ouvrir la conversation ou les réglages d'un projet — gestes locaux.
+    "orchestrateur-file:click",
     "orchestrateur-modele:submit",
     "orchestrateur-outil:change",
+    "orchestrateur-projets:click",
     "orchestrateur-relire:click",
     # M7 (US-125) : agent, « Changer » et version d'un projet en attente ; le
     # refus de la création se lit dans la page (test_projets_en_attente).
