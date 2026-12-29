@@ -588,7 +588,8 @@ class SessionsMixin:
         with self._VERROU_TACHE:
             tour = next((t for t in session.tours if t.id == corps.get("tour")), None)
             carte = (tour.tache if tour else None) or {}
-            if carte.get(etape) != "en_attente":
+            # Remise à plus tard ou en échec, l'activation reste possible.
+            if carte.get(etape) not in (("en_attente", "renonce", "echec") if decision == "activer" else ("en_attente",)):
                 self._json(409, {"erreur": "aucune tâche n'attend cette décision dans ce tour",
                                  "code": "sans_tache", "tache": carte or None})
                 return

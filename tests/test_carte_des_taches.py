@@ -28,6 +28,8 @@ os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
 from obsia_ui import carte_tache  # noqa: E402
 from test_courrier import attendre, fabriquer_agent, requete  # noqa: E402
 
+FUSEAU_REEL, carte_tache.fuseau_local = getattr(carte_tache, "fuseau_local", None), lambda: "Europe/Paris"
+
 ECHECS = []
 
 
@@ -142,6 +144,10 @@ for quoi, attendu, b in (
     ("une clé en double", "entete_invalide", bloc(tache().replace("mode:", "mode: agent\nmode:", 1))),
     ("une clé manquante", "entete_invalide", bloc(tache(actif=None))),
     ("un horaire incomplet", "entete_invalide", bloc(tache(quand='"30 4 *"'))),
+    ("« actif » entre guillemets, que l'installateur lirait vrai", "entete_invalide", bloc(tache(actif='"false"'))),
+    ("un horaire dans un autre fuseau que la machine", "entete_invalide", bloc(tache(fuseau="Asia/Tokyo"))),
+    ("un nom tout en chiffres", "nom_invalide", bloc(tache("20250101"), nom="20250101")),
+    ("un nom qui se lirait comme un booléen", "nom_invalide", bloc(tache("true"), nom="true")),
     ("un exécutant inconnu", "entete_invalide", bloc(tache(executant="ailleurs"))),
     ("une tâche d'agent sans agent", "entete_invalide", bloc(tache(mode="agent"))),
     ("un agent qui n'existe pas", "entete_invalide", bloc(tache(mode="agent", agent="fantome"))),
@@ -160,6 +166,10 @@ os.symlink(f"{T}/dehors.md", f"{REGISTRE}/lien.md")
 verifier("refusé : un lien à la place de la tâche", code(analyser(bloc(tache("lien"), nom="lien"))) == "lien")
 os.unlink(f"{REGISTRE}/lien.md")
 verifier("aucun refus n'a rien écrit", au_registre() == ["menage.md"], au_registre())
+
+verifier("un autre fuseau reste permis à une tâche exécutée ailleurs", analyser(
+    bloc(tache("tokyo", fuseau="Asia/Tokyo", executant="harness"), nom="tokyo"))["statut"] == "en_attente")
+verifier("le fuseau de la machine se lit", bool(FUSEAU_REEL and FUSEAU_REEL()))
 
 # -------------------------------------------------------------------- 3. qui propose
 neuve = bloc(tache("neuve"), nom="neuve")
@@ -189,6 +199,12 @@ c = analyser(bloc(tache(corps="echo deux")))
 poser(f"{REGISTRE}/menage.md", tache(corps="echo entre-temps"))
 r = carte_tache.ecrire(COFFRE, DONNEES, c, "assistant")
 verifier("modifiée depuis la carte : rien ne s'écrit", code(r) == "a_change" and "entre-temps" in lire(f"{REGISTRE}/menage.md"), r)
+journal, pose = lire(f"{COFFRE}/_MAINTENANCE/journal.md"), carte_tache._poser
+carte_tache._poser = lambda *a: (_ for _ in ()).throw(OSError("disque plein"))
+r = carte_tache.ecrire(COFFRE, DONNEES, analyser(bloc(tache(corps="echo deux"))), "assistant")
+carte_tache._poser = pose
+verifier("une écriture qui échoue se dit, et le journal ne prétend pas le contraire",
+         code(r) == "echec" and lire(f"{COFFRE}/_MAINTENANCE/journal.md") == journal, r)
 c = analyser(neuve)
 poser(f"{REGISTRE}/neuve.md", tache("neuve", corps="echo un autre"))
 verifier("créée par un autre depuis la carte : rien n'est écrasé",
@@ -222,6 +238,9 @@ for panne in ("panne", "muet"):
     r = carte_tache.activer(COFFRE, ecrite)
     verifier(f"un installateur en échec se dit ({panne})", r["instance"] == "echec", r)
     os.unlink(f"{T}/{panne}")
+poser(f"{REGISTRE}/guillemets.md", tache("guillemets", actif='"true"'))
+c = analyser(bloc(nom="guillemets", geste="suspendre"))
+verifier("une tâche déjà écrite avec des guillemets se suspend quand même", "+actif: false" in c.get("apercu", ""), c["refus"])
 r = carte_tache.ecrire(COFFRE, DONNEES, analyser(bloc(tache("ailleurs", executant="harness"), nom="ailleurs")), "assistant")
 verifier("une tâche exécutée ailleurs ne propose pas de l'activer ici", r["statut"] == "ecrite" and r["instance"] == "", r)
 subprocess.run(["git", "init", "-q", COFFRE], check=True)
@@ -262,6 +281,7 @@ def decider(decision, tour_id=None):
 
 
 verifier("un mot inconnu est refusé", decider("oui")[0] == 400)
+verifier("remettre à plus tard ce qui n'est pas accepté est refusé", decider("plus_tard")[0] == 409)
 verifier("activer avant d'avoir accepté est refusé", decider("activer")[0] == 409 and not os.path.exists(f"{REGISTRE}/du-serveur.md"))
 reponses = []
 fils = [threading.Thread(target=lambda: reponses.append(decider("ecrire")[0])) for _ in range(4)]
@@ -272,8 +292,15 @@ verifier("la tâche est au registre", lire(f"{REGISTRE}/du-serveur.md") == tache
 attend = requete("GET", f"{base}/sessions/{session}", "jeton")[1]["tours"][-1]["tache"]
 verifier("la conversation attend encore : le second accord", etats._attend(type("T", (), {
     "permission": None, "sous_agent": None, "courrier": None, "tache": attend})()), attend)
+r, corps = decider("plus_tard")
+verifier("« plus tard » laisse le déclencheur en l'état", r == 200 and corps["tache"]["instance"] == "renonce"
+         and not os.path.exists(f"{TIMERS}du-serveur"), corps)
+poser(f"{T}/panne", "")
 r, corps = decider("activer")
-verifier("le second accord active", r == 200 and corps["tache"]["instance"] == "faite" and os.path.exists(f"{TIMERS}du-serveur"), corps)
+verifier("… et reste activable ; un échec se dit", r == 200 and corps["tache"]["instance"] == "echec", corps)
+os.unlink(f"{T}/panne")
+r, corps = decider("activer")
+verifier("le second accord active, même après un échec", r == 200 and corps["tache"]["instance"] == "faite" and os.path.exists(f"{TIMERS}du-serveur"), corps)
 verifier("… une seule fois", decider("activer")[0] == 409)
 verifier("un tour inconnu est refusé", decider("ecrire", "inconnu")[0] == 409)
 srv.shutdown()
@@ -292,17 +319,22 @@ const c = {json.dumps(dict(analyser(bloc(tache("ecran", corps="echo '<b>gras</b>
 const rendre = (x) => ctx.carteDeTache({{ ...c, ...x }}, "t1");
 console.log(JSON.stringify([rendre({{}}), rendre({{ statut: "refuse", refus: {{ motif: "parce que" }} }}),
   rendre({{ statut: "ecrite", instance: "en_attente" }}), rendre({{ statut: "ecrite", instance: "echec", sortie: "aïe" }}),
-  rendre({{ statut: "ecrite", instance: "en_attente", actif: false }})]));
+  rendre({{ statut: "ecrite", instance: "en_attente", actif: false }}), rendre({{ statut: "ecrite", instance: "renonce" }}),
+  rendre({{ statut: "ecrite", instance: "faite" }}), rendre({{ mode: "agent", execute: "contradicteur" }})]));
 """
     r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
-    vues = json.loads(r.stdout) if r.returncode == 0 else [""] * 5
+    vues = json.loads(r.stdout) if r.returncode == 0 else [""] * 8
     verifier("la carte montre ce qui sera lancé et le texte, sans pli ni balise active",
              vues[0].count("&lt;b&gt;gras") == 2 and "<b>" not in vues[0] and "<details" not in vues[0], r.stderr or vues[0])
     verifier("… avec deux boutons", 'data-tache-decision="ecrire"' in vues[0] and 'data-tache-decision="renoncer"' in vues[0]
              and 'decision="activer"' not in vues[0])
     verifier("un refus dit pourquoi, sans bouton", "parce que" in vues[1] and "<button" not in vues[1])
     verifier("le second accord a ses propres boutons", 'decision="activer"' in vues[2] and 'decision="ecrire"' not in vues[2])
-    verifier("un échec montre ce qui a été dit", "aïe" in vues[3] and "<button" not in vues[3])
+    verifier("un échec montre ce qui a été dit, et se retente", "aïe" in vues[3] and 'decision="activer"' in vues[3])
+    verifier("« plus tard » garde le bouton, une tâche en place n'en a plus", 'decision="activer"' in vues[5]
+             and 'decision="plus_tard"' not in vues[5] and "<button" not in vues[6])
+    verifier("une tâche d'agent dit que l'agent déclaré n'est pas imposé", "n'est pas imposé" in vues[7]
+             and "n'est pas imposé" not in vues[0])
     verifier("une tâche suspendue parle de retirer", "Retirer" in vues[4] and "Activer" not in vues[4])
 
 shutil.rmtree(T)

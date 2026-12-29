@@ -89,7 +89,7 @@ function carteDeTache(tache, tourId) {
   let html = `<div class="action-card courrier" role="group" aria-label="tâche planifiée proposée">
     <div class="courrier-titre">${titre}${suite}</div><dl class="courrier-champs">`;
   const champs = [["Nom", t.nom], ["But", t.description], ["Horaire", t.quand && `${t.quand} (${t.fuseau})`],
-    ["Agent qui l'exécute", t.execute],
+    ["Agent déclaré", t.execute],
     ["Proposée par", t.de], ["Fichier", t.chemin]];
   for (const [nom, valeur] of champs) {
     if (valeur) html += `<dt>${nom}</dt><dd>${echapper(String(valeur))}</dd>`;
@@ -99,18 +99,20 @@ function carteDeTache(tache, tourId) {
   if (t.statut === "en_attente") {
     html += `<div>${t.mode === "agent" ? "L'instruction que l'agent recevra" : "Ce qui sera lancé"} :</div>
       <pre class="action-apercu">${echapper(t.lance || "")}</pre>
+      ${t.mode === "agent" ? "<div>Elle partira avec la commande d'agent réglée sur cette machine : l'agent déclaré n'est pas imposé.</div>" : ""}
       <div>${t.nouvelle ? "Le fichier entier" : "Ce qui change"} :</div>
       <pre class="action-apercu">${echapper(t.apercu || "")}</pre>
       <div>${bouton("renoncer", "Refuser")} ${bouton("ecrire", "Enregistrer la tâche", true)}</div>`;
   }
+  const activer = bouton("activer", t.actif ? "Activer sur cette machine" : "Retirer le déclencheur", true);
   if (t.instance === "en_attente") {
     html += `<div>${t.actif ? "La tâche est enregistrée, mais son déclenchement n'est pas encore à jour sur cette machine."
       : "La tâche est suspendue au registre, mais son déclencheur peut encore tourner."}</div>
-      <div>${bouton("plus_tard", "Plus tard")} ${bouton("activer", t.actif ? "Activer sur cette machine" : "Retirer le déclencheur", true)}</div>`;
+      <div>${bouton("plus_tard", "Plus tard")} ${activer}</div>`;
   } else if (t.instance) {
     const dits = { faite: t.actif ? "Déclencheur en place." : "Déclencheur retiré.",
       echec: "⚠ Le déclencheur n'a pas été mis à jour.", renonce: "Déclencheur laissé en l'état." };
-    html += `<div>${dits[t.instance] || ""}</div>`;
+    html += `<div>${dits[t.instance] || ""}</div>${t.instance === "faite" ? "" : `<div>${activer}</div>`}`;
   }
   if (t.sortie) html += `<pre class="action-apercu">${echapper(t.sortie)}</pre>`;
   return `${html}</div>`;

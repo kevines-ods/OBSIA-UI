@@ -32,7 +32,8 @@ INSTALLATEUR = ("OBSIA", "IA", "skills", "cron", "scripts", "appliquer_taches.py
 #: Le contradicteur et le dépanneur n'en proposent pas ; un agent à venir non plus.
 AGENTS = frozenset({"assistant", "administrateur", "batisseur"})
 MOTIF = re.compile(r"^(`{3,})tache[ \t]*$")
-NOM = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
+#: Une lettre au moins, et pas un booléen : l'installateur lirait un nombre ou un vrai/faux.
+NOM = re.compile(r"(?!(?:true|false)$)(?=[0-9-]*[a-z])[a-z0-9][a-z0-9-]{0,60}")
 CLES = {"schema": "1", "kind": "tâche", "name": "", "description": "", "module": "", "mode": "agent|commande",
         "quand": "", "fuseau": "", "exécutant": "local|harness", "actif": "true|false", "agent": ""}
 LONGUEUR = 40_000
@@ -45,7 +46,7 @@ REFUS = {
     "cloture_ambigue": "le bloc `tache` se referme avant la fin : il s'ouvre de quatre accents graves, pas de trois.",
     "agent_refuse": "cet agent ne propose pas de tâche planifiée.",
     "geste_inconnu": "ce geste n'existe pas : écrire, ou suspendre.",
-    "nom_invalide": "le nom de la tâche est absent ou mal formé (minuscules, chiffres et tirets).",
+    "nom_invalide": "le nom de la tâche est absent ou mal formé (minuscules, chiffres et tirets, une lettre au moins).",
     "nom_public": "une tâche de ce nom existe déjà dans le dépôt d'OBSIA : elle s'y modifie par une PR.",
     "nom_different": "le nom annoncé n'est pas celui du texte.",
     "sans_texte": "le bloc `tache` ne porte pas le texte de la tâche.",
@@ -75,6 +76,13 @@ def extraire(texte: str) -> tuple[str, list[dict]]:
     return courrier.extraire(texte, MOTIF)
 
 
+def fuseau_local() -> str:
+    """Le fuseau de cette machine, seul que l'installateur applique ; vide s'il ne se lit pas."""
+    if not os.path.lexists("/etc/localtime"):
+        return "UTC"
+    return os.path.realpath("/etc/localtime").partition("/zoneinfo/")[2]
+
+
 def _entete(texte: str) -> dict[str, str]:
     """L'en-tête, une clé par ligne. Strict : une valeur sur plusieurs lignes irait telle
     quelle dans l'unité systemd, une clé en double se lirait autrement ailleurs."""
@@ -87,10 +95,11 @@ def _entete(texte: str) -> dict[str, str]:
         valeur = valeur.strip()
         if not deux_points or cle not in CLES or cle in champs or not valeur or valeur[0] in "|>&*!{[#":
             raise Refus("entete_invalide", f"ligne « {ligne[:60]} »")
+        # Jugée brute : pour l'installateur, `"false"` entre guillemets est vrai.
+        if CLES[cle] and valeur not in CLES[cle].split("|"):
+            raise Refus("entete_invalide", f"`{cle}` attend {CLES[cle].replace('|', ' ou ')}, sans guillemets")
         if len(valeur) > 1 and valeur[0] == valeur[-1] and valeur[0] in "\"'":
             valeur = valeur[1:-1]
-        if CLES[cle] and valeur not in CLES[cle].split("|"):
-            raise Refus("entete_invalide", f"`{cle}` attend {CLES[cle].replace('|', ' ou ')}")
         champs[cle] = valeur
     if manquantes := [c for c in CLES if c not in champs and (c != "agent" or champs.get("mode") == "agent")]:
         raise Refus("entete_invalide", f"il manque `{manquantes[0]}`")
@@ -153,7 +162,7 @@ def _juger(coffre: str, donnees: str, bloc: dict, agent: str, carte: dict) -> No
     if geste == "suspendre":
         if not empreinte:
             raise Refus("inconnue")
-        texte = re.sub(r"^actif: *true *$", "actif: false", avant, count=1, flags=re.M)
+        texte = re.sub(r"""^actif: *["']?true["']? *$""", "actif: false", avant, count=1, flags=re.M | re.I)
     elif not separateur or not texte.strip():
         raise Refus("sans_texte")
     else:
@@ -167,6 +176,9 @@ def _juger(coffre: str, donnees: str, bloc: dict, agent: str, carte: dict) -> No
     entete = _entete(texte)
     if entete["name"] != nom:
         raise Refus("nom_different")
+    local, actif = entete["exécutant"] == "local", entete["actif"] == "true"
+    if local and actif and entete["fuseau"] != fuseau_local():
+        raise Refus("entete_invalide", f"`fuseau` attend celui de cette machine : {fuseau_local() or 'illisible'}")
     if "agent" in entete:
         try:
             vault.lire_agent(coffre, entete["agent"])
@@ -182,7 +194,7 @@ def _juger(coffre: str, donnees: str, bloc: dict, agent: str, carte: dict) -> No
     carte.update(geste=geste, nom=nom, chemin=chemin, nouvelle=not empreinte, empreinte=empreinte, texte=texte,
                  apercu=difference if empreinte else texte, lance=lance, reservee=reservee,
                  **{c: entete[c] for c in ("description", "mode", "quand", "fuseau")},
-                 execute=entete.get("agent", ""), local=entete["exécutant"] == "local", actif=entete["actif"] == "true")
+                 execute=entete.get("agent", ""), local=local, actif=actif)
 
 
 def analyser(coffre: str, donnees: str, blocs: list[dict], agent: str) -> dict:
@@ -237,8 +249,6 @@ def ecrire(coffre: str, donnees: str, carte: dict, agent: str) -> dict:
                 coffre, absolu, agent, neuve["apercu"], jour,
                 provenance=f"proposée par l'agent {agent} et accordée par la personne le {jour}",
                 applique_par="l'interface, sur cet accord"))]
-        ecritures.journaliser(coffre, f"tâche planifiée `{neuve['nom']}` {'créée' if neuve['nouvelle'] else 'modifiée'} "
-                                      f"au registre, proposée par `{agent}`, sur l'accord de la personne")
         _poser(absolu, neuve["texte"], neuve["empreinte"])
     except Refus as exc:
         return dict(carte, statut="refuse", refus=exc.dit)
@@ -247,6 +257,8 @@ def ecrire(coffre: str, donnees: str, carte: dict, agent: str) -> dict:
     neuve.update(statut="ecrite", ecrit=ecritures.empreinte_texte(neuve["texte"]),
                  instance="en_attente" if neuve["local"] else "")
     try:
+        ecritures.journaliser(coffre, f"tâche planifiée `{neuve['nom']}` {'créée' if neuve['nouvelle'] else 'modifiée'} "
+                                      f"au registre, proposée par `{agent}`, sur l'accord de la personne")
         neuve["commit"] = ligne_de_tour.commiter_ecriture(
             coffre, [absolu, *temoins], f"Tâche planifiée {neuve['nom']} : proposée par {agent}, accordée",
             cible=absolu, attendu=neuve["texte"])
