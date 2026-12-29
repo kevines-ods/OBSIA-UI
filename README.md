@@ -400,6 +400,7 @@ python3 tests/test_trois_niveaux.py                # trois niveaux et trois seul
 python3 tests/test_lecture_bornee.py              # lectures au découpage sûr dans le coffre et les worktrees (chemins absolus, 2>/dev/null, echo, git en lecture) ; le fil le marque « modèle distant »
 python3 tests/test_ssh_demande_local.py          # ssh, scp, rsync… demandés en autonome à tout agent ; le mot en argument ne pose pas de carte
 python3 tests/test_delai_permission.py          # OBSIA_UI_DELAI_PERMISSION règle l'attente d'une demande d'accord et d'une carte de sous-agent (180 s par défaut, 1 h au plus) ; le silence du pont ne court pas pendant l'attente
+python3 tests/test_carte_en_double.py          # proposer_sous_agent ne pose que la carte du sous-agent, pas une demande d'accord de plus ; une demande expirée se dit à l'agent ACP au message suivant
 python3 tests/test_interdits_nom_page.py     # l'alerte « nom déjà pris » près du champ, et les MCP interdits grisés à l'écran (Chromium)
 python3 tests/test_usage_tokens.py     # usage du contexte en tokens réels renvoyés par le fournisseur (étape 1 plan optimisation)
 python3 tests/test_bornes_sorties.py   # bornes des résultats MCP et des comptes rendus de sous-agent

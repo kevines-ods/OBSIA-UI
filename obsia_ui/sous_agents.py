@@ -77,6 +77,23 @@ NOM_FONCTION = "proposer_sous_agent"
 # double.
 INTERDITS_SOUS_AGENT = (NOM_OUTIL_MCP, "modele-local")
 
+#: Le nom sous lequel le pont de Claude annonce l'outil (mesuré le 2026-12-29).
+#: Un pont qui ne donne pas de nom garde la demande d'accord.
+NOM_ACP = f"mcp__{NOM_OUTIL_MCP}__{NOM_FONCTION}"
+
+
+def est_la_proposition(demande: dict, categorie: str, par_le_harnais: bool) -> bool:
+    """Cette demande d'accord porte-t-elle sur l'outil de l'interface ?
+
+    Il ne fait que poser la carte du sous-agent, qui est la validation : une
+    demande de plus expirait sans être vue, et rien ne partait (2026-12-29).
+    Le titre ne compte pas, et la marque du harnais (`mcp`) n'est crue que si
+    c'est bien lui qui demande."""
+    if par_le_harnais:
+        return demande.get("mcp") == {"serveur": NOM_OUTIL_MCP, "outil": NOM_FONCTION}
+    outil = demande.get("toolCall")
+    return categorie == "autre" and isinstance(outil, dict) and outil.get("name") == NOM_ACP
+
 
 def raison_interdit_au_sous_agent(mcp: object) -> str:
     """Pourquoi ce MCP ne se coche pas sur une version de sous-agent."""

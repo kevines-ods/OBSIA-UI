@@ -484,3 +484,23 @@ def note_refus_office(raisons: list[str]) -> str:
     return ("Note de l'interface : au tour précédent, ces demandes ont été refusées d'office "
             f"par OBSIA-UI, pas par la personne. Pour chacune : {APRES_UN_REFUS_OFFICE}\n"
             + "\n".join(lignes))
+
+
+def note_sans_reponse(demandes: list[str]) -> str:
+    """La même note pour les demandes que personne n'a tranchées : l'agent n'a lu
+    qu'une annulation, et la prenait pour une panne de l'outil (2026-12-29)."""
+    lignes = [f"- {_tronquer(' '.join(str(d).split()), _REFUS_BORNE)}" for d in demandes[-_REFUS_MAX:]]
+    if len(demandes) > _REFUS_MAX:
+        lignes.insert(0, f"- (et {len(demandes) - _REFUS_MAX} autre(s) plus tôt)")
+    return ("Note de l'interface : au tour précédent, ces demandes d'accord ont expiré et rien n'a été "
+            "fait. Ce n'est ni un refus de la personne, ni une panne : redemande si c'est encore utile.\n"
+            + "\n".join(lignes))
+
+
+def note_des_refus(retenus: list[tuple[str, str]]) -> str:
+    """Ce que l'agent ACP doit savoir de ses demandes non accordées : `("office",
+    raison)` ou `("silence", demande)`, dans l'ordre où elles sont tombées."""
+    office = [texte for sorte, texte in retenus if sorte == "office"]
+    silence = [texte for sorte, texte in retenus if sorte == "silence"]
+    return "\n\n".join(([note_refus_office(office)] if office else [])
+                       + ([note_sans_reponse(silence)] if silence else []))
