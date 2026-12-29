@@ -131,7 +131,7 @@ elementOrchestrateur("file").addEventListener("click", (e) => {
 
 // O6 (US-118) : les messages à valider. Rien n'est coché d'avance ; une case ou
 // un texte en cours de saisie survit à l'actualisation.
-const RESULTATS_ORCHESTRATEUR = { valide: "validé", refuse: "refusé", non_remis: "non remis", en_attente: "pas envoyé", deja_tranche: "déjà tranché" };
+const RESULTATS_ORCHESTRATEUR = { valide: "validé", refuse: "refusé", non_remis: "non remis", en_attente: "toujours à valider", deja_tranche: "déjà tranché" };
 const lignesDeMessage = () => [...elementOrchestrateur("messages-liste").querySelectorAll("li[data-message]")];
 const dateOrchestrateur = (instant) => new Date((instant || 0) * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 
@@ -178,6 +178,12 @@ elementOrchestrateur("messages").addEventListener("submit", (e) => {
   const choisis = lignesDeMessage().filter((li) => li.querySelector("input").checked);
   if (!["envoyer", "refuser"].includes(decision) || !choisis.length) {
     etat.textContent = "Cochez au moins un message, puis choisissez d'envoyer ou de refuser.";
+    return undefined;
+  }
+  const vide = decision === "envoyer" && choisis.find((li) => !li.querySelector("textarea").value.trim());
+  if (vide) {
+    etat.textContent = "Un message coché est vide : écrivez-le, ou refusez-le.";
+    vide.querySelector("textarea").focus();
     return undefined;
   }
   const decisions = choisis.map((li) => {

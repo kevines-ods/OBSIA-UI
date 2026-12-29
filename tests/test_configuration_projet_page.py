@@ -244,6 +244,8 @@ def juger(vu, ids):
              [(x["coche"], x["champ"]) for x in (m.get("messagesRelus") or {}).get("lignes", [])][1:3] == [(True, "Texte deux"), (False, "Réécrit")], m.get("messagesRelus"))
     verifier("13. refuser la sélection ne retire qu'elle", (m.get("messagesRefuse") or {}).get("etat") == "1 refusé"
              and [x["champ"] for x in m["messagesRefuse"]["lignes"]] == ["Texte un", "Réécrit", None], m.get("messagesRefuse"))
+    v = m.get("messageVide") or {}
+    verifier("13. un message coché vidé : rien ne part, et la page mène à lui", "vide" in v.get("etat", "") and v.get("focus") is True and len(v.get("lignes") or []) == 3, v)
     verifier("13. tout sélectionner puis envoyer : un lot, le texte réécrit et lui seul joint",
              m.get("lotEnvoye") == {"decisions": [{"id": "un", "decision": "envoyer"}, {"id": "trois", "decision": "envoyer", "texte": "Réécrit"}]}, m.get("lotEnvoye"))
     verifier("13. … le résultat se dit, avec sa raison", "2 non remis" in (m.get("messagesFinis") or {}).get("etat", "") and "conversation" in m["messagesFinis"]["etat"], m.get("messagesFinis"))

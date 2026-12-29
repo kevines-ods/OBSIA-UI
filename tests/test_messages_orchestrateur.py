@@ -317,6 +317,32 @@ def principal():
                  and [l["statut"] for l in guetteur.journal.lire() if l.get("texte") == "Parti, mal rangé."] == ["envoye"], str(en_attente()))
         trancher((message_de("b")["id"], "refuser"))
 
+        from obsia_ui.gestionnaire import Gestionnaire
+        proposer(("b", "Tour qui casse.", "x"))
+        vrai_tour, casses = Gestionnaire._executer_tour, []
+
+        def tour_casse(self, session, tour, *a, **k):
+            casses.append(tour)
+            magasin.terminer_tour(session, tour, erreur="panne")
+            raise RuntimeError("panne du tour")
+        Gestionnaire._executer_tour = tour_casse
+        vrai_solde = guetteur.solder
+
+        def solde_casse(m):
+            raise RuntimeError("panne du rangement")
+        guetteur.solder = solde_casse
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                trancher((message_de("b")["id"], "envoyer"))
+                attendre(lambda: casses)
+                time.sleep(0.2)
+        finally:
+            Gestionnaire._executer_tour, guetteur.solder = vrai_tour, vrai_solde
+        verifier("7a. une panne après le départ ne remet pas le message à valider : il partirait deux fois",
+                 len(casses) == 1 and message_de("b").get("statut") != "en_attente", str(message_de("b")))
+        vises[:] = []
+        guetteur.passer()
+
         # -- redémarrage ------------------------------------------------------------------------
         guetteur.passer()
         proposer(("a", "Coupé.", "x"), ("b", "Déjà parti.", "x"))

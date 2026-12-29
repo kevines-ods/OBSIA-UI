@@ -93,14 +93,27 @@ class MessagesMixin:
         return "en_attente", raison
 
     def _envoyer_message(self, message: dict, valide_le: float) -> None:
-        """Attend que la conversation soit libre, puis y ouvre un tour signé."""
+        """Attend que la conversation soit libre, puis y joue un tour signé. Une panne
+        ne rend le message à valider qu'avant le départ : après, il partirait deux fois."""
         try:
-            self._attendre_et_envoyer(message, valide_le)
+            parti = self._ouvrir_le_tour(message, valide_le)
         except Exception as exc:  # noqa: BLE001 — un fil mort laisserait le message « validé » sans départ
             traceback.print_exc()
             self.deps.orchestrateur.messages.rendre(message["id"], f"Erreur de l'interface ({type(exc).__name__}).")
+            return
+        if parti is None:
+            return
+        session, tour, agent = parti
+        try:
+            self.deps.orchestrateur.solder(message)
+        except Exception:  # noqa: BLE001 — le tour est ouvert : il se joue, quoi qu'il arrive au rangement
+            # S'il est resté au fichier, le cycle suivant ou un redémarrage le
+            # reconnaîtra à son tour et le soldera.
+            traceback.print_exc()
+        self._executer_tour(session, tour, agent, session.fournisseur, session.modele, True, session.modele_outil)
 
-    def _attendre_et_envoyer(self, message: dict, valide_le: float) -> None:
+    def _ouvrir_le_tour(self, message: dict, valide_le: float):
+        """`(session, tour, agent)`, ou `None` si le message est revenu à valider."""
         guetteur, magasin, id_session = self.deps.orchestrateur, self.deps.magasin, message["conversation"]
         while True:
             session = magasin.obtenir(id_session)
@@ -111,29 +124,22 @@ class MessagesMixin:
                 arret = self.deps.reveils.arrets.get(id_session)
             if arret is not None and arret > valide_le:
                 guetteur.messages.rendre(message["id"], "Vous avez arrêté cette conversation après avoir validé.")
-                return
+                return None
             if libre:
                 if self._rendre_si_empeche(message):
-                    return
+                    return None
                 try:
                     agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
                 except (vault.AgentIntrouvable, vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
                     guetteur.messages.rendre(message["id"], str(exc))
-                    return
+                    return None
                 try:
                     tour = magasin.demarrer_tour(session, message_pour_l_agent(message), seul=True, reveil={"orchestrateur": {
                         **{c: message[c] for c in ("id", "texte", "cause", "evenement", "niveau")}, "corrige": "texte_propose" in message}})
-                    break
+                    return session, tour, agent
                 except FilOccupe:
                     pass  # un tour est parti entre-temps : on attend encore
             if time.monotonic() - valide_le >= sous_agents.DELAI_REVEIL:
                 guetteur.messages.rendre(message["id"], "La conversation n'a pas été libre dans le délai.")
-                return
+                return None
             time.sleep(PAS_D_ATTENTE)
-        try:
-            guetteur.solder(message)
-        except OSError:
-            # Le tour est ouvert : il se joue. Le cycle suivant ou un redémarrage
-            # reconnaîtra le message à son tour, et le soldera.
-            traceback.print_exc()
-        self._executer_tour(session, tour, agent, session.fournisseur, session.modele, True, session.modele_outil)

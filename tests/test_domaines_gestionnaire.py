@@ -146,7 +146,7 @@ DOMAINES = {
                 # O4b : le modèle de l'orchestrateur et son journal.
                 "_get_orchestrateur", "_post_orchestrateur", "_fournisseurs_de_l_orchestrateur", "_vue_orchestrateur"},
     # O6 (US-118) : les messages de l'orchestrateur, tranchés en lot, et leur départ.
-    "messages": {"_post_messages_orchestrateur", "_trancher_message", "_journaliser", "_rendre_si_empeche", "_envoyer_message", "_attendre_et_envoyer"},
+    "messages": {"_post_messages_orchestrateur", "_trancher_message", "_journaliser", "_rendre_si_empeche", "_envoyer_message", "_ouvrir_le_tour"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.

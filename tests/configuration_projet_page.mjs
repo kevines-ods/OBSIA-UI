@@ -325,6 +325,10 @@ try {
   await geste("refuser");
   module.messagesRefuse = await aValider();
   await clic("#orchestrateur-tous");
+  await evaluer(`(() => { const t = document.querySelector("#orchestrateur-messages-liste > li:nth-child(1) textarea"); if (t) t.value = "  "; })()`);
+  await geste("envoyer");
+  module.messageVide = { ...(await aValider()), focus: await evaluer(`document.activeElement === document.querySelector("#orchestrateur-messages-liste > li:nth-child(1) textarea")`) };
+  await evaluer(`(() => { const t = document.querySelector("#orchestrateur-messages-liste > li:nth-child(1) textarea"); if (t) t.value = t.defaultValue; })()`);
   await evaluer(`(() => { const vrai = window.fetch; window.fetch = (u, o) => { if (o && o.method === "POST") window.lotEnvoye = JSON.parse(o.body); return vrai(u, o); }; window.rendreFetch = () => { window.fetch = vrai; }; })()`);
   await geste("envoyer");
   await evaluer(`rendreFetch()`);
