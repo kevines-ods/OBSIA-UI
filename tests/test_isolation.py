@@ -874,6 +874,8 @@ def interface():
                          "--unshare-net" in murs[0] and texte.count(".sock") == 3
                          and relais.chemin_du_pont(relais.chemin_socket(DONNEES), outil, utilisateur=U) in texte
                          and f"--ro-bind {COFFRE} {COFFRE}" in texte and "relais.sock" not in texte, texte)
+                verifier(f"sous-agent {nom} : son étiquette au relais porte sa version et son lancement",
+                         any(relais.LANCEMENT.search(a) and a.startswith(f"{nom} #") for a in murs[0]), texte)
 
         # Un tour délégué dans la conversation d'un autre : l'utilisateur de SA fiche.
         sid, avant = session(appelant), len(lus(JOURNAL_AGENT))

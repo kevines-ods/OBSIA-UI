@@ -477,6 +477,60 @@ print(json.dumps(r))
     verifier("revue #208 : un tunnel muet ferme au délai d'inactivité",
              ferme_expire or relais.DELAI_INACTIVITE > 1)
 
+    # d bis) Le plafond se compte par sous-agent (2026-12-29) : deux lancements
+    #    de la même version ont chacun le leur, et le journal garde son nom nu.
+    cible = socket.socket()
+    cible.bind(("127.0.0.1", 0)); cible.listen(256)
+    tenues = []
+    with open(os.path.join(DONNEES, relais.LISTE_BLANCHE_NOM), "w", encoding="utf-8") as f:
+        json.dump({"acp:opencode": [f"127.0.0.1:{cible.getsockname()[1]}"]}, f)
+    prise_du_pont = relais.socket_du_pont(r.chemin, "acp:opencode")
+
+    def tunnel(etiquette, prise=prise_du_pont):
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.settimeout(5)
+        c.connect(prise)
+        c.sendall(f"X-Obsia-Sous-Agent: {etiquette}\r\nCONNECT 127.0.0.1:{cible.getsockname()[1]} HTTP/1.1\r\n\r\n".encode())
+        tenues.append(c)
+        try:
+            return c.recv(100).startswith(b"HTTP/1.1 200")
+        except OSError:
+            return False
+
+    long_nom = "Relecteur " + "x" * 90
+    un, deux = "Jumeau #0a1b2c3d", "Jumeau #4e5f6a7b"
+    borne = relais.PLAFOND_PAR_ETIQUETTE
+    try:
+        verifier("plafond : un sous-agent tient ses 16 connexions, pas une de plus",
+                 [tunnel(un) for _ in range(borne + 1)] == [True] * borne + [False])
+        verifier("plafond : un second lancement de la même version a les siennes", tunnel(deux))
+        verifier("plafond : une étiquette sans lancement reste bornée par son nom",
+                 [tunnel("Jumeau") for _ in range(borne + 1)] == [True] * borne + [False])
+        # Un modèle direct sort sous la même étiquette pour tous : c'est la prise
+        # de son identité (`sa-…`, une par lancement) qui le distingue.
+        prises = [relais.socket_du_pont(r.chemin, "acp:opencode", f"conversation/sa-v1-{j}") for j in ("0a1b2c", "3d4e5f")]
+        verifier("plafond : deux sous-agents sur modèle direct ont chacun le leur",
+                 [tunnel("harnais", prises[0]) for _ in range(borne + 1)] == [True] * borne + [False] and tunnel("harnais", prises[1]))
+        for c in tenues:
+            c.close()
+        limite = time.monotonic() + 10
+        while r._par_etiquette and time.monotonic() < limite:
+            time.sleep(0.05)
+        verifier("plafond : chaque place se rend à la fermeture", not r._par_etiquette, str(r._par_etiquette))
+        verifier("plafond : un nom trop long ne confond pas deux lancements",
+                 [tunnel(f"{long_nom} #0a1b2c3d") for _ in range(borne)] == [True] * borne and tunnel(f"{long_nom} #4e5f6a7b"))
+        siennes = [l for l in journal() if l["sous_agent"].startswith("Jumeau")]
+        verifier("plafond : le journal dit la version, sans le lancement",
+                 siennes and {l["sous_agent"] for l in siennes} == {"Jumeau"}
+                 and [l["refus"] for l in siennes if l.get("refus")] == ["plafond_de_version"] * 2, str(siennes[-2:]))
+    finally:
+        for c in tenues:
+            c.close()
+        cible.close()
+    poses = {relais.etiquette_de_lancement("Jumeau") for _ in range(20)}
+    verifier("plafond : chaque départ a son étiquette, qui porte la version",
+             len(poses) == 20 and all(relais.LANCEMENT.search(p) and p.startswith("Jumeau #") for p in poses), str(sorted(poses)[:2]))
+
     # e) Le journal tourne : au-delà de la taille, l'ancien file part en
     #    anomalie numérotée, le nouveau repart vide — jamais un disque plein.
     garde_taille = relais.TAILLE_JOURNAL

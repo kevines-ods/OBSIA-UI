@@ -298,6 +298,7 @@ def pipeline():
         sous = [j for j in lus() if "mcpServers" in j and j.get("_cwd") != coffre]
         return sous[-1] if sous else {}
 
+    vraie_commande = _bac.commande
     try:
         demarrer()
         # L'agent appelant (opencode, conversation normale).
@@ -336,6 +337,12 @@ def pipeline():
                  json.dumps(par_nom.get("veille", {}), ensure_ascii=False)[:200])
 
         _, s = appel("POST", "/sessions", {"version": v_app["id"]})
+        etiquettes = []
+
+        def commande_notee(cible, **clefs):
+            etiquettes.append(clefs.get("etiquete", ""))
+            return vraie_commande(cible, **clefs)
+        _bac.commande = commande_notee
 
         # La carte dit le bac **par version**, avant même la validation.
         os.environ["FAKE_ACP_APPEL"] = json.dumps(
@@ -446,7 +453,13 @@ def pipeline():
                  (derniere.get("statut"), str(derniere.get("compte_rendu"))[:150]))
         verifier("vibe en bac sans la clé : rien n'a été écrit",
                  not os.path.exists(temoin_sans))
+        from obsia_ui import relais
+        verifier("chaque départ au bac a son étiquette au relais : sa version, et un lancement à lui",
+                 len(etiquettes) >= 2 and len(set(etiquettes)) == len(etiquettes)
+                 and all(relais.LANCEMENT.search(e) and relais.LANCEMENT.sub("", e) in ("prudent", "veille") for e in etiquettes),
+                 str(etiquettes))
     finally:
+        _bac.commande = vraie_commande
         arreter()
         for cle in ("FAKE_ACP_SOUS_ECRIT", "FAKE_ACP_APPEL", "FAKE_ACP_MODES"):
             os.environ.pop(cle, None)
