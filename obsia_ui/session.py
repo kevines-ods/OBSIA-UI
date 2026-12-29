@@ -134,6 +134,9 @@ class Tour:
     # lieu de croire la carte, et pour que `de:` ne vienne jamais de l'écran.
     # `None` pour un tour qui ne propose pas de message.
     courrier: dict | None = None
+    # La carte d'une tâche planifiée proposée (`carte_tache`) : deux accords, `statut`
+    # puis `instance`. Le `bloc` brut y reste, relu à l'accord.
+    tache: dict | None = None
     # M4 (US-105) : ce que la fin de ce tour a décidé du rattachement de la
     # conversation — `{carnet, projet, titre}` quand elle a été rattachée au
     # carnet que le tour a créé, `{refus, carnets}` quand on n'a pas su lequel.
@@ -1389,6 +1392,13 @@ class MagasinDeSessions:
             tour.courrier = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "courrier", "courrier": carte})
+
+    def poser_tache(self, session: Session, tour: Tour, carte: dict) -> None:
+        """Pose la carte d'une tâche planifiée et l'annonce aux écrans."""
+        with self._verrou:
+            tour.tache = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "tache", "tache": carte})
 
     def poser_courrier_traite(self, session: Session, tour: Tour, nom: str) -> None:
         """Retient que ce message a été traité, pour que la carte le dise (T3b).

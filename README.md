@@ -455,6 +455,7 @@ python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `
 python3 tests/test_reveil_courrier.py  # T3a du courrier : un non-lu ouvre un tour neuf, éteint par défaut, marqué une fois, même plafond que les comptes rendus
 python3 tests/test_courrier_traite.py  # T3b du courrier : `traité:` daté et signé, archivage §7.4 (aperçu, copie, journal), un refus par échec, reprise, filtre, route
 python3 tests/test_courrier_traite_page.py  # T3b du courrier : la carte et le geste dans la page — le nom, « Traiter », le clic qui ne porte que le tour et le nom
+python3 tests/test_carte_des_taches.py  # une tâche planifiée proposée : la carte montre tout, deux accords, les refus, le fichier changé entre-temps
 python3 tests/test_mise_a_jour_page.py  # menu « Mise à jour », U1 : la section dans la page — clone, commit en service, alertes, disponibilité, fusions échappées, refus en clair, aucun geste
 python3 tests/test_redemarrage_page.py  # menu « Mise à jour », U2 : le bouton Redémarrer dans la page — POST confirmé, « Redémarrage… », reconnexion, bouton grisé avec sa raison
 python3 tests/test_mettre_a_jour_page.py  # menu « Mise à jour », U3 : le mode et « Mettre à jour » dans la page — confirmation, restauration affichée, « en attente », verdict de la trace, gestes grisés

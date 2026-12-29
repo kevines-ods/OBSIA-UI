@@ -555,6 +555,20 @@ document.getElementById("tache").addEventListener("click", (e) => {
       await rafraichir();
     });
   }
+  // Une tâche planifiée proposée : deux accords, sur la même route. Relue même sur un refus.
+  const tache = e.target.closest("[data-tache-decision]");
+  if (tache) {
+    tenter(async () => {
+      try {
+        await appel("POST", `/sessions/${idSessionCourante}/tache`, {
+          tour: tache.dataset.tacheTour,
+          decision: tache.dataset.tacheDecision,
+        });
+      } finally {
+        await rafraichir();
+      }
+    });
+  }
   // T3b du courrier : la personne traite un message qu'elle a reçu. Le geste
   // n'envoie que le tour et le nom ; le serveur vérifie que ce tour a bien reçu
   // ce message, puis pose `traité:` et range le fichier (§7.4). Un refus (déjà

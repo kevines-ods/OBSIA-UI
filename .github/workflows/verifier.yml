@@ -483,6 +483,8 @@ jobs:
           # … et sa carte dans la page : le message nommé, le geste qui ne porte
           # que le tour et le nom, et « Traité » une fois le geste fait.
           lancer python3 tests/test_courrier_traite_page.py
+          # Une tâche planifiée se propose par une carte : deux accords, rien avant.
+          lancer python3 tests/test_carte_des_taches.py
           lancer python3 tests/test_mise_a_jour_page.py
           lancer python3 tests/test_redemarrage_page.py
           lancer python3 tests/test_mettre_a_jour_page.py
