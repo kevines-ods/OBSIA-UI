@@ -309,8 +309,14 @@ try {
     return { lignes: [...e("messages-liste").children].map((x) => ({ texte: x.textContent.replace(/\\s+/g, " ").trim(), coche: x.querySelector("input")?.checked ?? null, champ: x.querySelector("textarea")?.value ?? null })),
       gestes: v(e("gestes")), tous: v(e("tous-ligne")), etat: e("messages-etat").textContent, images: e("messages-liste").querySelectorAll("img, b").length }; })()`);
   const cocher = (n) => clic(`#orchestrateur-messages-liste > li:nth-child(${n}) input`);
-  const geste = async (valeur) => { await clic(`#orchestrateur-gestes button[value=${valeur}]`); await attendre(500); };
-  const relireModule = async () => { await clic("#orchestrateur-relire"); await attendre(400); };
+  // On attend la réponse, pas une durée : sur une machine chargée, elle peut
+  // dépasser toute pause fixe. L'état du module se réécrit à chaque réponse.
+  const geste = async (valeur) => { await clic(`#orchestrateur-gestes button[value=${valeur}]`); await attendreQue(evaluer, `!decisionOrchestrateurEnCours`, 15000); };
+  const relireModule = async () => {
+    await evaluer(`document.getElementById("orchestrateur-etat").textContent = "relecture attendue"`);
+    await clic("#orchestrateur-relire");
+    await attendreQue(evaluer, `document.getElementById("orchestrateur-etat").textContent !== "relecture attendue"`, 15000);
+  };
   module.messagesVides = await aValider();
   await evaluer(`appel("POST", "/projets/configuration", { projet: "alpha", niveau: "prudent" })`);
   ranger([messageRange("un", { titre: "<img src=x>" }), messageRange("deux", { note: "Vous avez arrêté cette conversation." }), messageRange("trois"), messageRange("quatre", { statut: "valide" })]);
