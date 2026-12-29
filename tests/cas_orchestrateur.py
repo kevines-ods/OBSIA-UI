@@ -273,6 +273,9 @@ def lancer(verifier):
             verifier(f"O5. accords refusés : {str(mauvais)[:30]} (400)", code == 400 and appel("GET", "/orchestrateur")[1]["accords"] == ["Lancer les tests."])
         verifier("O5. aucun accord : la liste peut être vide", appel("POST", "/orchestrateur", {"accords": []})[1].get("accords") == [])
         appel("POST", "/orchestrateur", {"accords": list(orchestration.ACCORDS_DEFAUT)})
+        neuf = orchestration.Interrupteur(os.path.join(donnees, "installation-neuve"))
+        neuf.regler(True)
+        verifier("O5. sur une installation neuve, l'interrupteur garde les accords de départ", neuf.accords() == list(orchestration.ACCORDS_DEFAUT), str(neuf.accords()))
         reglage = guetteur.interrupteur.chemin
         with open(reglage, encoding="utf-8") as f:
             bon = f.read()
