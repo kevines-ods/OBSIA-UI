@@ -75,6 +75,47 @@ function carteDeCourrierRecu(noms, traites, tourId) {
   </div>`;
 }
 
+// --- une tâche planifiée proposée (`carte_tache.py`) --------------------------
+//
+// Deux accords : l'écrire au registre, puis l'activer sur cette machine. Rien n'est
+// replié ni coupé : ce qui sera lancé plus tard se lit en entier avant le premier clic.
+function carteDeTache(tache, tourId) {
+  const t = tache || {};
+  const bouton = (decision, libelle, accent) =>
+    `<button${accent ? ' class="accent"' : ""} data-tache-decision="${decision}" data-tache-tour="${attribut(tourId)}">${libelle}</button>`;
+  const titre = t.geste === "suspendre" ? "Suspendre une tâche planifiée"
+    : t.nouvelle === false ? "Modifier une tâche planifiée" : "Une nouvelle tâche planifiée";
+  const suite = { ecrite: " — enregistrée", renonce: " — refusée" }[t.statut] || "";
+  let html = `<div class="action-card courrier" role="group" aria-label="tâche planifiée proposée">
+    <div class="courrier-titre">${titre}${suite}</div><dl class="courrier-champs">`;
+  const champs = [["Nom", t.nom], ["But", t.description], ["Horaire", t.quand && `${t.quand} (${t.fuseau})`],
+    ["Agent qui l'exécute", t.execute],
+    ["Proposée par", t.de], ["Fichier", t.chemin]];
+  for (const [nom, valeur] of champs) {
+    if (valeur) html += `<dt>${nom}</dt><dd>${echapper(String(valeur))}</dd>`;
+  }
+  html += `</dl>`;
+  if (t.refus && t.refus.motif) return `${html}<div class="action-motif">⚠ ${echapper(t.refus.motif)}</div></div>`;
+  if (t.statut === "en_attente") {
+    html += `<div>${t.mode === "agent" ? "L'instruction que l'agent recevra" : "Ce qui sera lancé"} :</div>
+      <pre class="action-apercu">${echapper(t.lance || "")}</pre>
+      <div>${t.nouvelle ? "Le fichier entier" : "Ce qui change"} :</div>
+      <pre class="action-apercu">${echapper(t.apercu || "")}</pre>
+      <div>${bouton("renoncer", "Refuser")} ${bouton("ecrire", "Enregistrer la tâche", true)}</div>`;
+  }
+  if (t.instance === "en_attente") {
+    html += `<div>${t.actif ? "La tâche est enregistrée, mais son déclenchement n'est pas encore à jour sur cette machine."
+      : "La tâche est suspendue au registre, mais son déclencheur peut encore tourner."}</div>
+      <div>${bouton("plus_tard", "Plus tard")} ${bouton("activer", t.actif ? "Activer sur cette machine" : "Retirer le déclencheur", true)}</div>`;
+  } else if (t.instance) {
+    const dits = { faite: t.actif ? "Déclencheur en place." : "Déclencheur retiré.",
+      echec: "⚠ Le déclencheur n'a pas été mis à jour.", renonce: "Déclencheur laissé en l'état." };
+    html += `<div>${dits[t.instance] || ""}</div>`;
+  }
+  if (t.sortie) html += `<pre class="action-apercu">${echapper(t.sortie)}</pre>`;
+  return `${html}</div>`;
+}
+
 // --- la carte réseau, tranche 3 (docs/CADRAGE-identite-session-relais.md) ---
 //
 // Une destination hors de la liste blanche d'un pont, demandée aux niveaux

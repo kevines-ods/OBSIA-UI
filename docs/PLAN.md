@@ -2248,6 +2248,23 @@ Origine : un fichier écrit à part puis renommé, ou déplacé, garde des droit
 
 *Hors périmètre* : marquer un message traité, la carte des tâches planifiées.
 
+## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
+
+Origine : le registre des tâches est fermé en écriture aux agents isolés, car une commande
+écrite là serait lancée plus tard sous le compte de la personne. *User story* : US-134.
+
+- [x] Le bloc `tache` d'une réponse devient une carte : texte entier ou différence entière,
+  ce qui sera lancé, l'agent qui l'exécute — `test_carte_des_taches`.
+- [x] Refusés : en-tête non conforme, caractère invisible, secret, lien, nom d'une tâche
+  d'OBSIA, tâche réservée à un autre agent, agent qui n'en propose pas.
+- [x] Rien ne s'écrit avant le premier accord, rien ne s'active avant le second ; un fichier
+  changé entre-temps arrête tout, et deux clics ensemble ne comptent qu'une fois.
+- [x] L'installateur part pour cette seule tâche, sans les secrets de l'interface ; le
+  déclencheur est relu après lui.
+- [ ] Sur la machine : une vraie tâche proposée, acceptée, activée, puis suspendue.
+
+*Hors périmètre* : supprimer une tâche, et les tâches du dépôt d'OBSIA (par PR).
+
 ## Chantier « les permissions en trois niveaux » (planifié le 2026-12-27)
 
 Cadrage : US-126 à US-133, critères 20 à 26, « Les permissions en trois niveaux »

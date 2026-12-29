@@ -110,8 +110,9 @@ def _slug(texte):
     return propre[:LONGUEUR_SLUG] or "message"
 
 
-def extraire(texte):
+def extraire(texte, motif=MOTIF_OUVERTURE):
     """Retire les blocs `message` du texte du tour, et les rend dans l'ordre.
+    `motif` : l'ouverture d'un autre bloc de même forme (`carte_tache`).
 
     Le texte rendu est celui que le fil affiche : la carte remplace le bloc,
     qui n'a pas à être relu en clair sous la bulle de l'agent.
@@ -127,7 +128,7 @@ def extraire(texte):
     lignes = (texte or "").splitlines()
     blocs, gardees, i = [], [], 0
     while i < len(lignes):
-        ouverture = MOTIF_OUVERTURE.match(lignes[i])
+        ouverture = motif.match(lignes[i])
         if ouverture is None:
             gardees.append(lignes[i])
             i += 1

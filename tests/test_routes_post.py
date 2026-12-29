@@ -196,6 +196,7 @@ METHODES_SESSIONS = {
     "suppression": "_post_suppression",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
+    "tache": "_post_tache",
     "carte-reseau": "_post_carte_reseau",
     "lu": "_post_lu",
 }

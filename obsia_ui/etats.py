@@ -32,6 +32,8 @@ def _attend(tour) -> bool:
         return True
     if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") == "proposee":
         return True
+    if isinstance(tour.tache, dict) and "en_attente" in (tour.tache.get("statut"), tour.tache.get("instance")):
+        return True
     return isinstance(tour.courrier, dict) and tour.courrier.get("statut") == "en_attente"
 
 

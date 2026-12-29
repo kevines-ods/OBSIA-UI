@@ -89,6 +89,9 @@ Routes :
                                     "envoyer"|"renoncer"} — `envoyer` écrit le
                                     message dans `_MAINTENANCE/courrier/`, son
                                     aperçu daté et la ligne de journal
+  POST /sessions/<id>/tache        la décision sur une tâche planifiée proposée :
+                                   {"tour", "decision": "ecrire"|"renoncer"}, puis
+                                   {"tour", "decision": "activer"|"plus_tard"}
   POST /sessions/<id>/carte-reseau la décision sur une carte réseau (T3,
                                    D5) : {"tour", "carte", "decision":
                                    "autoriser"|"refuser"} — un accord « une
@@ -105,8 +108,8 @@ Routes :
                                    range le fichier dans `MEMOIRES/courrier/`
                                    selon §7.4 (aperçu, copie datée, journal)
 
-**Deux routes écrivent dans le coffre, et deux seulement : l'envoi d'un message
-et le geste qui le traite.** Jusqu'à la
+**Trois routes écrivent dans le coffre, et trois seulement : l'envoi d'un message,
+le geste qui le traite, et une tâche planifiée accordée (`carte_tache`).** Jusqu'à la
 phase 5, l'interface validait le bloc ```action d'un agent et écrivait le
 fichier à sa place. Ce chemin est retiré, pas doublé (phase 6, US-14, critère
 16) : une demande d'agir est désormais *transmise* à l'agent, qui écrit
@@ -216,6 +219,7 @@ SESSIONS_POST = {
     "suppression": "_post_suppression",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
+    "tache": "_post_tache",
     "carte-reseau": "_post_carte_reseau",
     "lu": "_post_lu",
 }

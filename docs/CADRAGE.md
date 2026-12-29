@@ -251,6 +251,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-129** — En tant qu'utilisateur, je veux que **la relecture d'une PR parte sans carte**, afin de ne pas la retarder.
 - **US-130** — En tant qu'utilisateur, je veux qu'**une tâche planifiée refuse et note une action importante**, puis continue, afin qu'elle ne bloque pas la nuit.
 - **US-131** — En tant qu'utilisateur, je veux **autoriser d'avance une action importante pour une seule tâche**, afin qu'elle aille au bout.
+- **US-134** — En tant qu'utilisateur, je veux qu'un agent me **propose une tâche planifiée par une carte** — la créer, la modifier ou la suspendre —, où je lis le texte entier et ce qui sera lancé, puis qu'un **second accord** l'active sur cette machine, afin qu'aucune commande ne tourne plus tard sans que je l'aie lue. *Accord du 2026-12-26.*
 - **US-132** — En tant qu'utilisateur, je veux que **mes mails se lisent sans carte**, mais ne s'écrivent ni ne s'envoient sans mon accord.
 - **US-133** — En tant qu'utilisateur, je veux **une seule carte d'accès pour consulter une autre machine**, puis une carte pour chaque modification, afin de surveiller ce qui change sans valider chaque lecture.
 
@@ -308,7 +309,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **Sans objet depuis le 2026-10-21** (mode simple supprimé). Texte d'origine : **Un mode simple qui ferait perdre le travail en cours** — un fil reparti de zéro à chaque ouverture, ou qui obligerait à repasser en mode complet pour retrouver ce qu'on faisait. *Le mode simple se suffit* : quand il n'y a rien à reprendre, le fil part du coffre, sur `assistant`, sans chantier (US-35) ; sinon il **rouvre le fil où l'on était**, chantier compris (US-36, critère 15), et il ne le nomme pas. À ne pas confondre avec le **décor** du mode simple, qui, lui, disparaît bel et bien — la règle retenue est que ce mode **ne choisit jamais un chantier**, pas qu'il n'en porte aucun.
 - **Éditer, renommer ou supprimer un fichier du coffre depuis l'interface.** *Écrire dans le coffre est gouverné par ses propres règles et déjà servi par un agent qui les connaît : l'interface n'ouvre pas un second chemin.* À ne pas confondre avec l'**accès en lecture** (US-37), qui, lui, est retenu.
 - Le rejeu façon messagerie de tout l'historique mot à mot — seuls l'état courant et le fil des échanges sont montrés.
-- L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état.
+- L'exécution ou la planification des tâches récurrentes — elles restent définies et déclenchées comme le coffre le prévoit ; l'interface en montre l'état. *Amendé le 2026-12-29 (US-134) : une tâche proposée par un agent s'accepte et s'active par une carte ; l'installateur du coffre fait le reste.*
 - Le choix des fournisseurs de modèles pris en charge en premier.
 - **Déclarer, installer ou réécrire une fiche MCP depuis l'interface** — la déclaration reste le fait du coffre (`IA/MCP/`), écrite à la main ou par un agent. L'interface gère ce qui est déclaré, elle ne le déclare pas.
 

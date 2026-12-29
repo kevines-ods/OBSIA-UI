@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, carte_tache, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -569,6 +569,39 @@ class SessionsMixin:
         self._personne_a_agi(session.id)
         self._json(200, {"courrier": carte})
 
+    #: Un seul accord à la fois : deux clics ensemble n'écrivent ni n'activent deux fois.
+    _VERROU_TACHE = threading.Lock()
+
+    def _post_tache(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """Les deux accords d'une tâche planifiée proposée (`carte_tache`). La requête ne
+        porte qu'un tour et un mot ; le bloc est relu et rejugé ici."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        if decision not in ("ecrire", "renoncer", "activer", "plus_tard"):
+            self._json(400, {"erreur": "décision inconnue", "code": "decision_inconnue"})
+            return
+        etape = "statut" if decision in ("ecrire", "renoncer") else "instance"
+        coffre, donnees = self.deps.config.chemin_coffre, self.deps.config.dossier_donnees
+        with self._VERROU_TACHE:
+            tour = next((t for t in session.tours if t.id == corps.get("tour")), None)
+            carte = (tour.tache if tour else None) or {}
+            if carte.get(etape) != "en_attente":
+                self._json(409, {"erreur": "aucune tâche n'attend cette décision dans ce tour",
+                                 "code": "sans_tache", "tache": carte or None})
+                return
+            if decision == "ecrire":
+                carte = carte_tache.ecrire(coffre, donnees, carte, tour.agent or session.agent)
+            elif decision == "activer":
+                carte = carte_tache.activer(coffre, carte)
+            else:
+                carte = dict(carte, **{etape: "renonce"})
+            self.deps.magasin.poser_tache(session, tour, carte)
+        self._personne_a_agi(session.id)
+        self._json(200, {"tache": carte})
+
     def _post_carte_reseau(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """T3 de la carte réseau : la personne autorise une fois, ou refuse,
         une destination hors liste. La requête ne porte qu'un tour, une carte
@@ -1099,8 +1132,13 @@ class SessionsMixin:
                 # T2 du courrier : le bloc `message` quitte le fil et devient
                 # une carte ; il ne reste rien de lui sous la bulle de l'agent.
                 texte_propre, blocs_message = courrier.extraire(texte_propre)
+                texte_propre, blocs_tache = carte_tache.extraire(texte_propre)
                 self.deps.magasin.finaliser_reponse(session, tour, texte_propre)
 
+                if blocs_tache:
+                    self.deps.magasin.poser_tache(session, tour, carte_tache.analyser(
+                        self.deps.config.chemin_coffre, self.deps.config.dossier_donnees, blocs_tache,
+                        tour.agent or session.agent))
                 if delegation_brute is not None and autoriser_delegation:
                     self._traiter_delegation(session, tour, delegation_brute)
                 if blocs_message:
