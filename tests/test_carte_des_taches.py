@@ -146,8 +146,9 @@ for quoi, attendu, b in (
     ("un horaire incomplet", "entete_invalide", bloc(tache(quand='"30 4 *"'))),
     ("« actif » entre guillemets, que l'installateur lirait vrai", "entete_invalide", bloc(tache(actif='"false"'))),
     ("un horaire dans un autre fuseau que la machine", "entete_invalide", bloc(tache(fuseau="Asia/Tokyo"))),
-    ("un nom tout en chiffres", "nom_invalide", bloc(tache("20250101"), nom="20250101")),
-    ("un nom qui se lirait comme un booléen", "nom_invalide", bloc(tache("true"), nom="true")),
+    ("un nom que l'installateur lirait comme un nombre", "entete_invalide", bloc(tache("20250101"), nom="20250101")),
+    ("un fuseau qu'il lirait comme un booléen, et qui l'arrêterait", "entete_invalide",
+     bloc(tache(fuseau="True", executant="harness"))),
     ("un exécutant inconnu", "entete_invalide", bloc(tache(executant="ailleurs"))),
     ("une tâche d'agent sans agent", "entete_invalide", bloc(tache(mode="agent"))),
     ("un agent qui n'existe pas", "entete_invalide", bloc(tache(mode="agent", agent="fantome"))),
@@ -169,6 +170,7 @@ verifier("aucun refus n'a rien écrit", au_registre() == ["menage.md"], au_regis
 
 verifier("un autre fuseau reste permis à une tâche exécutée ailleurs", analyser(
     bloc(tache("tokyo", fuseau="Asia/Tokyo", executant="harness"), nom="tokyo"))["statut"] == "en_attente")
+verifier("un nom daté est permis", analyser(bloc(tache("2026-12-29"), nom="2026-12-29"))["statut"] == "en_attente")
 verifier("le fuseau de la machine se lit", bool(FUSEAU_REEL and FUSEAU_REEL()))
 
 # -------------------------------------------------------------------- 3. qui propose

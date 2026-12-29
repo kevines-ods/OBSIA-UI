@@ -32,8 +32,7 @@ INSTALLATEUR = ("OBSIA", "IA", "skills", "cron", "scripts", "appliquer_taches.py
 #: Le contradicteur et le dépanneur n'en proposent pas ; un agent à venir non plus.
 AGENTS = frozenset({"assistant", "administrateur", "batisseur"})
 MOTIF = re.compile(r"^(`{3,})tache[ \t]*$")
-#: Une lettre au moins, et pas un booléen : l'installateur lirait un nombre ou un vrai/faux.
-NOM = re.compile(r"(?!(?:true|false)$)(?=[0-9-]*[a-z])[a-z0-9][a-z0-9-]{0,60}")
+NOM = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
 CLES = {"schema": "1", "kind": "tâche", "name": "", "description": "", "module": "", "mode": "agent|commande",
         "quand": "", "fuseau": "", "exécutant": "local|harness", "actif": "true|false", "agent": ""}
 LONGUEUR = 40_000
@@ -46,7 +45,7 @@ REFUS = {
     "cloture_ambigue": "le bloc `tache` se referme avant la fin : il s'ouvre de quatre accents graves, pas de trois.",
     "agent_refuse": "cet agent ne propose pas de tâche planifiée.",
     "geste_inconnu": "ce geste n'existe pas : écrire, ou suspendre.",
-    "nom_invalide": "le nom de la tâche est absent ou mal formé (minuscules, chiffres et tirets, une lettre au moins).",
+    "nom_invalide": "le nom de la tâche est absent ou mal formé (minuscules, chiffres et tirets).",
     "nom_public": "une tâche de ce nom existe déjà dans le dépôt d'OBSIA : elle s'y modifie par une PR.",
     "nom_different": "le nom annoncé n'est pas celui du texte.",
     "sans_texte": "le bloc `tache` ne porte pas le texte de la tâche.",
@@ -98,6 +97,9 @@ def _entete(texte: str) -> dict[str, str]:
         # Jugée brute : pour l'installateur, `"false"` entre guillemets est vrai.
         if CLES[cle] and valeur not in CLES[cle].split("|"):
             raise Refus("entete_invalide", f"`{cle}` attend {CLES[cle].replace('|', ' ou ')}, sans guillemets")
+        # Un texte qu'il lirait comme un nombre ou un vrai/faux l'arrêterait, pour toutes les tâches.
+        if not CLES[cle] and (valeur.isdigit() or valeur.lower() in ("true", "false")):
+            raise Refus("entete_invalide", f"`{cle}` attend un texte")
         if len(valeur) > 1 and valeur[0] == valeur[-1] and valeur[0] in "\"'":
             valeur = valeur[1:-1]
         champs[cle] = valeur
