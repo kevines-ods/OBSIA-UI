@@ -754,7 +754,8 @@ class AgentsMixin:
                         version.get("outil", ""), utilisateur)
                     if not prise:
                         raise ValueError(module_relais.REFUS_RELAIS)
-                    murs = {"prise": os.path.basename(prise), "etiquette": version.get("nom", "")}
+                    murs = {"prise": os.path.basename(prise),
+                            "etiquette": module_relais.etiquette_de_lancement(version.get("nom", ""))}
                 isolement = isolation.Lancement(
                     utilisateur, nom_cli, dossier, self.deps.config.dossier_donnees, bac=murs)
 
@@ -788,7 +789,7 @@ class AgentsMixin:
                 # pas de bwrap, réseau direct, worktrees de l'agent.
                 bac=({"racine": coffre_reel,
                       "outil": version.get("outil", ""),
-                      "etiquete": version.get("nom", ""),
+                      "etiquete": module_relais.etiquette_de_lancement(version.get("nom", "")),
                       "cache_npm": cache_pont,
                       "socket": module_relais.chemin_socket(
                           self.deps.config.dossier_donnees)}

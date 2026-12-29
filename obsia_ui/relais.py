@@ -50,6 +50,7 @@ import json
 import os
 import selectors
 import re
+import secrets
 import socket
 import threading
 import time
@@ -65,6 +66,17 @@ PROXY = "127.0.0.1:3128"
 #: journal dise **quelle version** a pris cette ligne. Le nom d'une version,
 #: jamais un secret.
 ETIQUETTE = "X-Obsia-Sous-Agent"
+
+#: Le lancement, à la fin de l'étiquette d'un sous-agent (2026-12-29) : deux
+#: sous-agents de la même version travaillent en même temps dans deux
+#: conversations, et le plafond de connexions vaut pour chacun. Il ne sert qu'à
+#: compter : le journal garde le nom de la version, sans lui.
+LANCEMENT = re.compile(r" #[0-9a-f]{8}$")
+
+
+def etiquette_de_lancement(version: str) -> str:
+    """L'étiquette d'**un** départ de cette version."""
+    return f"{version} #{secrets.token_hex(4)}"
 
 #: S6 (2026-11-22, liste validée par l'utilisateur) : le **pont** que le
 #: transféreur nomme à côté de l'étiquette — c'est lui que la liste blanche
@@ -216,7 +228,9 @@ def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
 #: qu'un ou deux sous-agents à la fois.
 PLAFOND_CONNEXIONS = 64
 #: Combien un seul sous-agent peut tenir à la fois — les siennes comptent
-#: double : c'est lui qui a tout intérêt à ouvrir sans fin.
+#: double : c'est lui qui a tout intérêt à ouvrir sans fin. Par lancement
+#: (`LANCEMENT`), non par version. L'étiquette se pose dans le bac : un
+#: sous-agent hostile peut en changer, et c'est `PLAFOND_CONNEXIONS` qui le borne.
 PLAFOND_PAR_ETIQUETTE = 16
 #: Trop grand pour une tête HTTP honnête (quelques Ko, pas 64).
 TETE_MAX = 8 * 1024
@@ -960,7 +974,7 @@ class Relais:
                     # une tête qui dépasse la borne : refermée et consignée
                     self._refuser(client, "tete")
                 return  # la sonde de vie du bac, ou rien : on ne consigne pas
-            sous_agent, _pont_annonce, lignes = self._l_etiquette(tete)
+            sous_agent, lancement, _pont_annonce, lignes = self._l_etiquette(tete)
             # Le pont est celui de la socket, jamais celui que la tête annonce
             # (posée dans le bac) ; sur la socket principale : aucun.
             pont = pont_de_la_socket or ""
@@ -1026,11 +1040,12 @@ class Relais:
                         self._refuser(client, raison, sous_agent=sous_agent,
                                       hote=hote, port=port, pont=pont or "", session=identite)
                     return
+            lanceur = sous_agent + lancement
             with self._compteur:
-                occupes = self._par_etiquette.get(sous_agent, 0)
+                occupes = self._par_etiquette.get(lanceur, 0)
                 sature = occupes >= PLAFOND_PAR_ETIQUETTE
                 if not sature:
-                    self._par_etiquette[sous_agent] = occupes + 1
+                    self._par_etiquette[lanceur] = occupes + 1
             if sature:
                 self._refuser(client, "plafond_de_version",
                               sous_agent=sous_agent, hote=hote, port=port, session=identite)
@@ -1057,11 +1072,11 @@ class Relais:
                 self._tuyau(client, cible, compte, debut)
             finally:
                 with self._compteur:
-                    restant = self._par_etiquette.get(sous_agent, 1) - 1
+                    restant = self._par_etiquette.get(lanceur, 1) - 1
                     if restant > 0:
-                        self._par_etiquette[sous_agent] = restant
+                        self._par_etiquette[lanceur] = restant
                     else:
-                        self._par_etiquette.pop(sous_agent, None)
+                        self._par_etiquette.pop(lanceur, None)
         except OSError:
             pass
         finally:
@@ -1098,21 +1113,25 @@ class Relais:
         return b"", b"", len(morceau) >= TETE_MAX
 
     @staticmethod
-    def _l_etiquette(tete: bytes) -> tuple[str, str, list[str]]:
-        """L'étiquette et le pont posés par le transféreur, et la tête sans
-        eux. L'étiquette dit la **version** (journal), le pont (S6) dit qui
+    def _l_etiquette(tete: bytes) -> tuple[str, str, str, list[str]]:
+        """L'étiquette, son lancement et le pont posés par le transféreur, et la
+        tête sans eux. L'étiquette dit la **version** (journal), le lancement
+        **lequel** de ses sous-agents (plafond), le pont (S6) dit qui
         demande à sortir — la liste blanche le regarde."""
         lignes = tete.decode("latin-1", "replace").split("\r\n")
-        sous_agent, pont = "", ""
+        sous_agent, lancement, pont = "", "", ""
         autres: list[str] = []
         for ligne in lignes:
             if ligne.lower().startswith(ETIQUETTE_PONT.lower() + ":"):
                 pont = ligne.split(":", 1)[1].strip()[:60]
             elif ligne.lower().startswith(ETIQUETTE.lower() + ":"):
-                sous_agent = ligne.split(":", 1)[1].strip()[:80]
+                entiere = ligne.split(":", 1)[1].strip()
+                # Ôté avant la coupe : un nom long ne doit pas l'emporter.
+                nom = LANCEMENT.sub("", entiere)
+                sous_agent, lancement = nom[:80], entiere[len(nom):]
             else:
                 autres.append(ligne)
-        return sous_agent, pont, autres
+        return sous_agent, lancement, pont, autres
 
     @staticmethod
     def _hote_valide(hote: str, port: int) -> bool:
