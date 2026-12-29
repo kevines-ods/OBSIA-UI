@@ -415,10 +415,16 @@ verifier("un agent en lecture seule est refusé", r["result"]["isError"] and "le
 s, r = outil(adresse["assistant"], "tools/call", **appel)
 verifier("un agent qui n'est plus isolé est refusé", r["result"]["isError"] and "pas isolé" in str(r), f"{r}")
 isolation.utilisateur_affiche = lambda agent: "obsia-inconnu"
+# Le vrai lanceur n'est jamais appelé d'ici ; l'état du dépôt dit si l'ouverture vient avant.
+ouvertures = []
+isolation.ouvrir_ses_notes = lambda utilisateur, donnees: ouvertures.append((utilisateur, git("rev-parse", "HEAD")))
 s, r = outil(adresse["assistant"], "tools/call", **appel)
 verifier("un utilisateur absent de la machine est refusé", r["result"]["isError"] and "n'existe pas" in str(r), f"{r}")
 commiter.lecteur_de = lambda utilisateur: AGENT
+ouvertures.clear()
+tete = git("rev-parse", "HEAD")
 s, r = outil(adresse["assistant"], "tools/call", **appel)
+verifier("les notes de l'agent s'ouvrent avant le commit", ouvertures == [("obsia-inconnu", tete)], f"{ouvertures}")
 verifier("un appel commite, signé de l'agent de la clé",
          not r["result"]["isError"] and git("log", "-1", "--format=%s|%(trailers:key=OBSIA-UI-Agent,valueonly)").strip()
          == "par le serveur|assistant", f"{r}")

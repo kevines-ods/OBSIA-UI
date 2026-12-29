@@ -208,7 +208,6 @@ for nom, args in {
     "le bac sans dossier de travail": ("lancer", U, "vibe-bac", "coffre", BON, "{}"),
     "le ménage dans le coffre": ("lancer", U, "menage", "coffre", BON, "{}"),
     "d'ouvrir les notes de qui n'en écrit pas": ("lancer", U, "ouvrir", "coffre", BON, "{}"),
-    "d'ouvrir ailleurs que le coffre": ("lancer", U, "ouvrir", "travail-essai", BON, "{}"),
     "un identifiant piégé": ("lancer", U, "vibe", "coffre", "x --uid=root", "{}"),
     "un identifiant suivi d'un saut de ligne": ("lancer", U, "vibe", "coffre", BON + "\n", "{}"),
     "un argument en trop": ("lancer", U, "vibe", "coffre", BON, "{}", "--uid=root"),
@@ -429,6 +428,9 @@ os.makedirs(f"{RENCONTRE}/{N}", exist_ok=True)
 os.makedirs(f"{COFFRE}/SAVOIRS", exist_ok=True)
 isolation.exiger(N, COFFRE)
 ouverture.poser(COFFRE, [64001])
+r = lanceur("lancer", N, "ouvrir", "travail-essai", BON, "{}")
+verifier("le lanceur refuse d'ouvrir ailleurs que le coffre, même pour qui y écrit",
+         r.returncode == 64 and b"demande le coffre" in r.stderr, f"{r.returncode} {r.stderr[-200:]}")
 
 
 def ouverte_a_l_autre(nom):
