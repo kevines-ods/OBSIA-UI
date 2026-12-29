@@ -11,7 +11,7 @@ from __future__ import annotations
 import traceback
 from urllib.parse import parse_qs, urlparse
 
-from .. import chantiers, configuration_projets, orchestration, reinitialisation, sous_agents, vault, versions as module_versions
+from .. import chantiers, configuration_projets, orchestrateur, orchestration, reinitialisation, sous_agents, vault, versions as module_versions
 from . import commun
 
 
@@ -116,11 +116,19 @@ class ProjetsMixin:
         moteur = guetteur.interrupteur.moteur()
         outils = self._fournisseurs_de_l_orchestrateur()
         connu = next((o for o in outils if o["id"] == moteur["outil"]), None)
+        try:
+            suivis, illisible = guetteur.projets.suivis(), ""
+        except configuration_projets.ConfigurationIllisible as exc:
+            suivis, illisible = {}, str(exc)
         self._json(200, {
             **guetteur.interrupteur.etat(),
             "moteur": {**moteur, "raison": "Ce fournisseur n'est plus enregistré : choisissez-en un autre."
                        if moteur["outil"] and connu is None else ""},
             "outils": outils, "en_cours": guetteur.en_cours,
+            "projets": [{"projet": p, **{c: r[c] for c in ("niveau", "priorite", "carnets_actifs_max")}}
+                        for p, r in sorted(suivis.items(), key=lambda pr: (-pr[1]["priorite"], pr[0].casefold()))],
+            "projets_erreur": illisible,
+            "file": guetteur.file_d_attente(), "file_max": orchestrateur.FILE_MAX,
             "journal": guetteur.journal.lire()[:-51:-1],
         })
 

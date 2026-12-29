@@ -94,9 +94,38 @@ function montrerOrchestrateur(vu, choix) {
       + vu.outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}${o.en_ligne ? " (en ligne)" : " (local)"}</option>`).join("");
     elementOrchestrateur("outil").value = vu.outils.some((o) => o.id === outil) ? outil : "";
   }
+  montrerSuiviOrchestrateur(vu);
   elementOrchestrateur("journal").innerHTML = vu.journal.map(ligneOrchestrateur).join("")
     || `<li class="aide">Rien encore.</li>`;
 }
+
+// O4c (US-117) : les projets suivis et la file d'attente, dans l'ordre du cycle.
+const ETATS_DE_LA_FILE = { attend: "attend votre décision", echec: "en erreur", travaille: "l'agent travaille", nouvelle: "au repos, réponse non lue", repos: "au repos", "": "aucune conversation ouverte" };
+
+function montrerSuiviOrchestrateur({ projets, projets_erreur, file, file_max }) {
+  const ligne = (donnee, nom, detail) => `<li>${donnee ? `<button type="button" class="ligne-suivi" ${donnee}>` : `<div class="ligne-suivi">`}<span class="nom">${echapper(nom)}</span><span class="aide">${echapper(detail)}</span>${donnee ? "</button>" : "</div>"}</li>`;
+  elementOrchestrateur("projets").innerHTML = projets.map((p) => ligne(`data-projet-suivi="${attribut(p.projet)}"`, p.projet, [
+    NIVEAUX_ORCHESTRATEUR[p.niveau] || p.niveau, `priorité ${p.priorite}`,
+    p.carnets_actifs_max === null ? "sans limite de carnets actifs" : `${p.carnets_actifs_max} carnet${p.carnets_actifs_max > 1 ? "s actifs" : " actif"} au plus`].join(" · "))).join("")
+    || `<li class="aide">${echapper(projets_erreur || "Aucun projet suivi : ouvrez la page d'un projet, « Orchestrateur », et choisissez « Observateur ».")}</li>`;
+  elementOrchestrateur("file-etat").textContent = file.length > file_max
+    ? `Le modèle ne reçoit que les ${file_max} premiers carnets sur ${file.length}.` : "";
+  elementOrchestrateur("file").innerHTML = file.map((f) => ligne(f.conversation && `data-conversation-suivie="${attribut(f.conversation)}"`, f.titre, [
+    f.projet, f.agent, ETATS_DE_LA_FILE[f.etat] || f.etat, f.actif ? "" : "en retrait : limite de carnets actifs du projet atteinte"].filter(Boolean).join(" · "))).join("")
+    || `<li class="aide">Aucun carnet en cours dans un projet suivi.</li>`;
+}
+
+elementOrchestrateur("projets").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-projet-suivi]");
+  return b ? ouvrirPageProjet(b.dataset.projetSuivi, { equipe: true, section: "orchestrateur" }) : undefined;
+});
+elementOrchestrateur("file").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-conversation-suivie]");
+  if (!b) return undefined;
+  // Au téléphone, le module couvre le fil qu'on vient d'ouvrir.
+  if (matchMedia("(max-width: 899px)").matches) fermerTiroir();
+  return choisirSession(b.dataset.conversationSuivie);
+});
 
 function ligneOrchestrateur(l) {
   const quand = new Date((l.instant || 0) * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });

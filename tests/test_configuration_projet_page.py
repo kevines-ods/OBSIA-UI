@@ -200,6 +200,25 @@ def juger(vu, ids):
              len(m.get("journal") or []) == 3 and "Cycle en échec" in m["journal"][0] and "Rien à envoyer" in m["journal"][1] and "<img src=x>" in m["journal"][2] and "Le titre" in m["journal"][2] and m.get("images") == 0, m.get("journal"))
     verifier("10. téléphone : chaque commande se touche sur 44 px", m.get("telephone") and all(x >= 44 for x in m["telephone"]), m.get("telephone"))
 
+    # -- O4c : les projets suivis et la file d'attente -------------------------------------
+    v, l, rendu = m.get("listesVides") or {}, m.get("listes") or {}, m.get("rendu") or []
+    verifier("11. aucun projet suivi : la page le dit, et où le régler",
+             len(v.get("projets") or []) == 1 and "Aucun projet suivi" in v["projets"][0]["texte"] and not v["projets"][0]["bouton"] and len(v.get("file") or []) == 1, v)
+    verifier("11. un projet suivi, son niveau, sa priorité et sa limite",
+             len(l.get("projets") or []) == 1 and all(x in l["projets"][0]["texte"] for x in ("alpha", "Observateur", "priorité 4", "1 carnet actif au plus")), l)
+    verifier("11. la file : ses carnets, et celui que la limite du projet retient",
+             len(l.get("file") or []) == 2 and ["en retrait" not in x["texte"] for x in l["file"]] == m.get("actifs") == [True, False]
+             and {n for n in ("Le premier", "Le second") for x in l["file"] if n in x["texte"]} == {"Le premier", "Le second"}, l)
+    verifier("11. chaque état se lit en clair ; un réglage illisible et une file coupée se disent, sans HTML venu d'ailleurs",
+             all(any(x in y for y in rendu) for x in ("Fichier illisible", "attend votre décision", "l'agent travaille", "en erreur", "réponse non lue", "<img src=x>", "4 premiers"))
+             and not any("Aucun projet suivi" in y for y in rendu) and m.get("imagesListes") == 0, rendu)
+    verifier("11. toucher un carnet de la file ouvre sa conversation", m.get("attendue") and m.get("ouverte") == m["attendue"], f"{m.get('attendue')} {m.get('ouverte')}")
+    verifier("11. toucher un projet ouvre ses réglages d'orchestrateur",
+             m.get("pageDuProjet") == {"nom": "alpha", "ouvert": True, "niveau": "observateur"}, m.get("pageDuProjet"))
+    verifier("11. l'annonce d'un modèle en ligne nomme aussi la priorité, l'état actif et le nombre de carnets",
+             all(x in (m.get("annonce") or "") for x in ("priorité", "actif", "40 carnets")), m.get("annonce"))
+    verifier("11. téléphone : le module tient dans la largeur", m.get("deborde") is False, m.get("deborde"))
+
     # -- 4. ce qui casse -------------------------------------------------------------
     verifier("4. un projet renommé depuis l'affichage : la page le dit",
              "Projet inconnu" in page("renomme").get("erreur", ""), vu.get("renomme"))
