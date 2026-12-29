@@ -194,10 +194,12 @@ class Migration(socle.OutilsDuLanceur):
         """
         self.preparer(commun={"OBSIA_TEST_COMMUN": COMMUN}, jeton_env=JETON)
         # Un sops muet sur `set` : il prétend écrire et ne touche à rien.
+        # Il lit son entrée, comme le vrai : sorti trop tôt, il ferait échouer
+        # l'écriture d'en face (`pipefail`), et l'épreuve rougirait au hasard.
         muet = self.dossier / "sops-muet"
         muet.mkdir()
         (muet / "sops").write_text(
-            "#!/bin/sh\nif [ \"$1\" = set ]; then exit 0; fi\nexec \""
+            "#!/bin/sh\nif [ \"$1\" = set ]; then cat >/dev/null; exit 0; fi\nexec \""
             + str(Path(self.sops.bacs) / "sops")
             + '" "$@"\n',
             encoding="utf-8",
