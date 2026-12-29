@@ -230,8 +230,11 @@ class Lancement:
         self.bac = bac
         self.identifiant = _identifiant(dossier_donnees)
         self.dossier_donnees = dossier_donnees
-        #: La conversation servie ; vide pour un sous-agent, qui n'a pas de pièce jointe.
+        #: La conversation servie, tour délégué compris ; vide pour un sous-agent, lancé à part.
         self.conversation = conversation
+        #: Ses copies de pièces jointes. Nom au hasard : l'identifiant, lui, se lit dans la
+        #: liste des unités, et un autre agent du même utilisateur ouvrirait le dossier.
+        self._pieces = os.path.join(RENCONTRE, utilisateur, f"pieces-{_identifiant(dossier_donnees)}")
         self._acces()  # un refus se dit tout de suite
 
     def _acces(self) -> dict:
@@ -281,11 +284,6 @@ class Lancement:
         if self._ecrit:
             ouvrir_ses_notes(self.utilisateur, self.dossier_donnees)
 
-    @property
-    def _pieces(self) -> str:
-        """Son dossier de copies, jeté avec lui. Son nom porte l'instance, comme `travail-`."""
-        return os.path.join(RENCONTRE, self.utilisateur, f"pieces-{self.identifiant}")
-
     def remettre_les_pieces(self, texte: str) -> str:
         """`texte`, où chaque pièce jointe de **cette** conversation est remplacée par une
         copie que l'agent peut lire : l'original est chez l'interface, qui lui est fermée.
@@ -304,13 +302,17 @@ class Lancement:
     def _copier(self, source: str, copie: str) -> None:
         if os.path.exists(copie):
             return
-        # Le groupe vient du dossier de rencontre (setgid) : ce seul utilisateur lit.
+        # Ce seul utilisateur lit, par le groupe hérité du dossier de rencontre (setgid). La
+        # copie y naît donc, puis se déplace : dans `_pieces`, Linux a retiré ce bit, car
+        # l'interface n'est pas membre du groupe.
         os.makedirs(self._pieces, exist_ok=True)
-        os.chmod(self._pieces, 0o2750)
-        provisoire = copie + ".partiel"
+        os.chmod(self._pieces, 0o750)
+        provisoire = f"{self._pieces}.partiel"
         try:
             shutil.copyfile(source, provisoire)
             os.chmod(provisoire, 0o640)
+            if os.stat(provisoire).st_gid != os.stat(os.path.dirname(provisoire)).st_gid:
+                raise RefusIsolation(f"Le dossier de rencontre de « {self.utilisateur} » est mal réglé (groupe).")
             os.replace(provisoire, copie)
         finally:
             if os.path.exists(provisoire):
@@ -372,7 +374,10 @@ def arreter_les_restants(dossier_donnees: str) -> int:
                 RENCONTRE, utilisateur, f"travail-{_instance(dossier_donnees)}_*")):
             ranger(dossier, utilisateur)
         for dossier in glob.glob(os.path.join(RENCONTRE, utilisateur, f"pieces-{_instance(dossier_donnees)}*")):
-            shutil.rmtree(dossier, ignore_errors=True)
+            if dossier.endswith(".partiel"):
+                os.unlink(dossier)
+            else:
+                shutil.rmtree(dossier, ignore_errors=True)
         # Tuée net, l'interface n'a pas rendu ce que l'agent venait d'écrire.
         if utilisateur != "obsia-lecture":
             ouvrir_ses_notes(utilisateur, dossier_donnees)

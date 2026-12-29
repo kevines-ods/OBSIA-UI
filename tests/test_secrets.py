@@ -103,13 +103,14 @@ def tester_les_noms_que_le_panneau_ne_gere_pas():
         fake_sops.poser(installe)
         module_secrets.oublier()
         fake_sops.ecrire_fichier(installe.fichier, {
-            module_secrets.TEMOIN: "obsia-ui", nom: "jeton-du-fichier-0001", "OBSIA_UI_CLE_retiree": "cle-retiree-0002"})
+            module_secrets.TEMOIN: "obsia-ui", nom: "jeton-du-fichier-0001", "MAL-FORME": "jeton-0005", "OBSIA_UI_CLE_retiree": "cle-retiree-0002"})
         # Le service a reçu l'ancien au démarrage ; le fichier fait foi.
         os.environ[nom] = "jeton-perime-0003"
         module_secrets.enregistrer({"neuve": "cle-neuve-0004"})
         verifier("une clé saisie garde la connexion d'un agent isolé, telle que le fichier la porte",
-                 fake_sops.lire(installe.fichier) == {
-                     module_secrets.TEMOIN: "obsia-ui", nom: "jeton-du-fichier-0001", "OBSIA_UI_CLE_neuve": "cle-neuve-0004"},
+                 {n.strip(chr(34)): v for n, v in fake_sops.lire(installe.fichier).items()} == {
+                     module_secrets.TEMOIN: "obsia-ui", nom: "jeton-du-fichier-0001", "MAL-FORME": "jeton-0005",
+                     "OBSIA_UI_CLE_neuve": "cle-neuve-0004"},
                  sorted(fake_sops.lire(installe.fichier)))
         verifier("aucune valeur ne part en argument",
                  not any("jeton-" in a or "cle-" in a for appel in fake_sops.appels(installe) for a in appel["arguments"]))

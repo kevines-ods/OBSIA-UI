@@ -692,6 +692,29 @@ if os.path.isdir(f"{dossier}/a"):
     os.chmod(f"{dossier}/a", 0o700)
 shutil.rmtree(dossier, ignore_errors=True)
 
+# Le groupe d'une copie est celui de l'agent, même quand Linux retire le setgid que pose un
+# compte qui n'en est pas membre (mesuré le 2026-12-29 : l'agent n'aurait rien pu lire).
+origine = f"{DONNEES}/pieces-jointes/essai"
+os.makedirs(origine)
+poser(f"{origine}/a.txt", "x", 0o644)
+groupe = next((g for g in os.getgroups() if g != os.getgid()), None)
+verifier("ce compte a un second groupe, sans quoi l'épreuve suivante ne prouve rien", groupe is not None)
+if groupe is not None:
+    os.chown(f"{RENCONTRE}/{U}", -1, groupe)
+    os.chmod(f"{RENCONTRE}/{U}", 0o2710)
+    garde_chmod, isolation.os.chmod = os.chmod, lambda c, m, **k: garde_chmod(c, m & 0o777, **k)
+    remis = isolation.Lancement(U, "claude", COFFRE, DONNEES, conversation="essai")
+    try:
+        copie = remis.remettre_les_pieces(f"{origine}/a.txt")
+    finally:
+        isolation.os.chmod = garde_chmod
+    verifier("une pièce copiée, et son dossier, sont au groupe de l'agent", copie.startswith(RENCONTRE)
+             and {os.stat(c).st_gid for c in (copie, os.path.dirname(copie))} == {groupe}, copie)
+    remis.reprendre_les_pieces()
+    os.chown(f"{RENCONTRE}/{U}", -1, os.getgid())
+    os.chmod(f"{RENCONTRE}/{U}", 0o2710)
+shutil.rmtree(origine)
+
 # Au démarrage : seulement les unités de cette instance.
 laissees = [f"{RENCONTRE}/{U}/pieces-{isolation._identifiant(d)}" for d in (DONNEES, COFFRE)]
 for d in laissees:
@@ -813,6 +836,7 @@ def interface():
         tour, vu = texte_recu(sid, f"Lis `{piece}`, puis {etrangere}.")
         copies = glob.glob(f"{RENCONTRE}/{U}/pieces-*/*")
         copie = copies[0] if copies else ""
+        copiee = copie and os.stat(copie).st_ino
         verifier("pièce jointe : l'agent isolé en reçoit une copie, là où il peut lire",
                  len(copies) == 1 and open(copie, "rb").read() == b"contenu joint", copies)
         verifier("… et c'est ce chemin-là que porte son message", copie and f"`{copie}`" in vu and piece not in vu, vu[-600:])
@@ -821,7 +845,10 @@ def interface():
         verifier("… la pièce d'une autre conversation n'est pas copiée", etrangere in vu)
         verifier("… l'écran garde le chemin d'origine, et l'original reste", piece in tour["instruction"] and os.path.isfile(piece))
         texte_recu(sid, f"Encore `{piece}`.")
-        verifier("… citée deux fois, copiée une fois", glob.glob(f"{RENCONTRE}/{U}/pieces-*/*") == copies)
+        verifier("… citée deux fois, copiée une fois", copie and os.stat(copie).st_ino == copiee)
+        unites = " ".join(a for j in lus(JOURNAL_SYSTEME) for a in j["argv"])
+        verifier("… son dossier ne se devine pas par la liste des unités",
+                 copie and os.path.basename(os.path.dirname(copie)).removeprefix("pieces-") not in unites)
         appel("POST", f"/sessions/{sid}/suppression", {})
         for _ in range(100):
             if not glob.glob(f"{RENCONTRE}/{U}/pieces-*"):

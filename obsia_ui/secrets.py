@@ -176,7 +176,8 @@ def _autres() -> dict[str, object]:
     quelque chose à garder ; ce qui ne se relit pas refuse l'écriture."""
     try:
         with open(chemin(), encoding="utf-8") as f:
-            noms = set(re.findall(r"^([A-Za-z_][A-Za-z0-9_]*):", f.read(), re.M))
+            # Tout ce qui commence une ligne, même un nom mal formé ou entre guillemets.
+            noms = {n.strip("\"' ") for n in re.findall(r"^([^\s#:][^:\n]*):", f.read(), re.M)}
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as exc:
@@ -204,7 +205,7 @@ def _clair(cles_a_ecrire: dict[str, str], autres: dict[str, object]) -> bytes:
     contenu ne sort d'ici que par l'entrée standard de sops.
     """
     lignes = [f"{TEMOIN}: \"{SERVICE}\""]
-    lignes += [f"{nom}: {json.dumps(valeur)}" for nom, valeur in sorted(autres.items())]
+    lignes += [f"{nom if nom.isidentifier() else json.dumps(nom)}: {json.dumps(valeur)}" for nom, valeur in sorted(autres.items())]
     for identifiant, valeur in sorted(cles_a_ecrire.items()):
         lignes.append(f"{PREFIXE_CLE}{identifiant}: {json.dumps(valeur)}")
     return ("\n".join(lignes) + "\n").encode("utf-8")
