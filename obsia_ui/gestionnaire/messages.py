@@ -58,19 +58,27 @@ class MessagesMixin:
         if decision == "refuser":
             message = guetteur.messages.retirer(identifiant, "en_attente")
             if message is not None:
-                guetteur.journal.noter([ligne_de_journal(message, "refuse")])
+                return "refuse", self._journaliser(message, "refuse")
         else:
             message = guetteur.messages.valider(identifiant, propre(texte) if texte else None)
         if message is None:
             return "deja_tranche", "Ce message n'attend plus : déjà tranché, ou remplacé par un plus récent."
-        if decision == "refuser":
-            return "refuse", ""
         rendu = self._rendre_si_empeche(message)
         if rendu:
             return rendu
         self._personne_a_agi(message["conversation"])
         threading.Thread(target=self._envoyer_message, args=(message, time.monotonic()), daemon=True).start()
         return "valide", ""
+
+    def _journaliser(self, message: dict, statut: str, **plus) -> str:
+        """Le message est déjà tranché : un journal qui ne s'écrit pas ne change pas
+        sa décision, il se dit."""
+        try:
+            self.deps.orchestrateur.journal.noter([ligne_de_journal(message, statut, **plus)])
+        except OSError:
+            traceback.print_exc()
+            return "Le journal de l'orchestrateur ne s'écrit pas : cette décision n'y figure pas."
+        return ""
 
     def _rendre_si_empeche(self, message: dict) -> tuple[str, str] | None:
         """Ce qui interdit le départ, vérifié au clic puis juste avant d'envoyer."""
@@ -80,8 +88,7 @@ class MessagesMixin:
             return None
         if definitif:
             guetteur.messages.retirer(message["id"], "valide")
-            guetteur.journal.noter([ligne_de_journal(message, "non_remis", raison=raison)])
-            return "non_remis", raison
+            return "non_remis", " ".join(filter(None, (raison, self._journaliser(message, "non_remis", raison=raison))))
         guetteur.messages.rendre(message["id"], raison)
         return "en_attente", raison
 
@@ -96,13 +103,16 @@ class MessagesMixin:
     def _attendre_et_envoyer(self, message: dict, valide_le: float) -> None:
         guetteur, magasin, id_session = self.deps.orchestrateur, self.deps.magasin, message["conversation"]
         while True:
+            session = magasin.obtenir(id_session)
+            libre = session is None or not guetteur.occupee(session)
+            # Lu après : un arrêt n'existe que pendant un tour, donc une conversation
+            # vue libre a déjà posé le sien.
             with self.deps.reveils.verrou:
                 arret = self.deps.reveils.arrets.get(id_session)
             if arret is not None and arret > valide_le:
                 guetteur.messages.rendre(message["id"], "Vous avez arrêté cette conversation après avoir validé.")
                 return
-            session = magasin.obtenir(id_session)
-            if session is None or not guetteur.occupee(session):
+            if libre:
                 if self._rendre_si_empeche(message):
                     return
                 try:
@@ -121,9 +131,9 @@ class MessagesMixin:
                 return
             time.sleep(PAS_D_ATTENTE)
         try:
-            guetteur.messages.retirer(message["id"], "valide")
-            guetteur.journal.noter([ligne_de_journal(message, "envoye")])
+            guetteur.solder(message)
         except OSError:
-            # Le tour est ouvert : il se joue. Un redémarrage reconnaîtra le message à son tour.
+            # Le tour est ouvert : il se joue. Le cycle suivant ou un redémarrage
+            # reconnaîtra le message à son tour, et le soldera.
             traceback.print_exc()
         self._executer_tour(session, tour, agent, session.fournisseur, session.modele, True, session.modele_outil)

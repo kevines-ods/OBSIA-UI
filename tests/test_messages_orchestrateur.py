@@ -270,6 +270,53 @@ def principal():
         carte.permission = {"statut": "accordee"}
         verifier("6. … puis part", finis("b", nb + 1) and "Après la carte." in tours("b")[-1].instruction)
 
+        # -- relecture de la #407 -----------------------------------------------------------------
+        srv.dependances.reveils.arrets[sessions["b"].id] = time.monotonic()
+        proposer(("b", "Après un vieil arrêt.", "x"))
+        nb = len(tours("b"))
+        trancher((message_de("b")["id"], "envoyer"))
+        verifier("7a. un arrêt d'avant la validation n'empêche rien", finis("b", nb + 1))
+        attendre(lambda: not message_de("b"))
+        proposer(("b", "Arrêté au dernier moment.", "x"))
+        nb, vraie = len(tours("b")), guetteur.occupee
+
+        def arret_pendant(session):
+            rendu = vraie(session)
+            srv.dependances.reveils.arrets[session.id] = time.monotonic()
+            return rendu
+        guetteur.occupee = arret_pendant
+        try:
+            trancher((message_de("b")["id"], "envoyer"))
+            attendre(lambda: message_de("b").get("note"))
+        finally:
+            del guetteur.occupee
+        verifier("7a. un arrêt entre le premier regard et le départ retient le message",
+                 "arrêté" in message_de("b").get("note", "") and len(tours("b")) == nb, str(message_de("b")))
+
+        def disque_plein(*a, **k):
+            raise OSError("disque plein")
+        guetteur.journal.noter = disque_plein
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                r = trancher((message_de("b")["id"], "refuser"))[1]["resultats"][0]
+        finally:
+            del guetteur.journal.noter
+        verifier("7a. le journal ne s'écrit pas : le refus vaut, et la page le dit", r["statut"] == "refuse" and "journal" in r["raison"] and not message_de("b"), str(r))
+        proposer(("b", "Parti, mal rangé.", "x"))
+        nb, vrai_retrait = len(tours("b")), guetteur.messages.retirer
+        guetteur.messages.retirer = disque_plein
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                trancher((message_de("b")["id"], "envoyer"))
+                finis("b", nb + 1)
+        finally:
+            del guetteur.messages.retirer
+        proposer(("b", "Le suivant.", "x"))
+        verifier("7a. un message parti mais resté au fichier ne bloque pas le suivant, et se journalise une fois",
+                 message_de("b").get("texte") == "Le suivant."
+                 and [l["statut"] for l in guetteur.journal.lire() if l.get("texte") == "Parti, mal rangé."] == ["envoye"], str(en_attente()))
+        trancher((message_de("b")["id"], "refuser"))
+
         # -- redémarrage ------------------------------------------------------------------------
         guetteur.passer()
         proposer(("a", "Coupé.", "x"), ("b", "Déjà parti.", "x"))
@@ -278,6 +325,20 @@ def principal():
             file.valider(message_de(x)["id"], None)
         faux_tour = magasin.demarrer_tour(sessions["b"], "x", reveil={"orchestrateur": {"id": message_de("b")["id"]}})
         magasin.terminer_tour(sessions["b"], faux_tour)
+        vrai_obtenir = magasin.obtenir
+
+        def obtenir(identifiant):
+            if identifiant == sessions["a"].id:
+                raise ValueError("conversation au fichier tronqué")
+            return vrai_obtenir(identifiant)
+        magasin.obtenir = obtenir
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                orchestrateur.Guetteur(srv.dependances).demarrer()
+        except ValueError:
+            verifier("7. une conversation abîmée n'empêche pas le démarrage", False)
+        finally:
+            del magasin.obtenir
         orchestrateur.Guetteur(srv.dependances).demarrer()
         verifier("7. l'interface redémarre pendant un envoi : à valider de nouveau, jamais envoyé seul ni deux fois",
                  [(m["titre"], m["statut"]) for m in en_attente() if m["titre"] in "ab"] == [("a", "en_attente")] and "redémarr" in message_de("a")["note"], str(en_attente()))
@@ -299,6 +360,9 @@ def principal():
         code, r = appel("GET", "/orchestrateur")
         verifier("9. illisible : la page répond, le fichier est mis de côté, jamais écrasé",
                  code == 200 and r["messages"] == [] and any(n.startswith(messages_orchestrateur.FICHIER + ".illisible") for n in os.listdir(donnees)), str(os.listdir(donnees)))
+        with open(chemin, "w", encoding="utf-8") as f:
+            f.write('[{"id": "x"}]')
+        verifier("9. une entrée incomplète : mise de côté aussi", appel("GET", "/orchestrateur")[1]["messages"] == [] and not os.path.exists(chemin))
         cle = "sk-" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY"
         proposer(("b", "Reprends B.", "x"))
         nb = len(tours("b"))

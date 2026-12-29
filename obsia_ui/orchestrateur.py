@@ -254,10 +254,7 @@ class Guetteur:
     # -- le fil ------------------------------------------------------------------
 
     def demarrer(self) -> None:
-        try:
-            self._reprendre_les_messages()
-        except OSError:
-            traceback.print_exc()
+        self._reprendre_les_messages()
         try:
             pas = float(os.environ.get("OBSIA_UI_PAS_ORCHESTRATEUR", "") or PAS_DEFAUT)
         except ValueError:
@@ -313,16 +310,36 @@ class Guetteur:
 
     def _reprendre_les_messages(self) -> None:
         """Un envoi coupé par un redémarrage ne repart pas seul : la personne le
-        valide de nouveau. Celui dont le tour existe déjà est parti."""
+        valide de nouveau. Un message ou une conversation abîmés n'empêchent pas
+        l'interface de démarrer."""
+        try:
+            for m in self._valides_non_partis():
+                self.messages.rendre(m["id"], "L'interface a redémarré avant l'envoi.")
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+    def _valides_non_partis(self) -> list[dict]:
+        """Les messages validés qui attendent encore. Celui dont le tour existe déjà
+        est parti sans que le fichier ait pu le noter : il se solde ici."""
+        restent = []
         for m in self.messages.lire():
             if m["statut"] != "valide":
                 continue
-            session = self.deps.magasin.obtenir(m["conversation"])
+            try:
+                session = self.deps.magasin.obtenir(m["conversation"])
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                traceback.print_exc()
+                session = None
             if any(((t.reveil or {}).get("orchestrateur") or {}).get("id") == m["id"] for t in (session.tours if session else [])):
-                self.messages.retirer(m["id"], "valide")
-                self.journal.noter([messages_orchestrateur.ligne_de_journal(m, "envoye")])
+                self.solder(m)
             else:
-                self.messages.rendre(m["id"], "L'interface a redémarré avant l'envoi.")
+                restent.append(m)
+        return restent
+
+    def solder(self, message: dict) -> None:
+        """Un message parti quitte le fichier pour le journal, une seule fois."""
+        if self.messages.retirer(message["id"], "valide"):
+            self.journal.noter([messages_orchestrateur.ligne_de_journal(message, "envoye")])
 
     def occupee(self, session) -> bool:
         """Un tour, un sous-agent ou une carte : un message attendrait."""
@@ -344,10 +361,11 @@ class Guetteur:
     def _ranger(self, messages: list[dict], commun_: dict) -> list[dict]:
         """Au niveau prudent : chaque message attend la personne, sauf ceux que le
         code écarte. La file est relue : l'agent a pu repartir pendant le cycle."""
+        self._valides_non_partis()
         file = {f["carnet"]: f for f in self.file_d_attente()}
         lignes = []
         for m in messages:
-            m = {**commun_, **m, "texte": messages_orchestrateur.propre(m["texte"])}
+            m = {**commun_, **m, "texte": messages_orchestrateur.propre(m["texte"]), "cause": messages_orchestrateur.propre(m["cause"])}
             raison = raison_d_ecarter(file.get(m["carnet"]))
             ancien = None if raison else self.messages.proposer(m)
             if ancien and ancien["statut"] == "valide":
