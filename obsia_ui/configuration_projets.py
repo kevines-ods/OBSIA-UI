@@ -27,10 +27,10 @@ FICHIER = "configuration-projets.json"
 CHAMPS = {"agent": "equipe", "sous-agent": "versions_sous_agents"}
 CHAMP_SEUIL = "seuil_reinitialisation"
 
-#: Les niveaux qu'un projet peut prendre aujourd'hui, et ceux que les tranches
-#: O6 et O9 livreront : les régler avant promettrait ce qui n'existe pas.
-NIVEAUX = ("non_suivi", "observateur")
-NIVEAUX_A_VENIR = ("prudent", "autonome")
+#: Les niveaux qu'un projet peut prendre aujourd'hui, et celui que la tranche O9
+#: livrera : le régler avant promettrait ce qui n'existe pas.
+NIVEAUX = ("non_suivi", "observateur", "prudent")
+NIVEAUX_A_VENIR = ("autonome",)
 
 _VERROU = threading.Lock()
 
@@ -43,7 +43,7 @@ def _entier(mini: int, maxi: int):
 #: Une valeur fausse écrite à la main vaut le défaut ; `None` la retire.
 REGLAGES = {
     CHAMP_SEUIL: (_entier(1, 100), None, "Le seuil est un nombre entier de 1 à 100, en pour cent, ou vide pour aucun."),
-    "niveau": (lambda v: isinstance(v, str) and v in NIVEAUX, "non_suivi", "Niveau inconnu : « non suivi » ou « observateur »."),
+    "niveau": (lambda v: isinstance(v, str) and v in NIVEAUX, "non_suivi", "Niveau inconnu : « non suivi », « observateur » ou « prudent »."),
     "priorite": (_entier(0, 9), 0, "La priorité est un nombre entier de 0 à 9, le plus grand d'abord."),
     "carnets_actifs_max": (_entier(1, 99), None, "Le nombre de carnets actifs est un entier de 1 à 99, ou vide pour aucune limite."),
 }

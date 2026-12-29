@@ -30,11 +30,15 @@ Routes :
   GET  /orchestration             l'interrupteur global (US-123) : {active, erreur}
   POST /orchestration             l'allume ou l'éteint : {"active": bool}
   GET  /orchestrateur             son modèle, les fournisseurs possibles, les
-                                  projets suivis, la file d'attente et son
-                                  journal (US-116, US-117) ; rien n'est envoyé
+                                  projets suivis, la file d'attente, les messages
+                                  à valider et son journal (US-116 à US-119)
   POST /orchestrateur             choisit son modèle : {"outil", "modele"} —
                                   outil vide : aucun, et aucun cycle ; ou règle
                                   ses accords permanents : {"accords": [...]}
+  POST /orchestrateur/messages    valide ou refuse en lot ses messages (US-118) :
+                                  {"decisions": [{"id", "decision":
+                                  "envoyer"|"refuser", "texte"?}]} — un message
+                                  validé part en tour signé, conversation libre
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement
@@ -198,6 +202,7 @@ ROUTES_POST = {
     tuple(["projets", "configuration"]): "_post_configuration_projet",
     tuple(["orchestration"]): "_post_orchestration",
     tuple(["orchestrateur"]): "_post_orchestrateur",
+    tuple(["orchestrateur", "messages"]): "_post_messages_orchestrateur",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",
