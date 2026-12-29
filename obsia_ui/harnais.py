@@ -122,7 +122,8 @@ OUTILS.append({
                        "--hard, git clean -f…), forcer un push, fusionner ou publier, agir sur une "
                        "autre machine (ssh, scp, rsync) ou un service, écrire hors de ta zone, "
                        "envoyer des données à l'extérieur, lire un fichier de clé ou de mot de "
-                       "passe. Les autres commandes peuvent aussi se demander, selon le réglage "
+                       "passe. Range tes essais dans ~/.cache/obsia-essais/ ou /tmp/ : y écrire et y "
+                       "supprimer est libre. Les autres commandes peuvent aussi se demander, selon le réglage "
                        "de la personne.",
         "parameters": {
             "type": "object",

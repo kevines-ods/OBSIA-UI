@@ -2373,6 +2373,15 @@ Une PR par tranche.
   au téléphone. Choix faits en route : 20 000 caractères de commande montrés au plus, la
   coupure se dit hors du pli ; un modèle direct doit fournir une `explication`, son oubli
   n'empêche rien.
+- 2026-12-29 · P1, cartes en trop · un dossier que `mktemp` crée d'après un modèle se situe ;
+  une valeur inconnue garde sa place dans `sh -c`, `eval` et `sh <<<` ; `secrets.py` (`.js`,
+  `.mjs`, `.ts`) se lit dans un worktree ; la consigne aux agents nomme le dossier d'essais ·
+  `test_actions_importantes` vu rouge puis vert, quatre cassures sur quatre. Rejoué à blanc
+  sur 1313 vraies commandes : 98 cartes au lieu de 105, huit levées, une posée à raison (une
+  copie modifiée dans `~/.cache`). Choix faits en route : si le dossier du modèle n'existe
+  pas, `mktemp` échouerait et la variable serait vide, donc la carte reste ; hors d'un
+  worktree, `secrets.py` garde la sienne. Limite : écrire vers un lieu inconnu depuis
+  `sh -c` passe désormais sans carte, comme hors de `sh -c`.
 - 2026-12-28 · P3 · Prudent, Confiance, Autonome, et rien d'autre ; un sous-agent en
   Autonome suit la même liste d'actions importantes, sa carte dit la raison et la
   conséquence · `test_trois_niveaux` vu rouge puis vert. Défaut de P2 bis trouvé et corrigé :

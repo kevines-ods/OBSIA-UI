@@ -81,7 +81,7 @@ os.chmod(os.path.join(binaires, "opencode"), 0o755)
 os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
                    "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
                    "PATH": binaires + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")})
-from obsia_ui import config, memoire, server  # noqa: E402
+from obsia_ui import actions_importantes, config, memoire, server  # noqa: E402
 # Bac à sable (2026-11-15) : ces pipelines pilotent de **faux ponts système**
 # depuis des dossiers que le vrai bac ne monterait pas. Le bac est prouvé en
 # vrai dans `test_bac_sous_agents.py` (murs réels : EROFS hors dossier ouvert,
@@ -165,6 +165,13 @@ try:
         str(p[-1][:120]) if p else "aucun message",
     )
     envoyee = p[-2] if len(p) >= 2 else ""
+    essais = os.path.expanduser("~/.cache/obsia-essais")
+    verifier(
+        "la consigne des essais part avec elle, une fois, et nomme un dossier vraiment libre",
+        memoire.CONSIGNE_ESSAIS in envoyee and len(p) >= 2 and memoire.CONSIGNE_ESSAIS not in p[-1]
+        and "`~/.cache/obsia-essais/`" in memoire.CONSIGNE_ESSAIS and essais in actions_importantes.BROUILLONS,
+        envoyee[:200],
+    )
     verifier(
         "la consigne nomme `proposer_sous_agent` et interdit l'outil du harnais",
         "proposer_sous_agent" in envoyee
