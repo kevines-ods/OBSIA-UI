@@ -924,6 +924,7 @@ class SessionsMixin:
                         noter_effort=noter_effort,
                         format_reponse=format_reponse,
                         agent=tour.agent or session.agent,
+                        conversation=session.id,
                     )
 
                 # Phase 23 : le tour de l'agent d'une conversation reprend sa

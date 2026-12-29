@@ -485,7 +485,9 @@ fichier choisi s'affiche en **étiquette** au-dessus de la saisie (📎 nom · t
   et **commité seul** par l'interface ; sans chantier → dossier de données.
 - **Transmission** : le message porte « Pièce jointe : `<chemin>` » ; l'agent
   ouvre le fichier avec ses outils. L'image n'est pas envoyée telle quelle au
-  modèle (tranche ultérieure).
+  modèle (tranche ultérieure). Un agent isolé ne lit pas le dossier de données : il
+  reçoit une copie des pièces que le message cite, effacée avec lui ; l'écran garde
+  le chemin d'origine.
 - Un fichier à la fois ; pas d'aperçu dans le fil. Épreuve : `tests/test_pieces_jointes.py`.
 
 ### Les réponses en Markdown (2026-12-11)

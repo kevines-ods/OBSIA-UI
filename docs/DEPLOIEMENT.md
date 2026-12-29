@@ -231,8 +231,14 @@ c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo
         cd / && sudo -u obsia-lecture -H /opt/obsia-agents/vibe/bin/python /usr/local/libexec/obsia-ui/connecter-vibe.py
         cd / && sudo -u obsia-lecture -H /opt/obsia-agents/bin/claude setup-token
 
-   Le jeton de claude se range dans le fichier chiffré du service, sous
-   `OBSIA_UI_JETON_CLAUDE_OBSIA_LECTURE` (le nom de l'utilisateur, en majuscules).
+   Le jeton de claude se range dans le fichier **commun** chiffré, sous
+   `OBSIA_UI_JETON_CLAUDE_OBSIA_LECTURE` (le nom de l'utilisateur, en majuscules). La
+   saisie ne s'affiche pas :
+
+        read -rsp 'Jeton : ' J && printf '"%s"' "$J" | sops set --value-stdin ~/.config/obsia/secrets.enc.yaml '["OBSIA_UI_JETON_CLAUDE_OBSIA_LECTURE"]'; unset J
+
+   Déjà rangé dans le fichier du service, il y reste valable : le panneau Fournisseurs
+   le garde quand il réécrit ce fichier. Jamais dans les deux : l'interface ne démarrerait pas.
 3. **Régler** `OBSIA_UI_ISOLATION=obsia-lecture` dans le fichier de réglages, puis
    redémarrer l'interface.
 

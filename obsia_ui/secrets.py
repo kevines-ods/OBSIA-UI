@@ -169,14 +169,42 @@ def empreinte(valeur: str) -> str:
     return hashlib.sha256(valeur.encode("utf-8")).hexdigest()[:8] if valeur else ""
 
 
-def _clair(cles_a_ecrire: dict[str, str]) -> bytes:
-    """Le YAML en clair : le témoin, puis une ligne par clé.
+def _autres() -> dict[str, object]:
+    """Ce que le fichier porte et que le panneau ne gère pas : la connexion d'un agent
+    isolé (`OBSIA_UI_JETON_CLAUDE_*`). Relu dans le fichier, jamais dans l'environnement :
+    celui-ci mêle le fichier commun, et date du démarrage. sops n'est appelé que s'il y a
+    quelque chose à garder ; ce qui ne se relit pas refuse l'écriture."""
+    try:
+        with open(chemin(), encoding="utf-8") as f:
+            noms = set(re.findall(r"^([A-Za-z_][A-Za-z0-9_]*):", f.read(), re.M))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise SecretsIndisponibles(f"le fichier de service ne se lit pas ({type(exc).__name__})") from exc
+    noms = {n for n in noms if n not in ("sops", TEMOIN) and not n.startswith(PREFIXE_CLE)}
+    if not noms:
+        return {}
+    try:
+        clair = subprocess.run([sops(), "decrypt", "--output-type", "json", chemin()],
+                               capture_output=True, timeout=DELAI, check=True).stdout
+        valeurs = json.loads(clair)
+        return {n: valeurs[n] for n in noms}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        # Sans la cause : elle pourrait porter un bout du clair.
+        raise SecretsIndisponibles(
+            f"le fichier de service porte aussi {', '.join(sorted(noms))}, qui ne se relit pas : "
+            "l'écrire les effacerait, il n'a pas été touché") from None
+
+
+def _clair(cles_a_ecrire: dict[str, str], autres: dict[str, object]) -> bytes:
+    """Le YAML en clair : le témoin, ce qui n'est pas au panneau, puis une ligne par clé.
 
     `json.dumps` rend une chaîne entre guillemets doubles, ce qui est un scalaire
     YAML valide — y compris pour un saut de ligne, un guillemet ou un `#`. Ce
     contenu ne sort d'ici que par l'entrée standard de sops.
     """
     lignes = [f"{TEMOIN}: \"{SERVICE}\""]
+    lignes += [f"{nom}: {json.dumps(valeur)}" for nom, valeur in sorted(autres.items())]
     for identifiant, valeur in sorted(cles_a_ecrire.items()):
         lignes.append(f"{PREFIXE_CLE}{identifiant}: {json.dumps(valeur)}")
     return ("\n".join(lignes) + "\n").encode("utf-8")
@@ -192,11 +220,12 @@ def enregistrer(cles_a_ecrire: dict[str, str]) -> None:
     if empechement:
         raise SecretsIndisponibles(empechement)
     publique = cle_publique()
+    autres = _autres()
     try:
         chiffre = subprocess.run(
             [sops(), "--encrypt", "--age", publique,
              "--input-type", "yaml", "--output-type", "yaml", "/dev/stdin"],
-            input=_clair(cles_a_ecrire), capture_output=True, timeout=DELAI,
+            input=_clair(cles_a_ecrire, autres), capture_output=True, timeout=DELAI,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise SecretsIndisponibles(
