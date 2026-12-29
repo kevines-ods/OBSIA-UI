@@ -281,6 +281,9 @@ GESTES_ATTENDUS = [
     # O4c : ouvrir la conversation ou les réglages d'un projet — gestes locaux.
     "orchestrateur-accords:submit",
     "orchestrateur-file:click",
+    # O6 : cocher est local ; un lot refusé par le serveur passe par `tenter`.
+    "orchestrateur-messages:change",
+    "orchestrateur-messages:submit",
     "orchestrateur-modele:submit",
     "orchestrateur-outil:change",
     "orchestrateur-projets:click",

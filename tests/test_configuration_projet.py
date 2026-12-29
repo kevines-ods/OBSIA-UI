@@ -255,18 +255,21 @@ try:
              reglages() == ("observateur", 3, 2) and lire()[1]["seuil_reinitialisation"] == 60, str(reglages()))
     regler_seuil(None)
     tenu = open(fichier, encoding="utf-8").read()
-    for champ, mauvais in (("niveau", "prudent"), ("niveau", "autonome"), ("niveau", "x"), ("niveau", ["observateur"]), ("niveau", 1),
+    for champ, mauvais in (("niveau", "autonome"), ("niveau", "x"), ("niveau", ["observateur"]), ("niveau", 1),
                            ("priorite", -1), ("priorite", 10), ("priorite", "3"), ("priorite", True), ("priorite", 1.5),
                            ("carnets_actifs_max", 0), ("carnets_actifs_max", 100), ("carnets_actifs_max", "2"), ("carnets_actifs_max", True)):
         code, r = regler_orchestrateur(**{champ: mauvais})
         verifier(f"orchestrateur, refus : {champ} = {mauvais!r} (400, rien ne change)",
                  code == 400 and r.get("erreur") and open(fichier, encoding="utf-8").read() == tenu, f"{code} {r}")
     verifier("orchestrateur : un niveau pas encore livré se dit tel",
-             "pas encore" in regler_orchestrateur(niveau="prudent")[1].get("erreur", ""), str(regler_orchestrateur(niveau="prudent")))
+             "pas encore" in regler_orchestrateur(niveau="autonome")[1].get("erreur", ""), str(regler_orchestrateur(niveau="autonome")))
     code, _ = regler_orchestrateur(priorite=9, carnets_actifs_max=0)
     verifier("orchestrateur : un seul mauvais champ refuse tout l'envoi",
              code == 400 and open(fichier, encoding="utf-8").read() == tenu, str(code))
     verifier("orchestrateur : un projet inconnu est un 404", regler_orchestrateur("absent", niveau="observateur")[0] == 404)
+    regler_orchestrateur(niveau="prudent")
+    verifier("orchestrateur : « prudent » se règle depuis O6", reglages()[0] == "prudent", str(reglages()))
+    regler_orchestrateur(niveau="observateur")
     a_la_main = json.loads(tenu)
     a_la_main["projets"]["alpha"].update(niveau="autonome", priorite="haute", carnets_actifs_max=-4)
     with open(fichier, "w", encoding="utf-8") as f:

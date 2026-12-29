@@ -95,6 +95,7 @@ function montrerOrchestrateur(vu, choix) {
     elementOrchestrateur("outil").value = vu.outils.some((o) => o.id === outil) ? outil : "";
     elementOrchestrateur("accords-texte").value = vu.accords.join("\n");
   }
+  montrerMessagesOrchestrateur(vu.messages);
   montrerSuiviOrchestrateur(vu);
   elementOrchestrateur("journal").innerHTML = vu.journal.map(ligneOrchestrateur).join("")
     || `<li class="aide">Rien encore.</li>`;
@@ -108,7 +109,7 @@ function montrerSuiviOrchestrateur({ projets, projets_erreur, file, file_erreur,
   elementOrchestrateur("projets").innerHTML = projets.map((p) => ligne(`data-projet-suivi="${attribut(p.projet)}"`, p.projet, [
     NIVEAUX_ORCHESTRATEUR[p.niveau] || p.niveau, `priorité ${p.priorite}`,
     p.carnets_actifs_max === null ? "sans limite de carnets actifs" : `${p.carnets_actifs_max} carnet${p.carnets_actifs_max > 1 ? "s actifs" : " actif"} au plus`].join(" · "))).join("")
-    || `<li class="aide">${echapper(projets_erreur || "Aucun projet suivi : ouvrez la page d'un projet, « Orchestrateur », et choisissez « Observateur ».")}</li>`;
+    || `<li class="aide">${echapper(projets_erreur || "Aucun projet suivi : ouvrez la page d'un projet, « Orchestrateur », et choisissez « Observateur » ou « Prudent ».")}</li>`;
   elementOrchestrateur("file-etat").textContent = file.length > file_max
     ? `Le modèle ne reçoit que les ${file_max} premiers carnets sur ${file.length}.` : "";
   elementOrchestrateur("file").innerHTML = file.map((f) => ligne(f.conversation && `data-conversation-suivie="${attribut(f.conversation)}"`, f.titre, [
@@ -128,12 +129,95 @@ elementOrchestrateur("file").addEventListener("click", (e) => {
   return choisirSession(b.dataset.conversationSuivie);
 });
 
+// O6 (US-118) : les messages à valider. Rien n'est coché d'avance ; une case ou
+// un texte en cours de saisie survit à l'actualisation.
+const RESULTATS_ORCHESTRATEUR = { valide: "validé", refuse: "refusé", non_remis: "non remis", en_attente: "toujours à valider", deja_tranche: "déjà tranché" };
+const lignesDeMessage = () => [...elementOrchestrateur("messages-liste").querySelectorAll("li[data-message]")];
+const dateOrchestrateur = (instant) => new Date((instant || 0) * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+
+function montrerMessagesOrchestrateur(messages) {
+  const saisis = new Map(lignesDeMessage().map((li) => [li.dataset.message, { coche: li.querySelector("input").checked, texte: li.querySelector("textarea").value, origine: li.querySelector("textarea").defaultValue }]));
+  elementOrchestrateur("messages-liste").innerHTML = messages.map((m) => {
+    const detail = `<p class="aide">Pourquoi : ${echapper(m.cause)}</p>
+      <p class="aide">${echapper([dateOrchestrateur(m.instant), EVENEMENTS_ORCHESTRATEUR[m.evenement] || m.evenement, m.projet, m.modele].join(" · "))}</p>`;
+    if (m.statut === "valide") return `<li><strong>Pour « ${echapper(m.titre)} »</strong><p class="texte">${echapper(m.texte)}</p>${detail}<p class="aide">Validé : il part dès que la conversation est libre.</p></li>`;
+    return `<li data-message="${attribut(m.id)}"><label class="case-message"><input type="checkbox"> <strong>Pour « ${echapper(m.titre)} »</strong></label>
+      <textarea rows="3" maxlength="2000" aria-label="${attribut(`Message pour « ${m.titre} »`)}">${echapper(m.texte)}</textarea>
+      ${m.note ? `<p class="note-message">Pas encore envoyé : ${echapper(m.note)}</p>` : ""}${detail}</li>`;
+  }).join("") || `<li class="aide">Aucun message à valider.</li>`;
+  for (const li of lignesDeMessage()) {
+    const saisi = saisis.get(li.dataset.message);
+    if (!saisi) continue;
+    li.querySelector("input").checked = saisi.coche;
+    if (saisi.texte !== saisi.origine) li.querySelector("textarea").value = saisi.texte;
+  }
+  const aTrancher = lignesDeMessage().length;
+  elementOrchestrateur("gestes").hidden = !aTrancher;
+  elementOrchestrateur("tous-ligne").hidden = aTrancher < 2;
+  accorderSelectionOrchestrateur();
+}
+
+function accorderSelectionOrchestrateur() {
+  const cases = lignesDeMessage().map((li) => li.querySelector("input"));
+  const coches = cases.filter((c) => c.checked).length;
+  elementOrchestrateur("tous").checked = coches > 0 && coches === cases.length;
+  elementOrchestrateur("tous").indeterminate = coches > 0 && coches < cases.length;
+}
+
+elementOrchestrateur("messages").addEventListener("change", (e) => {
+  if (e.target.id === "orchestrateur-tous") lignesDeMessage().forEach((li) => { li.querySelector("input").checked = e.target.checked; });
+  accorderSelectionOrchestrateur();
+});
+
+let decisionOrchestrateurEnCours = false;
+elementOrchestrateur("messages").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (decisionOrchestrateurEnCours) return undefined;
+  const decision = e.submitter?.value;
+  const etat = elementOrchestrateur("messages-etat");
+  const choisis = lignesDeMessage().filter((li) => li.querySelector("input").checked);
+  if (!["envoyer", "refuser"].includes(decision) || !choisis.length) {
+    etat.textContent = "Cochez au moins un message, puis choisissez d'envoyer ou de refuser.";
+    return undefined;
+  }
+  const vide = decision === "envoyer" && choisis.find((li) => !li.querySelector("textarea").value.trim());
+  if (vide) {
+    etat.textContent = "Un message coché est vide : écrivez-le, ou refusez-le.";
+    vide.querySelector("textarea").focus();
+    return undefined;
+  }
+  const decisions = choisis.map((li) => {
+    const champ = li.querySelector("textarea");
+    return { id: li.dataset.message, decision, ...(decision === "envoyer" && champ.value !== champ.defaultValue ? { texte: champ.value } : {}) };
+  });
+  decisionOrchestrateurEnCours = true;
+  etat.textContent = "";
+  return tenter(async () => {
+    try {
+      const vu = await appel("POST", "/orchestrateur/messages", { decisions });
+      montrerOrchestrateur(vu, false);
+      const compte = {};
+      for (const { statut, raison } of vu.resultats) {
+        const dit = (RESULTATS_ORCHESTRATEUR[statut] || statut) + (raison ? ` (${raison})` : "");
+        compte[dit] = (compte[dit] || 0) + 1;
+      }
+      etat.textContent = Object.entries(compte).map(([dit, n]) => `${n} ${dit}`).join(" · ");
+    } finally {
+      decisionOrchestrateurEnCours = false;
+    }
+  });
+});
+
+const TITRES_DU_JOURNAL = { propose: "Pour", envoye: "Envoyé à", refuse: "Refusé, pour", ecarte: "Écarté, pour", remplace: "Remplacé par un plus récent, pour", non_remis: "Non remis à" };
+
 function ligneOrchestrateur(l) {
-  const quand = new Date((l.instant || 0) * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
-  const titre = l.statut === "propose" ? `Pour « ${l.titre || l.carnet || ""} »` : l.statut === "echec" ? "Cycle en échec" : "Rien à envoyer";
+  const quand = dateOrchestrateur(l.decide_le || l.instant);
   const carnet = String(l.carnet || "").split("/").pop().replace(/\.md$/, "");
+  const titre = TITRES_DU_JOURNAL[l.statut] ? `${TITRES_DU_JOURNAL[l.statut]} « ${l.titre || carnet} »` : l.statut === "echec" ? "Cycle en échec" : "Rien à envoyer";
   return `<li data-statut="${attribut(l.statut || "")}"><strong>${echapper(titre)}</strong>
     ${l.texte ? `<p class="texte">${echapper(l.texte)}</p>` : ""}
+    ${l.texte_propose ? `<p class="aide">Réécrit par vous. Proposé : ${echapper(l.texte_propose)}</p>` : ""}
+    ${l.raison ? `<p class="aide">${echapper(l.raison)}</p>` : ""}
     <p class="aide">${echapper(l.cause || "")}</p>
     <p class="aide">${echapper([quand, EVENEMENTS_ORCHESTRATEUR[l.evenement] || l.evenement, l.projet, carnet, l.modele].filter(Boolean).join(" · "))}</p></li>`;
 }

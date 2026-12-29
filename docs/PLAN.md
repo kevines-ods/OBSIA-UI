@@ -2595,6 +2595,12 @@ la retirer plutôt que de l'intégrer.
   le rôle `orchestrateur`. *Focus de revue* : conversation supprimée entre la
   proposition et la validation (ordre) ; double validation (même geste deux
   fois) ; lot vide. *Bloquée par* : O4.
+  *Précisé avec O6* (2026-12-29) : le rôle se dit dans le message signé, pas dans
+  le prompt de l'agent ; un carnet sans conversation ouverte est écarté aussi ; un
+  message par carnet, le plus récent remplace l'ancien ; les gardes jouent à la
+  proposition, et au départ le message attend que la conversation soit libre ;
+  orchestration éteinte, niveau quitté, conversation arrêtée ou interface
+  redémarrée : le message validé revient à valider, il ne part jamais seul.
 - O7 — les points clés des PR. *Livre* : la surveillance de C1 suit la PR
   jusqu'à sa fusion ou sa fermeture et émet `pr_ouverte`, `ci_finie`,
   `pr_fusionnee`, `pr_fermee` vers l'orchestrateur ; une PR dans OBSIA ajoute
@@ -2710,3 +2716,11 @@ la retirer plutôt que de l'intégrer.
   cycle entier sur un fournisseur du panneau, l'annonce d'un modèle en ligne
   complétée, la garde des destinataires dans les critères d'O6. La course de
   `test_replis_mobile` (rouge une fois sur `main`) est retirée. O4 est complète.
+- 2026-12-29 · O6 · le niveau prudent : `messages_orchestrateur.py` range les
+  messages à valider, `gestionnaire/messages.py` les tranche en lot et les envoie
+  en tours signés, la page les montre, modifiables, au module « Orchestrateur » ·
+  `test_messages_orchestrateur.py` (vrais tours, faux modèle), quinze cassures sur
+  quinze détectées ; la consigne ayant changé, `deepseek-flash` repassé au banc :
+  44 sur 44 aux trois passages. Limites : un message proposé ne s'annonce pas hors
+  du module ; à observateur, les gardes du code ne jouent pas, rien ne partant ;
+  aucun cas du banc ne mesure encore l'effet des refus et corrections.

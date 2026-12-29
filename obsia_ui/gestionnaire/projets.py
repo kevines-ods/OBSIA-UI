@@ -112,6 +112,10 @@ class ProjetsMixin:
                 for o in commun._outils_connus(self.deps) if not o["id"].startswith(module_versions.PREFIXE_ACP)]
 
     def _get_orchestrateur(self, chemin: str, morceaux: list[str]) -> None:
+        self._json(200, self._vue_orchestrateur())
+
+    def _vue_orchestrateur(self) -> dict:
+        """La page du module : modèle, projets suivis, file, messages à valider, journal."""
         guetteur = self.deps.orchestrateur
         moteur = guetteur.interrupteur.moteur()
         outils = self._fournisseurs_de_l_orchestrateur()
@@ -127,7 +131,7 @@ class ProjetsMixin:
             # fermer l'accès au modèle ni au journal.
             traceback.print_exc()
             file, file_erreur = [], "La file d'attente ne se lit pas."
-        self._json(200, {
+        return {
             **guetteur.interrupteur.etat(),
             "moteur": {**moteur, "raison": "Ce fournisseur n'est plus enregistré : choisissez-en un autre."
                        if moteur["outil"] and connu is None else ""},
@@ -137,8 +141,9 @@ class ProjetsMixin:
                         for p, r in sorted(suivis.items(), key=lambda pr: (-pr[1]["priorite"], pr[0].casefold()))],
             "projets_erreur": illisible,
             "file": file, "file_erreur": file_erreur, "file_max": orchestrateur.FILE_MAX,
+            "messages": guetteur.messages.lire(),
             "journal": guetteur.journal.lire()[:-51:-1],
-        })
+        }
 
     def _post_orchestrateur(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """Choisit le modèle de l'orchestrateur : {outil, modele} ; un outil vide

@@ -302,9 +302,52 @@ try {
   await attendre(400);
   module.accordsSaisie = await accords();
   module.accordsRelu = await evaluer(`document.getElementById("orchestrateur-journal").textContent !== "TÉMOIN"`);
+  // O6 : les messages à valider, en lot.
+  const messageRange = (id, plus) => ({ id, instant: 1798470000, evenement: "etape", niveau: "prudent", modele: "m", carnet: "PROJETS/alpha/carnets/" + id + ".md", projet: "alpha", titre: "Carnet " + id, conversation: "disparue", texte: "Texte " + id, cause: "Cause <b>" + id + "</b>", statut: "en_attente", note: "", ...plus });
+  const ranger = (liste) => fs.writeFileSync(journal.replace("journal.jsonl", "messages.json"), JSON.stringify(liste));
+  const aValider = () => evaluer(`(() => { const e = (n) => document.getElementById("orchestrateur-" + n), v = (x) => !!x && x.getBoundingClientRect().height > 0; if (!e("messages-liste")) return null;
+    return { lignes: [...e("messages-liste").children].map((x) => ({ texte: x.textContent.replace(/\\s+/g, " ").trim(), coche: x.querySelector("input")?.checked ?? null, champ: x.querySelector("textarea")?.value ?? null })),
+      gestes: v(e("gestes")), tous: v(e("tous-ligne")), etat: e("messages-etat").textContent, images: e("messages-liste").querySelectorAll("img, b").length }; })()`);
+  const cocher = (n) => clic(`#orchestrateur-messages-liste > li:nth-child(${n}) input`);
+  // On attend la réponse, pas une durée : sur une machine chargée, elle peut
+  // dépasser toute pause fixe. L'état du module se réécrit à chaque réponse.
+  const geste = async (valeur) => { await clic(`#orchestrateur-gestes button[value=${valeur}]`); await attendreQue(evaluer, `!decisionOrchestrateurEnCours`, 15000); };
+  const relireModule = async () => {
+    await evaluer(`document.getElementById("orchestrateur-etat").textContent = "relecture attendue"`);
+    await clic("#orchestrateur-relire");
+    await attendreQue(evaluer, `document.getElementById("orchestrateur-etat").textContent !== "relecture attendue"`, 15000);
+  };
+  module.messagesVides = await aValider();
+  await evaluer(`appel("POST", "/projets/configuration", { projet: "alpha", niveau: "prudent" })`);
+  ranger([messageRange("un", { titre: "<img src=x>" }), messageRange("deux", { note: "Vous avez arrêté cette conversation." }), messageRange("trois"), messageRange("quatre", { statut: "valide" })]);
+  await relireModule();
+  module.messages = await aValider();
+  await geste("envoyer");
+  module.messagesSansChoix = await aValider();
+  await cocher(2);
+  await evaluer(`(() => { const t = document.querySelector("#orchestrateur-messages-liste > li:nth-child(3) textarea"); if (t) t.value = "Réécrit"; })()`);
+  await relireModule();
+  module.messagesRelus = await aValider();
+  await geste("refuser");
+  module.messagesRefuse = await aValider();
+  await clic("#orchestrateur-tous");
+  await evaluer(`(() => { const t = document.querySelector("#orchestrateur-messages-liste > li:nth-child(1) textarea"); if (t) t.value = "  "; })()`);
+  await geste("envoyer");
+  module.messageVide = { ...(await aValider()), focus: await evaluer(`document.activeElement === document.querySelector("#orchestrateur-messages-liste > li:nth-child(1) textarea")`) };
+  await evaluer(`(() => { const t = document.querySelector("#orchestrateur-messages-liste > li:nth-child(1) textarea"); if (t) t.value = t.defaultValue; })()`);
+  await evaluer(`(() => { const vrai = window.fetch; window.fetch = (u, o) => { if (o && o.method === "POST") window.lotEnvoye = JSON.parse(o.body); return vrai(u, o); }; window.rendreFetch = () => { window.fetch = vrai; }; })()`);
+  await geste("envoyer");
+  await evaluer(`rendreFetch()`);
+  module.lotEnvoye = await evaluer(`window.lotEnvoye || null`);
+  module.messagesFinis = await aValider();
+  module.journalTranche = await evaluer(`[...document.querySelectorAll("#orchestrateur-journal > li")].slice(0, 3).map((x) => x.textContent.replace(/\\s+/g, " "))`);
+  module.bulle = await evaluer(`(() => { const d = document.createElement("div"); d.innerHTML = rendreTour({ id: "t", instruction: "TOUT LE TEXTE REMIS", agent: "batisseur", termine: true, reponse: "ok", reveil: { orchestrateur: { id: "x", texte: "Reprends <img src=x>", cause: "Étape faite", evenement: "etape", niveau: "prudent", corrige: false } } }, 0, "batisseur"); const b = d.querySelector(".bulle-reveil"); return b && { nom: b.getAttribute("aria-label"), texte: b.textContent, images: b.querySelectorAll("img").length }; })()`);
+  ranger([messageRange("un"), messageRange("deux")]);
+  await relireModule();
   await ecran(390, 844, true);
+  module.telephoneMessages = await evaluer(`[...document.querySelectorAll("#orchestrateur-messages .case-message, #orchestrateur-messages button, #orchestrateur-messages textarea")].map((x) => x.getBoundingClientRect().height)`);
   module.deborde = await evaluer(`document.documentElement.scrollWidth > innerWidth`);
-  module.telephone = await evaluer(`[...document.querySelectorAll("#orchestrateur select, #orchestrateur input, #orchestrateur button")].map((x) => x.getBoundingClientRect().height).filter(Boolean)`);
+  module.telephone = await evaluer(`[...document.querySelectorAll("#orchestrateur select, #orchestrateur input:not([type=checkbox]), #orchestrateur .case-message, #orchestrateur button")].map((x) => x.getBoundingClientRect().height).filter(Boolean)`);
   await evaluer(`idSessionCourante = null`);
   await clic("#orchestrateur-file button");
   await attendre(400);
