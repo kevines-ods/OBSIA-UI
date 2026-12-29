@@ -74,7 +74,7 @@ DOMAINES = {
         "_projet_demande",
         # T3b du courrier : le geste de la personne qui traite un message reçu —
         # marque `traité:` et rangement §7.4 dans MEMOIRES/courrier/
-        "_post_courrier_traite",
+        "_post_courrier_traite", "_post_tache",
         "_post_carte_reseau",
         "_post_lu",
     },
@@ -225,7 +225,8 @@ try:
     # → 158 : le seuil et la réinitialisation programmée (O3b, 2026-12-28).
     # → 160 : l'interrupteur de l'orchestration (O4a, 2026-12-28).
     # → 163 : le modèle et le journal de l'orchestrateur (O4b, 2026-12-28).
-    verifier("les 163 méthodes du gestionnaire sont toutes réparties", len(tout) == 163, len(tout))
+    # → 164 : les deux accords d'une tâche planifiée proposée (2026-12-29).
+    verifier("les 164 méthodes du gestionnaire sont toutes réparties", len(tout) == 164, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
