@@ -184,6 +184,9 @@ try:
     for c, attendu in (
             # `mktemp` échouerait ou rend un lieu inconnu : `$D` peut être vide.
             (f"D=$(mktemp -d {jetable}/absent/e-XXXX); rm -rf $D/*", "suppression"), (f"D=$(mktemp -d {jetable}/e); rm -rf $D/*", "suppression"),
+            (f"TMPDIR={jetable}/absent; D=$(mktemp -d); rm -rf $D/*", "suppression"), ("D=$(mktemp -dt a/e-XXXX); rm -rf $D/*", "suppression"),
+            (f"D=$(mktemp -d -p {jetable} {jetable}/e-XXXX); rm -rf $D/*", "suppression"),
+            (f"D=$(mktemp -d --suffix=/x {jetable}/e-XXXX); rm -rf $D/*", "suppression"),
             ("D=$(mktemp -d $X/e-XXXX); rm -rf $D", "suppression"), ("D=$(mktemp -d --inconnue); rm -rf $D", "suppression"),
             ("D=$(mktemp -d; echo /etc); rm -rf $D", "suppression"), ("export TMPDIR=/etc; D=$(mktemp -d); rm -rf $D/x", "suppression"),
             (f"D=$(mktemp -d {coffre}/e-XXXX); rm -rf $D", "suppression"), (f"D=$(mktemp -d {coffre}/e-XXXX); echo x > $D/a", "hors_zone"),

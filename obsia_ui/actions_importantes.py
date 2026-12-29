@@ -220,9 +220,14 @@ class _Lecteur:
         if len(modeles) > 1 or (modeles and "XXX" not in modeles[0]):
             return None
         nom = (modeles[0] if modeles else "mktemp") + suffixe
+        # Ce que `mktemp` refuse : une barre dans le suffixe, ou dans un modèle à ranger ailleurs.
+        if "/" in suffixe or ("/" in nom and temporaire) or (dossier and os.path.isabs(nom)):
+            return None
         if dossier is None and (temporaire or not modeles):
             defaut = self.variables.get("TMPDIR", _Mot(BROUILLONS[0]))
-            return None if defaut is None or defaut.opaque else _Mot(os.path.join(defaut.texte or BROUILLONS[0], nom))
+            if defaut is None or defaut.opaque:
+                return None
+            dossier = defaut.texte or BROUILLONS[0]
         chemin = os.path.join(dossier or "", nom)
         # Un chemin relatif dépend du dossier courant, que cette lecture ne connaît pas.
         return _Mot(chemin) if os.path.isabs(chemin) and os.path.isdir(os.path.dirname(chemin)) else None
