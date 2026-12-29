@@ -258,6 +258,18 @@ def principal():
         verifier("6. à observateur, un message reste une proposition au journal", [l["statut"] for l in lignes] == ["propose"] and not message_de("b"), str(lignes))
         niveau("prudent")
 
+        proposer(("b", "Après la carte.", "x"))
+        carte = magasin.demarrer_tour(sessions["b"], "carte")
+        carte.permission = {"statut": "en_attente"}
+        magasin.terminer_tour(sessions["b"], carte)
+        nb = len(tours("b"))
+        trancher((message_de("b")["id"], "envoyer"))
+        time.sleep(0.8)
+        verifier("6. une carte posée entre-temps, son tour fini : le message attend que la personne la tranche",
+                 len(tours("b")) == nb and message_de("b").get("statut") == "valide", str(message_de("b")))
+        carte.permission = {"statut": "accordee"}
+        verifier("6. … puis part", finis("b", nb + 1) and "Après la carte." in tours("b")[-1].instruction)
+
         # -- redémarrage ------------------------------------------------------------------------
         guetteur.passer()
         proposer(("a", "Coupé.", "x"), ("b", "Déjà parti.", "x"))
