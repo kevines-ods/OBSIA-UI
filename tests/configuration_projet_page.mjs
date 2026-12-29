@@ -254,8 +254,11 @@ try {
   module.actifs = await evaluer(`appel("GET", "/orchestrateur").then((r) => (r.file || []).map((f) => f.actif))`);
   module.rendu = await evaluer(`(() => { if (typeof montrerSuiviOrchestrateur !== "function") return null;
     const f = (plus) => ({ carnet: "c", titre: "T", projet: "alpha", agent: "a", priorite: 0, conversation: "", etat: "", actif: true, ...plus });
+    const vide = (plus) => { montrerSuiviOrchestrateur({ projets: [], projets_erreur: "", file: [], file_max: 4, ...plus }); return document.getElementById("orchestrateur-file").textContent; };
+    window.filesVides = [vide({}), vide({ projets_erreur: "Réglage illisible" }), vide({ file_erreur: "File en panne" })];
     montrerSuiviOrchestrateur({ projets: [], projets_erreur: "Fichier illisible", file: [f({ titre: "<img src=x>", etat: "attend" }), f({ etat: "travaille" }), f({ etat: "echec" }), f({ etat: "nouvelle" }), f({ etat: "repos" })], file_max: 4 });
     return [...document.querySelectorAll("#orchestrateur-suivi p, #orchestrateur-suivi li")].map((x) => x.textContent.replace(/\\s+/g, " ").trim()); })()`);
+  module.filesVides = await evaluer(`window.filesVides || []`);
   module.imagesListes = (await listes()).images;
   await clic("#orchestrateur-relire");
   await attendre(400);
@@ -291,6 +294,10 @@ try {
   await ecran(390, 844, true);
   module.deborde = await evaluer(`document.documentElement.scrollWidth > innerWidth`);
   module.telephone = await evaluer(`[...document.querySelectorAll("#orchestrateur select, #orchestrateur input, #orchestrateur button")].map((x) => x.getBoundingClientRect().height).filter(Boolean)`);
+  await evaluer(`idSessionCourante = null`);
+  await clic("#orchestrateur-file button");
+  await attendre(400);
+  module.ouverteAuTelephone = await evaluer(`({ session: idSessionCourante, module: document.getElementById("orchestrateur").getBoundingClientRect().height > 0 })`);
   await ecran(1280, 800, false);
   await evaluer(`fermerTiroir()`);
   await evaluer(`appel("POST", "/orchestrateur", { outil: "" }).catch(() => {})`);

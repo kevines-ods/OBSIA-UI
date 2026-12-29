@@ -120,6 +120,13 @@ class ProjetsMixin:
             suivis, illisible = guetteur.projets.suivis(), ""
         except configuration_projets.ConfigurationIllisible as exc:
             suivis, illisible = {}, str(exc)
+        try:
+            file, file_erreur = guetteur.file_d_attente(suivis), ""
+        except Exception:
+            # La file lit le coffre et les conversations : sa panne ne doit pas
+            # fermer l'accès au modèle ni au journal.
+            traceback.print_exc()
+            file, file_erreur = [], "La file d'attente ne se lit pas."
         self._json(200, {
             **guetteur.interrupteur.etat(),
             "moteur": {**moteur, "raison": "Ce fournisseur n'est plus enregistré : choisissez-en un autre."
@@ -128,7 +135,7 @@ class ProjetsMixin:
             "projets": [{"projet": p, **{c: r[c] for c in ("niveau", "priorite", "carnets_actifs_max")}}
                         for p, r in sorted(suivis.items(), key=lambda pr: (-pr[1]["priorite"], pr[0].casefold()))],
             "projets_erreur": illisible,
-            "file": guetteur.file_d_attente(), "file_max": orchestrateur.FILE_MAX,
+            "file": file, "file_erreur": file_erreur, "file_max": orchestrateur.FILE_MAX,
             "journal": guetteur.journal.lire()[:-51:-1],
         })
 

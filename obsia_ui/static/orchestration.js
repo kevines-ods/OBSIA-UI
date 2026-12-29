@@ -102,7 +102,7 @@ function montrerOrchestrateur(vu, choix) {
 // O4c (US-117) : les projets suivis et la file d'attente, dans l'ordre du cycle.
 const ETATS_DE_LA_FILE = { attend: "attend votre décision", echec: "en erreur", travaille: "l'agent travaille", nouvelle: "au repos, réponse non lue", repos: "au repos", "": "aucune conversation ouverte" };
 
-function montrerSuiviOrchestrateur({ projets, projets_erreur, file, file_max }) {
+function montrerSuiviOrchestrateur({ projets, projets_erreur, file, file_erreur, file_max }) {
   const ligne = (donnee, nom, detail) => `<li>${donnee ? `<button type="button" class="ligne-suivi" ${donnee}>` : `<div class="ligne-suivi">`}<span class="nom">${echapper(nom)}</span><span class="aide">${echapper(detail)}</span>${donnee ? "</button>" : "</div>"}</li>`;
   elementOrchestrateur("projets").innerHTML = projets.map((p) => ligne(`data-projet-suivi="${attribut(p.projet)}"`, p.projet, [
     NIVEAUX_ORCHESTRATEUR[p.niveau] || p.niveau, `priorité ${p.priorite}`,
@@ -112,7 +112,7 @@ function montrerSuiviOrchestrateur({ projets, projets_erreur, file, file_max }) 
     ? `Le modèle ne reçoit que les ${file_max} premiers carnets sur ${file.length}.` : "";
   elementOrchestrateur("file").innerHTML = file.map((f) => ligne(f.conversation && `data-conversation-suivie="${attribut(f.conversation)}"`, f.titre, [
     f.projet, f.agent, ETATS_DE_LA_FILE[f.etat] || f.etat, f.actif ? "" : "en retrait : limite de carnets actifs du projet atteinte"].filter(Boolean).join(" · "))).join("")
-    || `<li class="aide">Aucun carnet en cours dans un projet suivi.</li>`;
+    || `<li class="aide">${echapper(file_erreur || (projets_erreur ? "La file attend des réglages lisibles." : "Aucun carnet en cours dans un projet suivi."))}</li>`;
 }
 
 elementOrchestrateur("projets").addEventListener("click", (e) => {

@@ -213,6 +213,11 @@ def juger(vu, ids):
              all(any(x in y for y in rendu) for x in ("Fichier illisible", "attend votre décision", "l'agent travaille", "en erreur", "réponse non lue", "<img src=x>", "4 premiers"))
              and not any("Aucun projet suivi" in y for y in rendu) and m.get("imagesListes") == 0, rendu)
     verifier("11. toucher un carnet de la file ouvre sa conversation", m.get("attendue") and m.get("ouverte") == m["attendue"], f"{m.get('attendue')} {m.get('ouverte')}")
+    verifier("11. … et, au téléphone, le module lui laisse la place",
+             m.get("ouverteAuTelephone") == {"session": m.get("attendue"), "module": False}, m.get("ouverteAuTelephone"))
+    vides = m.get("filesVides") or ["", "", ""]
+    verifier("11. une file vide faute de lecture ne dit pas « aucun carnet »",
+             "Aucun carnet en cours" in vides[0] and "Aucun carnet" not in vides[1] and "File en panne" in vides[2], vides)
     verifier("11. toucher un projet ouvre ses réglages d'orchestrateur",
              m.get("pageDuProjet") == {"nom": "alpha", "ouvert": True, "niveau": "observateur"}, m.get("pageDuProjet"))
     verifier("11. l'annonce d'un modèle en ligne nomme aussi la priorité, l'état actif et le nombre de carnets",

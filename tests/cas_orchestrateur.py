@@ -95,7 +95,7 @@ def lancer(verifier):
     os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
                        "OBSIA_UI_DATA": donnees, "HOME": racine, "OBSIA_UI_PAS_ORCHESTRATEUR": "0",
                        "OBSIA_UI_OPENAI_BASE_URL": faux.url, "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
-    from obsia_ui import config, orchestrateur, server
+    from obsia_ui import config, configuration_projets, orchestrateur, server
     with contextlib.redirect_stderr(io.StringIO()):
         srv = server.construire_serveur(config.charger())
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -291,7 +291,35 @@ def lancer(verifier):
         verifier("O4c. … et la file du cycle, dans le même ordre, avec ce que le modèle en reçoit au plus",
                  r.get("file") == file and r.get("file_max") == orchestrateur.FILE_MAX, str(r.get("file")))
         appel("POST", "/orchestration", {"active": False})
-        verifier("O4c. … même éteint : la file se regarde sans qu'un cycle parte", appel("GET", "/orchestrateur")[1].get("file") == file)
+        nb = len(faux.corps)
+        verifier("O4c. … même éteint : la file se regarde sans qu'un cycle parte",
+                 appel("GET", "/orchestrateur")[1].get("file") == file and len(faux.corps) == nb)
+        lectures, vrai = [], guetteur.projets.suivis
+
+        def une_fois():
+            lectures.append(1)
+            if len(lectures) > 1:
+                raise configuration_projets.ConfigurationIllisible("illisible à la seconde lecture")
+            return vrai()
+        guetteur.projets.suivis = une_fois
+        try:
+            r = appel("GET", "/orchestrateur")[1]
+        finally:
+            guetteur.projets.suivis = vrai
+        verifier("O4c. … projets et file viennent d'une seule lecture : ils ne se contredisent pas",
+                 len(lectures) == 1 and len(r.get("projets") or []) == 2 and r.get("file") == file, f"{len(lectures)} {r.get('file')}")
+
+        def casse(session):
+            raise RuntimeError("état cassé")
+        guetteur._etat, sa_chantier = casse, magasin.creer("assistant", "openai_compat", "petit", chantier=C)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                code, r = appel("GET", "/orchestrateur")
+        finally:
+            del guetteur._etat
+            magasin.supprimer(sa_chantier.id)
+        verifier("O4c. une file qui ne se calcule pas se dit, et laisse le modèle et le journal accessibles",
+                 code == 200 and r["moteur"]["modele"] == "petit" and r["journal"] and r["file"] == [] and r.get("file_erreur"), f"{code} {str(r)[:300]}")
         appel("POST", "/orchestration", {"active": True})
 
         # -- interrupteur et niveau pendant un cycle -----------------------------------------
