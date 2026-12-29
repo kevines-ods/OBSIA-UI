@@ -318,8 +318,23 @@ try {
     await attendreQue(evaluer, `document.getElementById("orchestrateur-etat").textContent !== "relecture attendue"`, 15000);
   };
   module.messagesVides = await aValider();
+  // La pastille du menu : le nombre à valider, sur ce qui ouvre le menu et sur l'entrée.
+  const pastilles = () => evaluer(`Object.fromEntries([["engrenage", "bouton-configuration"], ["onglet", "onglet-reglages"], ["entree", "bouton-orchestrateur"]].map(([nom, id]) => {
+    const b = document.getElementById(id), s = getComputedStyle(b, "::before");
+    return [nom, { nombre: s.content.replace(/"/g, ""), nomme: b.getAttribute("aria-label"), visible: b.getBoundingClientRect().height > 0, taille: parseFloat(s.height) || 0 }];
+  }))`);
+  const relireEnFond = () => evaluer(`relireEtatsEnFond()`);
+  module.pastilleZero = await pastilles();
   await evaluer(`appel("POST", "/projets/configuration", { projet: "alpha", niveau: "prudent" })`);
   ranger([messageRange("un", { titre: "<img src=x>" }), messageRange("deux", { note: "Vous avez arrêté cette conversation." }), messageRange("trois"), messageRange("quatre", { statut: "valide" })]);
+  await relireEnFond();
+  await evaluer(`document.getElementById("menu-configuration").hidden && document.getElementById("bouton-configuration").click()`);
+  module.pastilleTrois = await pastilles();
+  await evaluer(`document.getElementById("menu-configuration").hidden || document.getElementById("bouton-configuration").click()`);
+  await evaluer(`appel("POST", "/orchestration", { active: false })`);
+  await relireEnFond();
+  module.pastilleEteinte = await pastilles();
+  await evaluer(`appel("POST", "/orchestration", { active: true })`);
   await relireModule();
   module.messages = await aValider();
   await geste("envoyer");
@@ -328,8 +343,13 @@ try {
   await evaluer(`(() => { const t = document.querySelector("#orchestrateur-messages-liste > li:nth-child(3) textarea"); if (t) t.value = "Réécrit"; })()`);
   await relireModule();
   module.messagesRelus = await aValider();
+  // Une relecture de fond partie avant le geste revient après lui : elle ne compte plus.
+  await evaluer(`(() => { const vrai = window.fetch; window.fetch = async (u, o) => { const r = await vrai(u, o); if (u === "/sessions") await new Promise((f) => { window.lacher = f; }); return r; }; window.rendreFetch = () => { window.fetch = vrai; }; window.enVol = relireEtatsEnFond(); })()`);
+  await attendreQue(evaluer, `!!window.lacher`, 6000);
   await geste("refuser");
   module.messagesRefuse = await aValider();
+  await evaluer(`(async () => { rendreFetch(); lacher(); await enVol; })()`);
+  module.pastilleRefus = await pastilles();
   await clic("#orchestrateur-tous");
   await evaluer(`(() => { const t = document.querySelector("#orchestrateur-messages-liste > li:nth-child(1) textarea"); if (t) t.value = "  "; })()`);
   await geste("envoyer");
@@ -340,11 +360,13 @@ try {
   await evaluer(`rendreFetch()`);
   module.lotEnvoye = await evaluer(`window.lotEnvoye || null`);
   module.messagesFinis = await aValider();
+  module.pastilleFinie = await pastilles();
   module.journalTranche = await evaluer(`[...document.querySelectorAll("#orchestrateur-journal > li")].slice(0, 3).map((x) => x.textContent.replace(/\\s+/g, " "))`);
   module.bulle = await evaluer(`(() => { const d = document.createElement("div"); d.innerHTML = rendreTour({ id: "t", instruction: "TOUT LE TEXTE REMIS", agent: "batisseur", termine: true, reponse: "ok", reveil: { orchestrateur: { id: "x", texte: "Reprends <img src=x>", cause: "Étape faite", evenement: "etape", niveau: "prudent", corrige: false } } }, 0, "batisseur"); const b = d.querySelector(".bulle-reveil"); return b && { nom: b.getAttribute("aria-label"), texte: b.textContent, images: b.querySelectorAll("img").length }; })()`);
   ranger([messageRange("un"), messageRange("deux")]);
   await relireModule();
   await ecran(390, 844, true);
+  module.pastilleTelephone = await pastilles();
   module.telephoneMessages = await evaluer(`[...document.querySelectorAll("#orchestrateur-messages .case-message, #orchestrateur-messages button, #orchestrateur-messages textarea")].map((x) => x.getBoundingClientRect().height)`);
   module.deborde = await evaluer(`document.documentElement.scrollWidth > innerWidth`);
   module.telephone = await evaluer(`[...document.querySelectorAll("#orchestrateur select, #orchestrateur input:not([type=checkbox]), #orchestrateur .case-message, #orchestrateur button")].map((x) => x.getBoundingClientRect().height).filter(Boolean)`);

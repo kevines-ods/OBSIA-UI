@@ -63,6 +63,7 @@ boutonOrchestration.addEventListener("click", (e) => {
   if (ecritureOrchestration) return undefined;
   ecritureOrchestration = true;
   return demanderOrchestration("POST", { active: !orchestrationConnue })
+    .then(relireEtatsEnFond)
     .finally(() => { ecritureOrchestration = false; });
 });
 
@@ -96,6 +97,7 @@ function montrerOrchestrateur(vu, choix) {
     elementOrchestrateur("accords-texte").value = vu.accords.join("\n");
   }
   montrerMessagesOrchestrateur(vu.messages);
+  montrerAValider(vu.active ? vu.messages.filter((m) => m.statut === "en_attente").length : 0);
   montrerSuiviOrchestrateur(vu);
   elementOrchestrateur("journal").innerHTML = vu.journal.map(ligneOrchestrateur).join("")
     || `<li class="aide">Rien encore.</li>`;

@@ -393,6 +393,16 @@
   #menu-configuration button:hover, #menu-configuration button:focus-visible { background: var(--surface-2); }
   /* L'entrée dont le panneau est ouvert se lit : coche et `aria-pressed`. */
   #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
+  /* Les messages de l'orchestrateur à valider : un nombre, de la teinte de « attend ».
+     Au coin de l'icône qui ouvre le menu, au bout de la ligne dans le menu. */
+  [data-a-valider]::before {
+    content: attr(data-a-valider); box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--warn); color: var(--bg); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  }
+  #bouton-configuration, #onglet-reglages { position: relative; }
+  #bouton-configuration[data-a-valider]::before { position: absolute; top: -7px; right: -7px; }
+  #onglet-reglages[data-a-valider]::before { position: absolute; top: 3px; left: calc(50% + 6px); }
+  #menu-configuration button[data-a-valider]::before { float: right; margin-left: var(--space-2); }
   /* Un module placé vit dans sa colonne : son entrée le dit (« · placé »), sans coche. */
   #menu-configuration button[data-etat="place"] { color: var(--text-muted); }
   /* Sans jeton (DESIGN §1 bis, étape 4) : le panneau d'appairage. */

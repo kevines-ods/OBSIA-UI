@@ -2721,6 +2721,11 @@ la retirer plutôt que de l'intégrer.
   en tours signés, la page les montre, modifiables, au module « Orchestrateur » ·
   `test_messages_orchestrateur.py` (vrais tours, faux modèle), quinze cassures sur
   quinze détectées ; la consigne ayant changé, `deepseek-flash` repassé au banc :
-  44 sur 44 aux trois passages. Limites : un message proposé ne s'annonce pas hors
-  du module ; à observateur, les gardes du code ne jouent pas, rien ne partant ;
-  aucun cas du banc ne mesure encore l'effet des refus et corrections.
+  44 sur 44 aux trois passages. Limites : à observateur, les gardes du code ne
+  jouent pas, rien ne partant ; aucun cas du banc ne mesure encore l'effet des refus et corrections.
+- 2026-12-29 · O6, suite · la pastille : le nombre de messages à valider sur
+  l'engrenage (l'onglet « Réglages » au téléphone) et sur l'entrée
+  « Orchestrateur ». Il arrive avec `GET /sessions` (`a_valider`), relu toutes les
+  12 s, et suit aussitôt un envoi ou un refus ; aucune à zéro ni orchestration
+  éteinte. Choix de l'utilisateur : pas de notification au téléphone pour commencer ·
+  cas dans `test_configuration_projet_page.py` et `test_messages_orchestrateur.py`.

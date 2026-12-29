@@ -336,6 +336,15 @@ class Guetteur:
                 restent.append(m)
         return restent
 
+    def a_valider(self) -> int:
+        """Combien de messages attendent la personne ; aucun, orchestration éteinte :
+        rien ne pourrait partir. Le menu relit ce nombre avec les conversations."""
+        try:
+            return sum(m["statut"] == "en_attente" for m in self.messages.lire()) if self.interrupteur.active() else 0
+        except OSError:
+            traceback.print_exc()
+            return 0
+
     def solder(self, message: dict) -> None:
         """Un message parti quitte le fichier pour le journal, une seule fois."""
         if self.messages.retirer(message["id"], "valide"):
