@@ -23,9 +23,10 @@ COMMANDES = {
     "vibe": [f"{PROGRAMMES}/vibe/bin/python", f"{PROGRAMMES}/vibe/bin/vibe-acp"],
     "opencode": [f"{PROGRAMMES}/bin/opencode", "acp"],
     "menage": ["/usr/bin/find", ".", "-mindepth", "1", "-delete"],
+    "ouvrir": [PYTHON, "-I", f"{LIBEXEC}/ouverture.py", "ouvrir", "."],
 }
 PERMISES = {"claude": {"CLAUDE_CODE_OAUTH_TOKEN"}, "vibe": {"VIBE_ENABLE_SUBAGENTS"},
-            "opencode": {"OPENCODE_CONFIG_CONTENT"}, "menage": set()}
+            "opencode": {"OPENCODE_CONFIG_CONTENT"}, "menage": set(), "ouvrir": set()}
 SECRET_MCP = re.compile(r"OBSIA_MCP_SECRET_[0-9]+")
 PRISE = re.compile(r"pont-[0-9a-f]{16}\.sock")
 SILENCE = {"DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",

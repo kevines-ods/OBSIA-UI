@@ -445,6 +445,8 @@ jobs:
           # Un agent isolé part sous son utilisateur Linux, par le lanceur ; réglée
           # mais inutilisable, l'isolation refuse — jamais un repli (Chromium).
           lancer python3 tests/test_isolation.py
+          # Une note écrite par un agent isolé reste modifiable par la personne, et l'inverse.
+          lancer python3 tests/test_ouvrir_les_notes.py
           # Les mêmes accès par dossier, tenus par l'interface pour les modèles directs.
           lancer python3 tests/test_acces_directs.py
           # En Autonome, une carte pour les seules actions importantes, avec sa raison.

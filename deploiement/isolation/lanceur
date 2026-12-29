@@ -22,7 +22,7 @@ SYSTEMCTL = "/usr/bin/systemctl"
 PYTHON = "/usr/bin/python3"
 
 UTILISATEURS = {"obsia-admin", "obsia-code", "obsia-notes", "obsia-lecture"}
-PROGRAMMES = {"claude", "vibe", "opencode", "claude-bac", "vibe-bac", "opencode-bac", "menage"}
+PROGRAMMES = {"claude", "vibe", "opencode", "claude-bac", "vibe-bac", "opencode-bac", "menage", "ouvrir"}
 IDENTIFIANT = re.compile(r"[0-9a-f]{24}")
 TRAVAIL = re.compile(r"travail-[A-Za-z0-9_]{4,32}")
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
@@ -190,6 +190,9 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
         refuser("utilisateur hors liste")
     if programme not in PROGRAMMES:
         refuser("programme hors liste")
+    # Rendre aux autres comptes ce que l'agent a écrit : seulement qui écrit, et là où il écrit.
+    if programme == "ouvrir" and (dossier != "coffre" or utilisateur == "obsia-lecture"):
+        refuser("ce programme demande le coffre, et un utilisateur qui y écrit")
     if dossier == "coffre":
         if programme == "menage" or programme.endswith("-bac"):
             refuser("ce programme demande un dossier de travail")

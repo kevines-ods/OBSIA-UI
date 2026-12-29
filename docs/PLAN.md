@@ -2233,6 +2233,21 @@ le borne. L'interface lui applique donc elle-même les règles.
 
 *Hors périmètre* : les agents ACP non isolés, les serveurs MCP http, les écrans.
 
+## Tranche « une note reste modifiable par les deux comptes » (2026-12-29)
+
+Origine : un fichier écrit à part puis renommé, ou déplacé, garde des droits étroits.
+Écrit par un agent isolé, il serait illisible pour la personne, et l'inverse.
+
+- [x] L'installation ouvre les dossiers du coffre, hors des murs, aux utilisateurs qui y
+  écrivent, et garde l'état d'avant ; `retirer.sh` le défait — `test_ouvrir_les_notes`.
+- [x] Les droits se rendent avant et après chaque réponse, à l'arrêt de l'agent et avant
+  un commit — `test_isolation`, `test_commiter`.
+- [x] Aucun lien suivi, aucun mur ouvert ; un fichier réservé (mode 600) le reste.
+- [x] Le lanceur ne l'accepte que sur le coffre, pour un utilisateur qui y écrit.
+- [ ] Sur la machine installée : une note de l'agent se modifie depuis Obsidian, et l'inverse.
+
+*Hors périmètre* : marquer un message traité, la carte des tâches planifiées.
+
 ## Chantier « les permissions en trois niveaux » (planifié le 2026-12-27)
 
 Cadrage : US-126 à US-133, critères 20 à 26, « Les permissions en trois niveaux »

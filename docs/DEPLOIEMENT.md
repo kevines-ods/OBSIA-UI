@@ -255,6 +255,14 @@ Les dossiers des tâches planifiées, du courrier et des skills personnels sont 
 manquent, sinon l'agent ne part pas. Un autre nom fermé qui n'existe pas encore au départ
 de l'agent n'est pas protégé par ces murs ; l'outil `commiter` le refuse.
 
+**Une note reste modifiable par les deux comptes.** Pour un utilisateur qui écrit,
+`installer.sh` ajoute ses droits aux dossiers ouverts du coffre, hors des murs, et garde
+l'état d'avant dans `~/.local/share/obsia-ui/droits-du-coffre-<date>.acl`. Un fichier écrit à
+part puis renommé, ou déplacé, perd ces droits : l'interface les rend avant et après chaque
+réponse, à l'arrêt de l'agent, à son propre démarrage et avant un commit (`obsia_ui/ouverture.py`). Un fichier que la
+personne s'est réservé (mode 600) reste fermé à l'agent. `retirer.sh` rend les notes de
+l'agent à la personne et ôte ses droits.
+
 **Les accès par dossier** : `acces.json`, au dossier de données de l'interface, réserve un
 dossier du coffre à un groupe d'agents (`obsia_ui/acces.py` en donne la forme ; pas encore
 d'écran). Trois niveaux : `ecrit`, `lit`, `cache`. Une règle vaut pour tout le dossier et ne

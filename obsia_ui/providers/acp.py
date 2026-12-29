@@ -486,6 +486,8 @@ class AcpProvider(Fournisseur):
         # vrai — le serveur garde le fournisseur d'une conversation. Mesuré le
         # 2026-10-23 : un processus par tour ne gardait **rien** du tour d'avant
         # et repayait tout le bloc fixe du harness à chaque message.
+        if self.isolement is not None:
+            self.isolement.avant_le_tour()
         cnx = self._cnx
         if cnx is not None and cnx["processus"].poll() is not None:
             self.fermer()
@@ -953,6 +955,8 @@ class AcpProvider(Fournisseur):
                 cnx["tour_en_cours"] = ""
             if not (fini and self.persistante):
                 self.fermer()
+            elif self.isolement is not None:
+                self.isolement.apres_le_tour()
 
     def nouveau_tour(self) -> None:
         """Phase 29 : oublie l'arrêt du tour précédent — appelé par le serveur
@@ -983,6 +987,8 @@ class AcpProvider(Fournisseur):
             if self.isolement is not None:
                 self.isolement.arreter(cnx["processus"])
             self._arreter(cnx["processus"])
+            if self.isolement is not None:
+                self.isolement.apres_le_tour()
 
     @property
     def vivant(self) -> bool:

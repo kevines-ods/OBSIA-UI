@@ -92,6 +92,7 @@ class McpMixin:
                 utilisateur = isolation.utilisateur_affiche(agent)
                 if not utilisateur:
                     return f"Refusé : l'agent « {agent} » n'est pas isolé.", True
+                isolation.ouvrir_ses_notes(utilisateur, self.deps.config.dossier_donnees)
                 return commiter.commiter(coffre, arguments.get("chemins"), arguments.get("message"), agent,
                                          commiter.lecteur_de(utilisateur)), False
             except commiter.Refus as exc:
