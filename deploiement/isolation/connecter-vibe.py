@@ -8,7 +8,7 @@ import sys
 from vibe.setup.auth.api_key_persistence import persist_api_key, resolve_api_key_provider
 from vibe.setup.auth.browser_sign_in import BrowserSignInService
 from vibe.setup.auth.http_browser_sign_in_gateway import HttpBrowserSignInGateway
-from vibe.setup.onboarding.context import OnboardingContext
+from vibe.setup.auth.onboarding_context import OnboardingContext
 
 
 async def connecter(fournisseur):
