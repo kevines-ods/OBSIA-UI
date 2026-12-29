@@ -144,12 +144,14 @@ DOMAINES = {
                 # O4a : l'interrupteur de l'orchestration.
                 "_get_orchestration", "_post_orchestration",
                 # O4b : le modèle de l'orchestrateur et son journal.
-                "_get_orchestrateur", "_post_orchestrateur", "_fournisseurs_de_l_orchestrateur"},
+                "_get_orchestrateur", "_post_orchestrateur", "_fournisseurs_de_l_orchestrateur", "_vue_orchestrateur"},
+    # O6 (US-118) : les messages de l'orchestrateur, tranchés en lot, et leur départ.
+    "messages": {"_post_messages_orchestrateur", "_trancher_message", "_rendre_si_empeche", "_envoyer_message", "_attendre_et_envoyer"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
 ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "BornesMixin", "VersionsMixin",
-         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "ProjetsMixin", "DemandesMixin",
+         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "ProjetsMixin", "MessagesMixin", "DemandesMixin",
          "RelaisMixin", "MiseAJourMixin", "TestsMixin"]
 
 racine = tempfile.mkdtemp(prefix="obsia-domaines-")
@@ -226,7 +228,7 @@ try:
     # → 160 : l'interrupteur de l'orchestration (O4a, 2026-12-28).
     # → 163 : le modèle et le journal de l'orchestrateur (O4b, 2026-12-28).
     # → 164 : les deux accords d'une tâche planifiée proposée (2026-12-29).
-    verifier("les 164 méthodes du gestionnaire sont toutes réparties", len(tout) == 164, len(tout))
+    verifier("les 170 méthodes du gestionnaire sont toutes réparties", len(tout) == 170, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

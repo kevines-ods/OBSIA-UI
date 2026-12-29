@@ -749,6 +749,16 @@
   #orchestrateur-suivi .ligne-suivi > span { display: block; }
   #orchestrateur-suivi .ligne-suivi .nom { font-weight: 600; }
   #orchestrateur-suivi button.ligne-suivi:hover .nom, #orchestrateur-suivi button.ligne-suivi:focus-visible .nom { color: var(--accent); }
+  /* O6 : les messages à valider, cases et boutons à la taille du doigt. */
+  #orchestrateur-messages-liste { list-style: none; margin: var(--space-2) 0; padding: 0; }
+  #orchestrateur-messages-liste > li { padding: var(--space-2) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  #orchestrateur-messages-liste textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+  #orchestrateur-messages-liste .texte { margin: 4px 0; white-space: pre-wrap; }
+  #orchestrateur-messages .case-message:not([hidden]) { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+  #orchestrateur-messages .case-message input { flex: none; width: 20px; height: 20px; margin: 0; }
+  #orchestrateur-messages .note-message { margin: 4px 0; font-weight: 600; }
+  #orchestrateur-messages .gestes-messages:not([hidden]) { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  #orchestrateur-messages .gestes-messages button { min-height: 44px; }
   #orchestrateur-journal { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
   #orchestrateur-journal > li { padding: var(--space-2) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
   #orchestrateur-journal .texte { margin: 4px 0; white-space: pre-wrap; }

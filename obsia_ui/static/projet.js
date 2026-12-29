@@ -184,10 +184,10 @@ function rendreSeuil() {
       </details>`;
 }
 
-// O4a (US-117) : l'orchestrateur du projet. Les niveaux « prudent » et
-// « autonome » s'ajouteront avec les tranches qui les livrent.
+// O4a (US-117) : l'orchestrateur du projet. Le niveau « autonome »
+// s'ajoutera avec la tranche qui le livre.
 const CHAMPS_ORCHESTRATEUR = ["niveau", "priorite", "carnets_actifs_max"];
-const NIVEAUX_ORCHESTRATEUR = { non_suivi: "Non suivi", observateur: "Observateur" };
+const NIVEAUX_ORCHESTRATEUR = { non_suivi: "Non suivi", observateur: "Observateur", prudent: "Prudent" };
 
 function mentionEteinte(effet) {
   return orchestrationActive ? "" : `<p class="aide orchestration-eteinte" role="status">Orchestration éteinte au menu Configuration : ${effet}. Ce réglage est gardé.</p>`;
@@ -198,7 +198,7 @@ function rendreOrchestrateur() {
   return `
       <details class="section-projet" data-section-projet="orchestrateur"${sectionsOuvertes.has("orchestrateur") ? " open" : ""}>
         <summary>Orchestrateur</summary>
-        <p class="aide">Observateur : l'orchestrateur lit les carnets du projet et montre ce qu'il enverrait, sans rien envoyer. Il lui faut un modèle : Configuration, « Orchestrateur ».</p>
+        <p class="aide">Observateur : l'orchestrateur lit les carnets du projet et montre ce qu'il enverrait, sans rien envoyer. Prudent : ses messages attendent votre accord, et ne partent qu'une fois validés. Il lui faut un modèle : Configuration, « Orchestrateur ».</p>
         ${mentionEteinte("aucun projet n'est suivi")}
         <form class="seuil-projet orchestrateur-projet" data-orchestrateur-du-projet>
           <label for="orchestrateur-niveau">Niveau</label>

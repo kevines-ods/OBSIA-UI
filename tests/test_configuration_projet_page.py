@@ -157,7 +157,7 @@ def juger(vu, ids):
     o = vu.get("orchestrateur") or {}
     r = o.get("releves") or {}
     verifier("8. l'orchestrateur : non suivi, priorité 0, sans limite ; seuls les niveaux livrés se choisissent",
-             (r.get("avant") or {}).get("valeurs") == ["non_suivi", "0", ""] and r["avant"].get("niveaux") == ["non_suivi", "observateur"], r.get("avant"))
+             (r.get("avant") or {}).get("valeurs") == ["non_suivi", "0", ""] and r["avant"].get("niveaux") == ["non_suivi", "observateur", "prudent"], r.get("avant"))
     verifier("8. … réglé en un envoi, le sous-menu restant ouvert, et gardé par le serveur",
              (r.get("regle") or {}).get("valeurs") == ["observateur", "4", "2"] and r["regle"].get("ouvert")
              and o.get("serveur") == ["observateur", 4, 2], o)
@@ -228,6 +228,31 @@ def juger(vu, ids):
              m.get("accordsServeur") == ["Lancer les tests.", "<b>Autre</b>"] and m.get("accordsRendus") == "Lancer les tests.\n<b>Autre</b>"
              and m.get("accordsSaisie") == "saisie en cours" and m.get("accordsRelu") is True,
              str([m.get(k) for k in ("accordsServeur", "accordsRendus", "accordsSaisie", "accordsRelu")]))
+    # -- O6 (US-118, US-119) : les messages à valider ----------------------------------------
+    e = m.get("messages") or {}
+    lignes = e.get("lignes") or [{}] * 4
+    verifier("13. aucun message : la page le dit, sans bouton",
+             "Aucun message à valider" in str(m.get("messagesVides")) and not (m.get("messagesVides") or {}).get("gestes", True), m.get("messagesVides"))
+    verifier("13. chaque message : son carnet, sa cause, son texte modifiable ; rien n'est coché d'avance, sans HTML venu d'ailleurs",
+             len(lignes) == 4 and "<img src=x>" in lignes[0].get("texte", "") and lignes[0].get("champ") == "Texte un" and "Cause <b>un</b>" in lignes[0]["texte"]
+             and [x.get("coche") for x in lignes] == [False, False, False, None] and e.get("images") == 0 and e.get("gestes") and e.get("tous"), e)
+    verifier("13. … un message revenu dit pourquoi ; un message validé attend, sans case",
+             "Vous avez arrêté" in lignes[1].get("texte", "") and "Validé" in lignes[3].get("texte", "") and lignes[3].get("champ") is None, e)
+    verifier("13. rien de coché : rien ne part, et la page dit quoi faire",
+             "Cochez" in (m.get("messagesSansChoix") or {}).get("etat", "") and len(m["messagesSansChoix"]["lignes"]) == 4, m.get("messagesSansChoix"))
+    verifier("13. actualiser garde la case et le texte en cours",
+             [(x["coche"], x["champ"]) for x in (m.get("messagesRelus") or {}).get("lignes", [])][1:3] == [(True, "Texte deux"), (False, "Réécrit")], m.get("messagesRelus"))
+    verifier("13. refuser la sélection ne retire qu'elle", (m.get("messagesRefuse") or {}).get("etat") == "1 refusé"
+             and [x["champ"] for x in m["messagesRefuse"]["lignes"]] == ["Texte un", "Réécrit", None], m.get("messagesRefuse"))
+    verifier("13. tout sélectionner puis envoyer : un lot, le texte réécrit et lui seul joint",
+             m.get("lotEnvoye") == {"decisions": [{"id": "un", "decision": "envoyer"}, {"id": "trois", "decision": "envoyer", "texte": "Réécrit"}]}, m.get("lotEnvoye"))
+    verifier("13. … le résultat se dit, avec sa raison", "2 non remis" in (m.get("messagesFinis") or {}).get("etat", "") and "conversation" in m["messagesFinis"]["etat"], m.get("messagesFinis"))
+    verifier("13. … et le journal garde refus, raison et texte d'origine",
+             len(m.get("journalTranche") or []) == 3 and "Non remis" in m["journalTranche"][0] and "Proposé : Texte trois" in m["journalTranche"][0] and "Refusé" in m["journalTranche"][2], m.get("journalTranche"))
+    b = m.get("bulle") or {}
+    verifier("13. au fil, la relance est signée « Orchestrateur », avec sa cause",
+             b.get("nom") == "message de l'orchestrateur" and all(x in b.get("texte", "") for x in ("Orchestrateur", "<img src=x>", "Étape faite", "étape commitée", "prudent")) and b.get("images") == 0, b)
+    verifier("13. téléphone : cases et boutons se touchent sur 44 px", m.get("telephoneMessages") and all(x >= 44 for x in m["telephoneMessages"]), m.get("telephoneMessages"))
     verifier("11. téléphone : le module tient dans la largeur", m.get("deborde") is False, m.get("deborde"))
 
     # -- 4. ce qui casse -------------------------------------------------------------

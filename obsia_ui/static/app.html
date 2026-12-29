@@ -157,12 +157,24 @@
        données ; la page ne la relit jamais — elle n'en montre que les quatre
        derniers caractères, et le champ se vide après l'envoi. -->
   <!-- Configuration → Orchestrateur (O4b, US-116) : son modèle, choisi comme
-       celui d'une version d'agent, et ce qu'il propose. Rien n'est envoyé. -->
+       celui d'une version d'agent, ce qu'il propose, et les messages à valider
+       des projets au niveau prudent (O6, US-118) : sans clic, rien ne part. -->
   <div id="orchestrateur" class="panel" style="display:none;">
-    <div class="panel-head">Orchestrateur — ce qu'il proposerait, sans rien envoyer</div>
+    <div class="panel-head">Orchestrateur — ce qu'il propose à vos agents</div>
     <div class="panel-body">
-      <p class="aide">Il lit les carnets des projets réglés sur « Observateur » (page du projet, « Orchestrateur ») quand une étape est commitée, qu'une conversation attend ou échoue, que l'agent finit par une question, ou qu'un carnet se clôt.</p>
+      <p class="aide">Il lit les carnets des projets réglés sur « Observateur » ou « Prudent » (page du projet, « Orchestrateur ») quand une étape est commitée, qu'une conversation attend ou échoue, que l'agent finit par une question, ou qu'un carnet se clôt. Aucun message ne part sans votre accord.</p>
       <p class="aide" id="orchestrateur-etat" role="status"></p>
+      <!-- O6 (US-118) : les messages des projets au niveau prudent, tranchés en lot. -->
+      <form id="orchestrateur-messages">
+        <h3>Messages à valider</h3>
+        <label class="case-message" id="orchestrateur-tous-ligne" hidden><input type="checkbox" id="orchestrateur-tous"> Tout sélectionner</label>
+        <ul id="orchestrateur-messages-liste"></ul>
+        <p class="aide" id="orchestrateur-messages-etat" role="status"></p>
+        <div class="gestes-messages" id="orchestrateur-gestes" hidden>
+          <button class="accent" type="submit" value="envoyer">Envoyer la sélection</button>
+          <button type="submit" value="refuser">Refuser la sélection</button>
+        </div>
+      </form>
       <form id="orchestrateur-modele">
         <label for="orchestrateur-outil">Fournisseur</label>
         <select id="orchestrateur-outil"></select>
@@ -171,7 +183,7 @@
         <select id="orchestrateur-choix"></select>
         <input id="orchestrateur-libre" aria-label="Nom du modèle" placeholder="nom du modèle" autocomplete="off" maxlength="200" hidden>
         <p class="aide" id="orchestrateur-modeles-etat" aria-live="polite"></p>
-        <p class="aide" id="orchestrateur-en-ligne" hidden>Modèle en ligne : à chaque point clé, les titres, projets, agents, états et étapes en cours de vos carnets suivis (40 carnets au plus), la priorité du projet et si le carnet est actif, avec le nom de fichier et la dernière entrée du carnet concerné, la fin de la dernière réponse de son agent et vos accords permanents, partent chez ce fournisseur. Les valeurs à forme de secret sont masquées ; les adresses et les noms internes, non.</p>
+        <p class="aide" id="orchestrateur-en-ligne" hidden>Modèle en ligne : à chaque point clé, les titres, projets, agents, états et étapes en cours de vos carnets suivis (40 carnets au plus), la priorité du projet et si le carnet est actif, avec le nom de fichier et la dernière entrée du carnet concerné, la fin de la dernière réponse de son agent, vos accords permanents et les derniers messages que vous avez refusés ou réécrits, partent chez ce fournisseur. Les valeurs à forme de secret sont masquées ; les adresses et les noms internes, non.</p>
         <button class="accent" type="submit">Enregistrer</button>
       </form>
       <!-- O5 : ce que la personne a déjà accepté une fois pour toutes. -->
@@ -190,7 +202,7 @@
         <p class="aide" id="orchestrateur-file-etat"></p>
         <ol id="orchestrateur-file"></ol>
       </div>
-      <h3>Propositions</h3>
+      <h3>Journal</h3>
       <ul id="orchestrateur-journal"></ul>
     </div>
   </div>

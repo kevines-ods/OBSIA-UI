@@ -555,12 +555,19 @@ function rendreTour(tour, index, agentSession) {
   // Il vient d'un autre agent, par la boîte, et la bulle le nomme pour ce qu'il
   // est — sinon la personne lirait « sous-agent » là où personne n'a délégué.
   const courrier = reveil && Array.isArray(reveil.courrier) ? reveil.courrier : null;
-  const quiReveil = courrier
+  // O6 (US-119) : une relance de l'orchestrateur est signée, jamais confondue
+  // avec un message de la personne ni avec un compte rendu.
+  const relance = reveil && reveil.orchestrateur && typeof reveil.orchestrateur === "object" ? reveil.orchestrateur : null;
+  const quiReveil = relance
+    ? `Orchestrateur · ${relance.corrige ? "réécrit et validé" : "validé"} par vous${heure ? ` · ${heure}` : ""}`
+    : courrier
     ? `Courrier reçu · ${courrier.length} message${courrier.length > 1 ? "s" : ""}${heure ? ` · ${heure}` : ""}`
     : reveil
       ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
       : "";
-  const etiquetteReveil = courrier
+  const etiquetteReveil = relance
+    ? "message de l'orchestrateur"
+    : courrier
     ? `courrier reçu : ${courrier.length} message${courrier.length > 1 ? "s" : ""}`
     : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`;
   // Un tour qui porte un `affichage` montre la demande de la personne, jamais
@@ -573,6 +580,11 @@ function rendreTour(tour, index, agentSession) {
         + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`
       : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
         + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`)
+    : relance
+    ? `<div class="bulle-reveil" role="group" aria-label="${attribut(etiquetteReveil)}"><div class="qui">${quiReveil}</div>`
+      + `<div class="bulle-texte">${echapper(String(relance.texte || ""))}</div>`
+      + `<div class="aide">Pourquoi : ${echapper(String(relance.cause || ""))} (${echapper(EVENEMENTS_ORCHESTRATEUR[relance.evenement] || String(relance.evenement || ""))}, niveau ${echapper(String(relance.niveau || ""))})</div>`
+      + `</div>`
     : reveil
     ? `<div class="bulle-reveil" role="group" aria-label="${attribut(etiquetteReveil)}"><div class="qui">${quiReveil}</div>`
       // 2026-11-18 : le message remis à l'agent recopie la tâche, déjà portée
