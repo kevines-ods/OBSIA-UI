@@ -133,7 +133,7 @@ def ouvrir(coffre: str, aussi_prives: bool = True) -> int:
         actuelle = lire(entree, ACCES) or _du_mode(etat.st_mode)
         # Comme à la création : pas d'exécution sur un fichier qui n'en a pas.
         borne = 7 if dossier or etat.st_mode & 0o100 else 6
-        promise_ici = {cle: droits & borne if cle[0] in (MASQUE, AUTRES) else droits
+        promise_ici = {cle: droits & borne if cle[0] in (GROUPE_DU_FICHIER, MASQUE, AUTRES) else droits
                        for cle, droits in promise.items() if cle[0] != MOI}
         changees += _changer(entree, ACCES, actuelle, _joindre(actuelle, promise_ici))
         if dossier:

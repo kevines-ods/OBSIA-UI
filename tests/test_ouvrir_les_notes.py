@@ -116,6 +116,17 @@ ouverture.ouvrir(COFFRE)
 apres = tout(COFFRE)
 verifier("une passe de plus ne change rien", ouverture.ouvrir(COFFRE) == 0 and tout(COFFRE) == apres)
 
+# Un dossier qui ne promet rien à un compte nommé n'a pas de masque : le groupe se borne lui-même.
+sans_masque = f"{T}/autre/SAVOIRS"
+os.makedirs(sans_masque)
+fd = os.open(sans_masque, os.O_RDONLY)
+ouverture.ecrire(fd, ouverture.DEFAUT, ouverture._du_mode(0o775))
+os.close(fd)
+os.rename(ecrire(f"{T}/groupe.md"), f"{sans_masque}/groupe.md")
+ouverture.ouvrir(f"{T}/autre")
+verifier("le groupe non plus ne gagne pas l'exécution", os.stat(f"{sans_masque}/groupe.md").st_mode & 0o111 == 0,
+         oct(os.stat(f"{sans_masque}/groupe.md").st_mode))
+
 # ------------------------------------------------------------ 2. liens et murs
 dehors = ecrire(f"{T}/dehors.md", 0o600)
 os.makedirs(f"{T}/dossier-dehors", 0o700)

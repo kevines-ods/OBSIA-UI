@@ -331,6 +331,9 @@ def arreter_les_restants(dossier_donnees: str) -> int:
         for dossier in glob.glob(os.path.join(
                 RENCONTRE, utilisateur, f"travail-{_instance(dossier_donnees)}_*")):
             ranger(dossier, utilisateur)
+        # Tuée net, l'interface n'a pas rendu ce que l'agent venait d'écrire.
+        if utilisateur != "obsia-lecture":
+            ouvrir_ses_notes(utilisateur, dossier_donnees)
     return arretes
 
 

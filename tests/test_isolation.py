@@ -16,6 +16,7 @@ il se prouve sur une machine installée, pas en CI.
 Usage : python3 tests/test_isolation.py
 """
 import contextlib
+import glob
 import http.client
 import io
 import json
@@ -310,6 +311,23 @@ poser(f"{T}/root/bin/userdel", f"#!/bin/bash\necho \"$*\" >> {T}/root/supprimes\
 poser(f"{T}/root/etc/obsia-ui/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": [U]}), 0o644)
 r = script_root("installer.sh", COFFRE, "obsia-code", coupe="for outil in")
 verifier("ajouter un utilisateur garde ceux déjà installés", r.stdout.split() == ["obsia-code", U], r)
+# Les droits du coffre se relèvent avant toute installation ; l'échec n'a rien changé.
+poser(f"{T}/root/bin/getent", f"#!/bin/bash\necho 'x:x:1:1::{T}/maison-x:/bin/bash'\n")
+poser(f"{T}/root/bin/sudo", '#!/bin/bash\nshift 3\nexec "$@"\n')
+for nom in ("bwrap", "systemd-run", "visudo", "node"):
+    poser(f"{T}/root/bin/{nom}", "#!/bin/bash\n")
+for code, dit in ((1, "refuse"), (0, "garde")):
+    poser(f"{T}/root/bin/getfacl", f"#!/bin/bash\necho '# file: .'\nexit {code}\n")
+    r = script_root("installer.sh", COFFRE, "obsia-notes", coupe='echo "1/5')
+    releves = glob.glob(f"{T}/maison-x/.local/share/obsia-ui/droits-du-coffre-*.acl")
+    if code:
+        verifier("droits non relevés : l'installation s'arrête avant son premier geste",
+                 r.returncode == 1 and "rien n'est installé" in r.stderr and not r.stdout, r)
+        for c in releves:
+            os.unlink(c)
+    else:
+        verifier("droits relevés, lisibles du seul compte, avant le premier geste", r.returncode == 0 and len(releves) == 1
+                 and lignes_de(releves[0]) == ["# file: ."] and os.stat(releves[0]).st_mode & 0o077 == 0, (r, releves))
 r = script_root("retirer.sh")
 verifier("retirer garde les comptes", r.returncode == 0 and not os.path.exists(f"{T}/root/supprimes"), r)
 r = script_root("retirer.sh", "--utilisateurs")
@@ -692,6 +710,16 @@ try:
 finally:
     isolation.subprocess.run = garde_run
 verifier("au démarrage, seuls les agents laissés par cette interface s'arrêtent", arretes == [mienne], arretes)
+garde_ouvrir, garde_reglage, rendues = isolation.ouvrir_ses_notes, os.environ[isolation.REGLAGE], []
+isolation.subprocess.run, isolation.ouvrir_ses_notes = faux_run, lambda u, d: rendues.append((u, d, len(arretes)))
+os.environ[isolation.REGLAGE] = f"{U},obsia-notes"
+arretes.clear()
+try:
+    isolation.arreter_les_restants(DONNEES)
+finally:
+    isolation.subprocess.run, isolation.ouvrir_ses_notes = garde_run, garde_ouvrir
+    os.environ[isolation.REGLAGE] = garde_reglage
+verifier("… puis les notes de qui écrit sont rendues, une fois l'agent arrêté", rendues == [("obsia-notes", DONNEES, 1)], rendues)
 
 
 # ----------------------------------------------------------- 6. par l'interface

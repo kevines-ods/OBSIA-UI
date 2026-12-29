@@ -40,6 +40,15 @@ MAISON=$(getent passwd "$COMPTE" | cut -d: -f6)
 # Les programmes tels que le compte de l'interface les voit.
 sien() { sudo -u "$COMPTE" -H bash -lc "$1"; }
 
+# Avant tout changement : l'état des droits du coffre, si un utilisateur y écrira. Relevé
+# en root, en lecture seule et sans suivre de lien : un dossier fermé au compte passe aussi.
+SAUVE=
+for u in "$@"; do [ "$u" = obsia-lecture ] || SAUVE="$MAISON/.local/share/obsia-ui/droits-du-coffre-$(date +%Y%m%d-%H%M%S).acl"; done
+if [ -n "$SAUVE" ]; then
+    (cd "$COFFRE" && getfacl -RP .) | sudo -u "$COMPTE" -H bash -c 'umask 077; mkdir -p "$(dirname "$1")"; cat > "$1"' _ "$SAUVE" \
+        || arret "Les droits du coffre n'ont pas pu être relevés : rien n'est installé ni changé."
+fi
+
 echo "1/5 programmes, dans $OPT"
 PONT=$(ls -dt "$MAISON"/.local/share/obsia-ui/donnees/npm-claude/_npx/*/node_modules/@agentclientprotocol/claude-agent-acp \
               "$MAISON"/.npm/_npx/*/node_modules/@agentclientprotocol/claude-agent-acp 2>/dev/null | head -1 || true)
@@ -85,13 +94,10 @@ for u in "$@"; do
 done
 
 # Qui écrit dans le coffre y reçoit ses droits, posés sous le compte de l'interface et
-# jamais en root : les noms du coffre viennent des agents. L'état d'avant est gardé.
+# jamais en root : les noms du coffre viennent des agents.
 ECRIVENT=()
 for u in "$@"; do [ "$u" = obsia-lecture ] || ECRIVENT+=("$(id -u "$u")"); done
 if [ ${#ECRIVENT[@]} -gt 0 ]; then
-    SAUVE="$MAISON/.local/share/obsia-ui/droits-du-coffre-$(date +%Y%m%d-%H%M%S).acl"
-    sudo -u "$COMPTE" -H bash -c 'umask 077; mkdir -p "$(dirname "$2")"; cd "$1" && getfacl -RP . > "$2"' _ "$COFFRE" "$SAUVE" \
-        || arret "Les droits du coffre n'ont pas pu être relevés : rien n'y est changé."
     N=$(sudo -u "$COMPTE" /usr/bin/python3 -I "$LIB/ouverture.py" poser "$COFFRE" "$(id -u "$COMPTE")" "${ECRIVENT[@]}") \
         || arret "Les droits du coffre n'ont pas pu être posés."
     echo "    coffre ouvert en écriture ($N droits changés) ; l'état d'avant : $SAUVE"
