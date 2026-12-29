@@ -33,7 +33,8 @@ Routes :
                                   projets suivis, la file d'attente et son
                                   journal (US-116, US-117) ; rien n'est envoyé
   POST /orchestrateur             choisit son modèle : {"outil", "modele"} —
-                                  outil vide : aucun, et aucun cycle
+                                  outil vide : aucun, et aucun cycle ; ou règle
+                                  ses accords permanents : {"accords": [...]}
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement

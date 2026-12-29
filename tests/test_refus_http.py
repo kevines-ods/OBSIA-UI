@@ -279,6 +279,7 @@ GESTES_ATTENDUS = [
     # Relecture 2026-12-09 : ouvrir « Options » relit le choix — local.
     "nouvelle-options:toggle",
     # O4c : ouvrir la conversation ou les réglages d'un projet — gestes locaux.
+    "orchestrateur-accords:submit",
     "orchestrateur-file:click",
     "orchestrateur-modele:submit",
     "orchestrateur-outil:change",

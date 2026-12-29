@@ -291,6 +291,16 @@ try {
   await choisirOutil("enregistre:lointain", `document.getElementById("orchestrateur-libre")?.hidden === false`);
   module.lointain = await etatModule();
   module.annonce = await evaluer(`document.getElementById("orchestrateur-en-ligne").textContent`);
+  const accords = () => evaluer(`document.getElementById("orchestrateur-accords-texte")?.value ?? null`);
+  module.accordsDepart = await accords();
+  await evaluer(`(() => { const t = document.getElementById("orchestrateur-accords-texte"); if (!t) return; t.value = " Lancer les tests. \\n\\n<b>Autre</b>"; document.getElementById("orchestrateur-accords").requestSubmit(); })()`);
+  await attendre(400);
+  module.accordsRendus = await accords();
+  module.accordsServeur = await evaluer(`appel("GET", "/orchestrateur").then((r) => r.accords)`);
+  await evaluer(`(() => { const t = document.getElementById("orchestrateur-accords-texte"); if (t) t.value = "saisie en cours"; })()`);
+  await clic("#orchestrateur-relire");
+  await attendre(400);
+  module.accordsSaisie = await accords();
   await ecran(390, 844, true);
   module.deborde = await evaluer(`document.documentElement.scrollWidth > innerWidth`);
   module.telephone = await evaluer(`[...document.querySelectorAll("#orchestrateur select, #orchestrateur input, #orchestrateur button")].map((x) => x.getBoundingClientRect().height).filter(Boolean)`);

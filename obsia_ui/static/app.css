@@ -736,10 +736,12 @@
   /* O4b : le modèle de l'orchestrateur, puis ses propositions. */
   #orchestrateur .panel-body { white-space: normal; }
   #orchestrateur-etat { margin: var(--space-2) 0; font-weight: 600; }
-  #orchestrateur-modele { display: grid; gap: var(--space-2); }
+  :is(#orchestrateur-modele, #orchestrateur-accords) { display: grid; gap: var(--space-2); }
+  #orchestrateur-accords { margin-top: var(--space-3); }
+  #orchestrateur-accords textarea { width: 100%; box-sizing: border-box; resize: vertical; }
   #orchestrateur-modele :is(select, input) { width: 100%; box-sizing: border-box; min-height: 44px; }
   #orchestrateur-modele [hidden] { display: none; }
-  #orchestrateur-modele button, #orchestrateur-relire { min-height: 44px; justify-self: start; }
+  :is(#orchestrateur-modele, #orchestrateur-accords) button, #orchestrateur-relire { min-height: 44px; justify-self: start; }
   #orchestrateur-relire { margin-top: var(--space-3); }
   :is(#orchestrateur-projets, #orchestrateur-file) { margin: var(--space-2) 0; padding: 0; list-style: none; }
   :is(#orchestrateur-projets, #orchestrateur-file) > li { border-top: 1px solid var(--border); overflow-wrap: anywhere; }

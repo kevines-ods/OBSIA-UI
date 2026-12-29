@@ -70,7 +70,7 @@ boutonOrchestration.addEventListener("click", (e) => {
 let outilsOrchestrateur = [];
 let moteurOrchestrateur = { outil: "", modele: "" };
 const elementOrchestrateur = (nom) => document.getElementById(`orchestrateur-${nom}`);
-const EVENEMENTS_ORCHESTRATEUR = { etape: "étape commitée", attente: "conversation en attente", erreur: "conversation en erreur", carnet_clos: "carnet clos" };
+const EVENEMENTS_ORCHESTRATEUR = { etape: "étape commitée", attente: "conversation en attente", erreur: "conversation en erreur", question: "question de l'agent", carnet_clos: "carnet clos" };
 
 function chargerOrchestrateur() {
   return tenter(async () => {
@@ -93,6 +93,7 @@ function montrerOrchestrateur(vu, choix) {
     elementOrchestrateur("outil").innerHTML = `<option value="">Aucun — l'orchestrateur ne tourne pas</option>`
       + vu.outils.map((o) => `<option value="${attribut(o.id)}">${echapper(o.nom)}${o.en_ligne ? " (en ligne)" : " (local)"}</option>`).join("");
     elementOrchestrateur("outil").value = vu.outils.some((o) => o.id === outil) ? outil : "";
+    elementOrchestrateur("accords-texte").value = vu.accords.join("\n");
   }
   montrerSuiviOrchestrateur(vu);
   elementOrchestrateur("journal").innerHTML = vu.journal.map(ligneOrchestrateur).join("")
@@ -181,4 +182,13 @@ elementOrchestrateur("modele").addEventListener("submit", (e) => {
   const outil = elementOrchestrateur("outil").value;
   const modele = elementOrchestrateur("choix").hidden ? elementOrchestrateur("libre").value : elementOrchestrateur("choix").value;
   return tenter(async () => montrerOrchestrateur(await appel("POST", "/orchestrateur", { outil, modele: outil ? modele : "" }), false));
+});
+elementOrchestrateur("accords").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const champ = elementOrchestrateur("accords-texte");
+  return tenter(async () => {
+    const vu = await appel("POST", "/orchestrateur", { accords: champ.value.split("\n") });
+    montrerOrchestrateur(vu, false);
+    champ.value = vu.accords.join("\n");
+  });
 });
