@@ -221,7 +221,13 @@ def juger(vu, ids):
     verifier("11. toucher un projet ouvre ses réglages d'orchestrateur",
              m.get("pageDuProjet") == {"nom": "alpha", "ouvert": True, "niveau": "observateur"}, m.get("pageDuProjet"))
     verifier("11. l'annonce d'un modèle en ligne nomme aussi la priorité, l'état actif et le nombre de carnets",
-             all(x in (m.get("annonce") or "") for x in ("priorité", "actif", "40 carnets")), m.get("annonce"))
+             all(x in (m.get("annonce") or "") for x in ("priorité", "actif", "40 carnets", "dernière réponse", "accords")), m.get("annonce"))
+    verifier("12. les accords permanents de départ se montrent, un par ligne",
+             (m.get("accordsDepart") or "").split("\n") == ["Lancer la relecture d'une PR par le contradicteur.", "Corriger les constats vérifiés de cette relecture."], m.get("accordsDepart"))
+    verifier("12. … s'enregistrent, nettoyés, et l'actualisation n'efface pas une saisie en cours",
+             m.get("accordsServeur") == ["Lancer les tests.", "<b>Autre</b>"] and m.get("accordsRendus") == "Lancer les tests.\n<b>Autre</b>"
+             and m.get("accordsSaisie") == "saisie en cours" and m.get("accordsRelu") is True,
+             str([m.get(k) for k in ("accordsServeur", "accordsRendus", "accordsSaisie", "accordsRelu")]))
     verifier("11. téléphone : le module tient dans la largeur", m.get("deborde") is False, m.get("deborde"))
 
     # -- 4. ce qui casse -------------------------------------------------------------

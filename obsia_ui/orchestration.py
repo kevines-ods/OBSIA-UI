@@ -6,10 +6,12 @@ booléen pour tous les projets, allumé par défaut. Éteint, il coupe les cycle
 l'orchestrateur et la réinitialisation programmée (O3b), et coupera les départs
 sans carte. Les configurations des projets ne sont jamais touchées. `outil` et
 `modele` : le modèle qui fait tourner les cycles, choisi au menu ; vides, aucun
-cycle ne part.
+cycle ne part. `accords` : ce que la personne a déjà accepté une fois pour
+toutes (O5) ; l'orchestrateur ne répond à une question d'agent que par eux.
 
 Un fichier illisible vaut « éteint », et se dit : dans le doute, rien n'agit
-sans la personne. L'écrire de nouveau le répare — le modèle est à rechoisir.
+sans la personne. L'écrire de nouveau le répare — le modèle et les accords sont
+à remettre : ceux de départ ne reviennent pas d'eux-mêmes.
 """
 
 from __future__ import annotations
@@ -21,7 +23,21 @@ import threading
 
 FICHIER = "orchestration.json"
 MODELE_MAX = 200
+ACCORDS_MAX, ACCORD_MAX = 10, 200
+#: Décision du 2026-12-29.
+ACCORDS_DEFAUT = ("Lancer la relecture d'une PR par le contradicteur.",
+                  "Corriger les constats vérifiés de cette relecture.")
 _VERROU = threading.Lock()
+
+
+def accords_valides(accords) -> list[str] | None:
+    """La liste nettoyée, une ligne par accord ; `None` si elle ne va pas."""
+    if not isinstance(accords, list) or not all(isinstance(a, str) for a in accords):
+        return None
+    propres = [a.strip() for a in accords if a.strip()]
+    if len(propres) > ACCORDS_MAX or any(len(a) > ACCORD_MAX or len(a.splitlines()) > 1 for a in propres):
+        return None
+    return propres
 
 
 class Interrupteur:
@@ -59,16 +75,37 @@ class Interrupteur:
             return {"outil": "", "modele": ""}
         return {"outil": outil, "modele": modele}
 
+    def accords(self) -> list[str]:
+        """Les accords permanents ; ceux de départ tant que rien n'est réglé,
+        aucun si le réglage ne se lit pas."""
+        donnees = self._lire()
+        if donnees is None:
+            return []
+        if "accords" not in donnees:
+            return list(ACCORDS_DEFAUT)
+        return accords_valides(donnees["accords"]) or []
+
+    def regler_accords(self, accords: list[str]) -> None:
+        with _VERROU:
+            # Illisible, il vaut « éteint » : comme pour le modèle.
+            self._ecrire({**(self._lire() or {"active": self.active()}), "accords": accords})
+
+    def _ou_vide(self) -> dict:
+        """Le contenu à compléter ; illisible, la personne avait peut-être retiré
+        les accords de départ : aucun ne revient sans elle."""
+        donnees = self._lire()
+        return {"accords": []} if donnees is None else donnees
+
     def regler(self, active: bool) -> None:
         with _VERROU:
-            self._ecrire({**(self._lire() or {}), "active": active})
+            self._ecrire({**self._ou_vide(), "active": active})
 
     def regler_moteur(self, outil: str, modele: str) -> None:
         with _VERROU:
             donnees = self._lire()
             # Illisible, il vaut « éteint » : choisir un modèle ne le rallume pas.
             active = False if donnees is None else donnees.get("active", True)
-            self._ecrire({**(donnees or {}), "active": active, "outil": outil, "modele": modele})
+            self._ecrire({**self._ou_vide(), "active": active, "outil": outil, "modele": modele})
 
     def _ecrire(self, donnees: dict) -> None:
         dossier = os.path.dirname(self.chemin)

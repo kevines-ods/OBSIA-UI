@@ -299,6 +299,7 @@ jobs:
           lancer python3 tests/test_ssh_demande_local.py
           lancer python3 tests/test_delai_permission.py
           lancer python3 tests/test_carte_en_double.py
+          lancer python3 tests/test_banc_orchestrateur.py
           # … et l'écran qui va avec : cases grisées et l'alerte du nom déjà
           # pris près du champ (Chromium, bureau et téléphone).
           lancer python3 tests/test_interdits_nom_page.py

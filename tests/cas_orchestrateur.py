@@ -95,7 +95,7 @@ def lancer(verifier):
     os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
                        "OBSIA_UI_DATA": donnees, "HOME": racine, "OBSIA_UI_PAS_ORCHESTRATEUR": "0",
                        "OBSIA_UI_OPENAI_BASE_URL": faux.url, "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
-    from obsia_ui import config, configuration_projets, orchestrateur, server
+    from obsia_ui import config, configuration_projets, orchestrateur, orchestration, server
     with contextlib.redirect_stderr(io.StringIO()):
         srv = server.construire_serveur(config.charger())
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -213,6 +213,80 @@ def lancer(verifier):
         verifier("O4b. une seconde carte du même tour est un nouveau point clé", [l["evenement"] for l in lignes] == ["attente"], str(lignes))
         t.permission = {"statut": "accordee"}
         passe()
+
+        # -- l'agent finit son tour par une question (O5) ----------------------------------
+        def tour(reponse, **plus):
+            t = magasin.demarrer_tour(sa, "suite")
+            t.reponse = reponse
+            magasin.terminer_tour(sa, t, **plus)
+        tour("Tout est vert.")
+        verifier("O5. un tour fini sans question : rien", passe() == ([], []))
+        tour("DÉBUT-ANCIEN " + "x" * 900 + f"\n\nLa PR est ouverte, clé {faux_cle}. Je lance la relecture ?")
+        faux.repondre = lambda c: message()
+        lignes, corps = passe()
+        envoi = json.dumps(corps, ensure_ascii=False)
+        verifier("O5. une question en fin de tour est un point clé", [l["evenement"] for l in lignes] == ["question"], str(lignes))
+        verifier("O5. … l'entrée porte la fin de la réponse, bornée et masquée",
+                 "Je lance la relecture ?" in envoi and "DÉBUT-ANCIEN" not in envoi and faux_cle not in envoi, envoi[-1500:])
+        verifier("O5. … et les accords permanents de départ", all(a in envoi for a in orchestration.ACCORDS_DEFAUT), envoi[-1500:])
+        verifier("O5. … une seule fois", passe() == ([], []))
+        verifier("O5. … redémarrage compris", orchestrateur.Guetteur(srv.dependances)._observer() == [])
+        tour("On garde le bleu ? " + "x" * 900)
+        verifier("O5. une question loin de la fin n'en est pas une", passe() == ([], []))
+        tour("Voir https://exemple.org/?page=2 et `a ? b : c`.")
+        verifier("O5. un « ? » d'adresse ou de code non plus", passe() == ([], []))
+        tour("```\n" + "x = 1\n" * 150 + "```\nLe code est prêt, je le teste ?")
+        faux.repondre = lambda c: '{"messages": []}'
+        lignes, _ = passe()
+        verifier("O5. une question après un long bloc de code est vue", [l["evenement"] for l in lignes] == ["question"], str(lignes))
+        faux.repondre = lambda c: message()
+        tour("Je continue ?")
+        carnet("suivi", "a", "ÉTAPE-ET-QUESTION")
+        lignes, corps = passe()
+        verifier("O5. étape commitée et question du même tour : un seul cycle, qui porte la question",
+                 [l["evenement"] for l in lignes] == ["question"] and "Je continue ?" in json.dumps(corps, ensure_ascii=False) and passe() == ([], []), str(lignes))
+        tour("Arrêté ?", arrete=True)
+        verifier("O5. un tour que la personne a arrêté n'attend pas de réponse", passe() == ([], []))
+        with open(os.path.join(donnees, orchestrateur.VUS), encoding="utf-8") as f:
+            ancien = json.load(f)
+        ancien["carnets"][A].pop("question", None)
+        tour("Ancienne question ?")
+        with open(os.path.join(donnees, orchestrateur.VUS), "w", encoding="utf-8") as f:
+            json.dump(ancien, f)
+        verifier("O5. un « déjà vu » d'avant O5 ne rejoue pas les vieilles questions", passe() == ([], []))
+
+        # -- les accords permanents ---------------------------------------------------------
+        r = appel("GET", "/orchestrateur")[1]
+        verifier("O5. la page reçoit les accords", r.get("accords") == list(orchestration.ACCORDS_DEFAUT), str(r.get("accords")))
+        code, r = appel("POST", "/orchestrateur", {"accords": ["  Lancer les tests.  ", ""]})
+        verifier("O5. les accords se règlent, sans toucher au modèle",
+                 code == 200 and r["accords"] == ["Lancer les tests."] and r["moteur"]["modele"] == "petit", str(r)[:300])
+        appel("POST", "/orchestrateur", {"outil": "openai_compat", "modele": "petit"})
+        appel("POST", "/orchestration", {"active": True})
+        verifier("O5. … et le modèle, l'interrupteur ne les effacent pas", appel("GET", "/orchestrateur")[1]["accords"] == ["Lancer les tests."])
+        tour("Je lance les tests ?")
+        _, corps = passe()
+        envoi = json.dumps(corps, ensure_ascii=False)
+        verifier("O5. le cycle suit les accords réglés, eux seuls", "Lancer les tests." in envoi and orchestration.ACCORDS_DEFAUT[0] not in envoi, envoi[-900:])
+        for mauvais in ("x", [3], ["x" * 201], ["x"] * 11, ["deux\nlignes"], None):
+            code, _ = appel("POST", "/orchestrateur", {"accords": mauvais})
+            verifier(f"O5. accords refusés : {str(mauvais)[:30]} (400)", code == 400 and appel("GET", "/orchestrateur")[1]["accords"] == ["Lancer les tests."])
+        verifier("O5. aucun accord : la liste peut être vide", appel("POST", "/orchestrateur", {"accords": []})[1].get("accords") == [])
+        appel("POST", "/orchestrateur", {"accords": list(orchestration.ACCORDS_DEFAUT)})
+        neuf = orchestration.Interrupteur(os.path.join(donnees, "installation-neuve"))
+        neuf.regler(True)
+        verifier("O5. sur une installation neuve, l'interrupteur garde les accords de départ", neuf.accords() == list(orchestration.ACCORDS_DEFAUT), str(neuf.accords()))
+        reglage = guetteur.interrupteur.chemin
+        with open(reglage, encoding="utf-8") as f:
+            bon = f.read()
+        for nom, reparer in (("l'interrupteur", lambda: guetteur.interrupteur.regler(True)),
+                             ("le modèle", lambda: guetteur.interrupteur.regler_moteur("openai_compat", "petit"))):
+            with open(reglage, "w", encoding="utf-8") as f:
+                f.write("{cassé")
+            reparer()
+            verifier(f"O5. un réglage illisible réparé par {nom} ne rend aucun accord de lui-même", guetteur.interrupteur.accords() == [], str(guetteur.interrupteur.accords()))
+        with open(reglage, "w", encoding="utf-8") as f:
+            f.write(bon)
 
         # -- un carnet illisible un instant, sans commit ----------------------------------
         with open(os.path.join(coffre, B), encoding="utf-8") as f:

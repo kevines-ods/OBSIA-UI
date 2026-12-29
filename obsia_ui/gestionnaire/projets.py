@@ -131,6 +131,7 @@ class ProjetsMixin:
             **guetteur.interrupteur.etat(),
             "moteur": {**moteur, "raison": "Ce fournisseur n'est plus enregistré : choisissez-en un autre."
                        if moteur["outil"] and connu is None else ""},
+            "accords": guetteur.interrupteur.accords(),
             "outils": outils, "en_cours": guetteur.en_cours,
             "projets": [{"projet": p, **{c: r[c] for c in ("niveau", "priorite", "carnets_actifs_max")}}
                         for p, r in sorted(suivis.items(), key=lambda pr: (-pr[1]["priorite"], pr[0].casefold()))],
@@ -141,7 +142,21 @@ class ProjetsMixin:
 
     def _post_orchestrateur(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """Choisit le modèle de l'orchestrateur : {outil, modele} ; un outil vide
-        n'en laisse aucun, et plus aucun cycle ne part."""
+        n'en laisse aucun, et plus aucun cycle ne part. Ou règle ses accords
+        permanents : {accords}."""
+        if "accords" in (corps or {}):
+            accords = orchestration.accords_valides(corps["accords"])
+            if accords is None:
+                self._json(400, {"erreur": f"{orchestration.ACCORDS_MAX} accords au plus, un par ligne, "
+                                           f"de {orchestration.ACCORD_MAX} caractères au plus."})
+                return
+            try:
+                self.deps.orchestrateur.interrupteur.regler_accords(accords)
+            except OSError:
+                self._json(503, {"erreur": "Les accords ne s'écrivent pas."})
+                return
+            self._get_orchestrateur(chemin, morceaux)
+            return
         outil, modele = (corps or {}).get("outil"), (corps or {}).get("modele", "")
         if not isinstance(outil, str) or not isinstance(modele, str):
             self._json(400, {"erreur": "Attendu : un fournisseur et un modèle."})
