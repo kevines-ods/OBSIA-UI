@@ -263,14 +263,11 @@ def main():
     schema = outil1["function"].get("parameters") or {}
     verifier("le schéma de la version énumère les lançables (figées au premier tour)",
              "lecteur" in json.dumps(schema), json.dumps(schema)[:200])
-    # L'outil n'est déclaré par aucune classe (fiche « posée par
-    # l'interface ») : sa demande se pose même en Confiance — c'est la même
-    # porte qu'un agent ACP traverse, la personne tranche.
-    t = attendre(s["id"], lambda t: (t.get("permission") or {}).get("statut") == "en_attente",
-                 essais=600)
-    appel("POST", f"/sessions/{s['id']}/permission",
-          {"id": t["permission"]["id"], "accepte": True})
+    # L'outil ne fait que poser la carte du sous-agent : aucune demande d'accord
+    # ne la précède (2026-12-29), et c'est elle que la personne tranche.
     t = attendre(s["id"], lambda t: carte(t).get("statut") == "proposee", essais=600)
+    verifier("… sans demande d'accord de plus",
+             (t.get("permission") or {}).get("statut") == "acceptee_auto", t.get("permission"))
     verifier("l'appel du modèle crée la carte « proposee »",
              carte(t).get("statut") == "proposee", carte(t).get("statut"))
     t1 = attendre(s["id"], lambda t: t.get("termine"), essais=600)
@@ -318,10 +315,6 @@ def main():
     # ------------------------------------------------- 3. refusée : aussi
     _, s2 = appel("POST", "/sessions", {"version": parent["id"]})
     lancer_tour(s2["id"], f"Propose {OUTIL}__proposer_sous_agent")
-    t2 = attendre(s2["id"], lambda t: (t.get("permission") or {}).get("statut") == "en_attente",
-                  essais=600)
-    appel("POST", f"/sessions/{s2['id']}/permission",
-          {"id": t2["permission"]["id"], "accepte": True})
     t2 = attendre(s2["id"], lambda t: carte(t).get("statut") == "proposee", essais=600)
     appel("POST", f"/sessions/{s2['id']}/sous-agent/{carte(t2).get('id')}",
           {"decision": "refuser"})

@@ -87,6 +87,24 @@ def _fermer_apres(flux, boite):
         boite.fermer()
 
 
+def retenir_le_refus(deps, cle, demande: dict, verdict: bool | None) -> None:
+    """Garde pour le prochain message ce qu'ACP ne sait pas dire à l'agent : un
+    refus d'office, ou une demande restée sans réponse. Un « non » de la personne
+    se lit déjà dans la réponse."""
+    if demande.get("refus_office"):
+        retenu = ("office", demande["refus_office"])
+    elif verdict is None:
+        delai = deps.config.delai_permission
+        duree = f"{delai / 60:.0f} min" if delai >= 60 else f"{delai:.0f} s"
+        outil = demande.get("toolCall")
+        titre = " ".join(str((outil if isinstance(outil, dict) else {}).get("title") or "Action de l'agent").split())
+        retenu = ("silence", f"personne n'a répondu en {duree} : « {titre[:160]} »")
+    else:
+        return
+    with deps.verrou_refus_office:
+        deps.refus_office.setdefault(cle, []).append(retenu)
+
+
 class SessionsMixin:
     """Les sessions d'agents : création, tours, permissions, délégation, flux"""
 
@@ -696,19 +714,18 @@ class SessionsMixin:
             verdict = self._demander_permission(session, tour, demande)
             # ACP ne porte pas de motif de refus : l'agent prendrait un refus
             # d'office pour un « non » de la personne. La raison attend le
-            # prochain message, sur le pont qui la recevra (2026-11-25).
-            if fournisseur == "acp" and demande.get("refus_office"):
-                with self.deps.verrou_refus_office:
-                    # Par session ET par agent : un délégataire ne lit pas
-                    # les refus du principal (contre-relecture de #283).
-                    self.deps.refus_office.setdefault(
-                        (session.id, tour.agent or session.agent), []).append(demande["refus_office"])
+            # prochain message, sur le pont qui la recevra (2026-11-25). De même
+            # pour une demande expirée, qu'il lit comme une panne (2026-12-29).
+            if fournisseur == "acp":
+                # Par session ET par agent : un délégataire ne lit pas
+                # les refus du principal (contre-relecture de #283).
+                retenir_le_refus(self.deps, (session.id, tour.agent or session.agent), demande, verdict)
             return verdict
 
         etat_reserve = {"garde": None}
         # La note de refus partie avec un message qui n'a pas pu partir est
         # rendue à la file (contre-relecture de #283).
-        refus_envoyes: list[str] = []
+        refus_envoyes: list[tuple[str, str]] = []
         reprise_neuve = {"avis": ""}
         # R1 (quotas et relais) : la reprise écrite au clic part avec le premier
         # tour de l'agent de la conversation ; elle prime sur les deux autres.
@@ -1032,7 +1049,7 @@ class SessionsMixin:
                             refus = self.deps.refus_office.pop((session.id, tour.agent or session.agent), [])
                         refus_envoyes[:] = refus
                         if refus:
-                            instruction = memoire.note_refus_office(refus) + "\n\n" + instruction
+                            instruction = memoire.note_des_refus(refus) + "\n\n" + instruction
                     flux = fournisseur_obj.repondre(agent.corps, instruction)
                 for morceau in flux:
                     # Phase 29 : arrêté — en direct, on cesse de lire (la
@@ -1871,6 +1888,10 @@ class SessionsMixin:
                 niveau, categorie, lecture_seule=lecture_seule,
                 important=importante is not None or bool(a_ouvrir),
             )
+            if verdict == module_niveaux.DEMANDER and sous_agents.est_la_proposition(
+                    demande, categorie, categorie_imposee is not None):
+                # La carte du sous-agent est la validation : pas deux clics.
+                verdict = module_niveaux.ACCORDER
             if importante is not None:
                 raison = raison or importante[1].replace("elle ", "la commande ", 1)
             elif a_ouvrir:

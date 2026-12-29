@@ -395,7 +395,7 @@ class Dependances:
         # message suivant, quel que soit le pont — un changement de version ne
         # les perd pas, un délégataire ne lit pas ceux du principal
         # (relectures adverses de la PR #283).
-        self.refus_office: dict[tuple[str, str], list[str]] = {}
+        self.refus_office: dict[tuple[str, str], list[tuple[str, str]]] = {}
         self.verrou_refus_office = threading.Lock()
         # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
         self.reveils = reveils if reveils is not None else Reveils()

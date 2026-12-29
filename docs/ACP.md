@@ -318,7 +318,8 @@ Trois choses à retenir, et l'ordre compte :
 
 Le troisième cas est le repli : il sert quand l'agent n'offre aucune option du
 genre demandé, ou quand personne n'a tranché. Les trois ont été vus, aucun n'est
-supposé.
+supposé. L'agent ne peut donc pas savoir, pendant son tour, que sa demande a
+**expiré** : l'interface le lui dit au message suivant (2026-12-29).
 
 **Ce que ça a appris au-delà du protocole.** *(1)* L'écriture est bien celle de
 l'agent : après l'accord, le fichier apparaît dans le bac à sable **sans que le
