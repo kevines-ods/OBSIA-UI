@@ -339,11 +339,10 @@ def main():
         verifier("et il est coupé", pid_sous and not vivant(pid_sous), f"{pid_sous}")
         os.environ.pop("OBSIA_UI_PLAFOND_SOUS_AGENT")
 
-        # -- 9. une seconde proposition : un accusé, puis une place dans la file
-        # T2 : « un seul à la fois » devient une file. La seconde proposition
-        # s'affiche tout de suite (on n'attend plus la place pour montrer la
-        # carte, donc plus pour décider) ; validée, elle attend son tour avec
-        # son rang ; puis elle part **sans nouveau clic**.
+        # -- 9. deux conversations : leurs sous-agents travaillent ensemble -------
+        # Décision du 2026-12-29 : la place est propre à une conversation. Celui
+        # d'un chantier ne fait plus attendre celui d'un autre ; la file ne vaut
+        # qu'au sein d'une même conversation (R2, plus bas).
         os.environ["FAKE_ACP_LENT"] = "3"
         _, s_b = appel("POST", "/sessions", {"version": v_app["id"]})
         lancer_tour(s["id"])
@@ -352,16 +351,15 @@ def main():
         attendre(s["id"], lambda t: carte(t).get("statut") == "en_cours")
         lancer_tour(s_b["id"])
         t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "proposee", essais=100)
-        verifier("une seconde proposition se montre sans attendre la première",
-                 carte(t_b).get("statut") == "proposee", f"{carte(t_b)}")
         st_b, _ = decider(s_b["id"], t_b, {"decision": "valider"})
-        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "en_file", essais=100)
-        verifier("validée, elle prend rang 2 dans la file",
-                 st_b == 200 and carte(t_b).get("statut") == "en_file" and carte(t_b).get("rang") == 2, f"{carte(t_b)}")
-        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
-        verifier("puis elle part sans nouveau clic, et se termine sur son compte rendu",
-                 carte(t_b).get("statut") == "termine" and "faux agent" in (carte(t_b).get("compte_rendu") or ""),
-                 f"{carte(t_b)}")
+        t_b = attendre(s_b["id"], lambda t: carte(t).get("statut") == "en_cours", essais=100)
+        verifier("le sous-agent d'une autre conversation part sans attendre : les deux travaillent ensemble",
+                 st_b == 200 and carte(t_b).get("statut") == "en_cours" and carte(tour_de(s["id"], -1)).get("statut") == "en_cours",
+                 f"{carte(tour_de(s['id'], -1)).get('statut')} {carte(t_b)}")
+        fins = [attendre(x["id"], lambda t: carte(t).get("statut") == "termine", essais=400) for x in (s, s_b)]
+        verifier("et chacun rend son compte à sa conversation",
+                 all(carte(f).get("statut") == "termine" and "faux agent" in (carte(f).get("compte_rendu") or "") for f in fins),
+                 f"{[carte(f) for f in fins]}")
         os.environ.pop("FAKE_ACP_LENT")
 
         # -- R2 (relecture #82) : une seconde proposition dans la même session --
@@ -384,9 +382,9 @@ def main():
         decider(s["id"], t2, {"decision": "valider"})
         t2 = attendre(s["id"], lambda t: carte(t).get("statut") == "en_file", essais=200)
         verifier("et elle prend rang 2 dans la même file", carte(t2).get("rang") == 2, f"{carte(t2)}")
-        appel("POST", f"/sessions/{s['id']}/sous-agent/{carte(t2).get('id')}/arret", {})
-        attendre(s["id"], lambda t: carte(t).get("statut") == "arrete", essais=200)
-        attendre(s["id"], lambda t: carte(tour_de(s["id"], -2)).get("statut") == "termine", essais=400)
+        t2 = attendre(s["id"], lambda t: carte(t).get("statut") == "termine", essais=600)
+        verifier("puis elle part sans nouveau clic, et se termine sur son compte rendu",
+                 "faux agent" in (carte(t2).get("compte_rendu") or ""), f"{carte(t2)}")
         os.environ.pop("FAKE_ACP_LENT")
 
         # -- R3 (relecture #82, deuxième passe) : `permission` n'est pas un
@@ -509,30 +507,30 @@ def main():
                  st == 200 and carte(t).get("statut") == "arrete", f"{st} {carte(t)}")
 
         # dans la file : la première court, la seconde attend son tour puis s'arrête
-        _, s_e = appel("POST", "/sessions", {"version": v_app["id"]})
         lancer_tour(s_d["id"])
         t_a = attendre(s_d["id"], lambda t: carte(t).get("statut") == "proposee")
         decider(s_d["id"], t_a, {"decision": "valider"})
         attendre(s_d["id"], lambda t: carte(t).get("statut") == "en_cours")
-        lancer_tour(s_e["id"])
-        t_b = attendre(s_e["id"], lambda t: carte(t).get("statut") == "proposee", essais=200)
-        decider(s_e["id"], t_b, {"decision": "valider"})
-        t_b = attendre(s_e["id"], lambda t: carte(t).get("statut") == "en_file", essais=200)
-        st_b, _ = appel("POST", f"/sessions/{s_e['id']}/sous-agent/{carte(t_b).get('id')}/arret", {})
-        t_b = attendre(s_e["id"], lambda t: carte(t).get("statut") == "arrete", essais=200)
+        lancer_tour(s_d["id"])
+        t_b = attendre(s_d["id"], lambda t: carte(t).get("statut") == "proposee", essais=200)
+        decider(s_d["id"], t_b, {"decision": "valider"})
+        t_b = attendre(s_d["id"], lambda t: carte(t).get("statut") == "en_file", essais=200)
+        st_b, _ = appel("POST", f"/sessions/{s_d['id']}/sous-agent/{carte(t_b).get('id')}/arret", {})
+        t_b = attendre(s_d["id"], lambda t: carte(t).get("statut") == "arrete", essais=200)
         verifier("Arrêter dans la file retire la proposition sans toucher au premier",
                  st_b == 200 and carte(t_b).get("statut") == "arrete", f"{st_b} {carte(t_b)}")
-        t_a = attendre(s_d["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+        attendre(s_d["id"], lambda t: carte(tour_de(s_d["id"], -2)).get("statut") == "termine", essais=400)
+        t_a = tour_de(s_d["id"], -2)
         verifier("le premier va au bout, et la file n'est pas restée bloquée",
                  carte(t_a).get("statut") == "termine", f"{carte(t_a)}")
         os.environ.pop("FAKE_ACP_LENT", None)
 
         # -- 13. relecture #130 : la place ne se perd pas dans l'entre-deux ------
-        # `_avancer` donne la place (il pose `_courant` et réveille `place`) ;
+        # `_avancer` donne la place (il remplit `_courants` et réveille `place`) ;
         # si l'arrêt tombe **alors que le fil dort encore**, `_prendre_place`
         # voyait l'arrêt en premier, retirait la demande de la file — où elle
         # n'était déjà plus — et rendait False **sans rendre la place**.
-        # `_courant` restait sur une demande terminée : plus rien n'était servi,
+        # `_courants` restait sur une demande terminée : plus rien n'était servi,
         # la carte figée sur son rang, sans message, jusqu'au redémarrage.
         # Fenêtre étroite, geste ordinaire, effet définitif.
         from obsia_ui.sous_agents import Pupitre
@@ -543,7 +541,7 @@ def main():
 
         def avancer_puis_arret():
             avancer_reel()
-            if pupitre._courant is dans_l_entre_deux and not dans_l_entre_deux["arret"].is_set():
+            if pupitre._courants.get("session-13") is dans_l_entre_deux and not dans_l_entre_deux["arret"].is_set():
                 dans_l_entre_deux["arret"].set()  # l'arrêt tombe entre le don et le réveil
 
         pupitre._avancer = avancer_puis_arret
@@ -552,14 +550,24 @@ def main():
         finally:
             pupitre._avancer = avancer_reel
         verifier("un arrêt tombé entre le don de la place et le réveil ne garde pas la place",
-                 place is False and pupitre._courant is None,
-                 f"place={place} courant={pupitre._courant}")
+                 place is False and not pupitre._courants,
+                 f"place={place} courants={pupitre._courants}")
         suivante = pupitre.ouvrir("session-13")
         pupitre._file.append(suivante)
         pupitre._avancer()
         verifier("et la file repart : la proposition suivante reçoit la place",
-                 pupitre._courant is suivante, f"courant={pupitre._courant}")
-        pupitre._rendre_place()
+                 pupitre._courants.get("session-13") is suivante, f"courants={pupitre._courants}")
+        # La place rendue est la sienne, et le rang ne compte que sa conversation.
+        voisine, derriere = pupitre.ouvrir("session-14"), pupitre.ouvrir("session-14")
+        pupitre._file.extend((pupitre.ouvrir("session-13"), voisine, derriere))
+        pupitre._avancer()
+        verifier("une conversation occupée ne retient pas la suivante, et le rang se compte dans la sienne",
+                 pupitre._courants.get("session-14") is voisine and pupitre._rang(derriere) == 2, f"{pupitre._courants} {pupitre._file}")
+        pupitre._rendre_place(voisine)
+        verifier("rendre sa place ne libère pas celle d'une autre conversation",
+                 pupitre._courants.get("session-13") is suivante and pupitre._courants.get("session-14") is derriere, f"{pupitre._courants}")
+        pupitre._rendre_place(derriere)
+        pupitre._rendre_place(suivante)
         pupitre.fermer(dans_l_entre_deux)
         pupitre.fermer(suivante)
 

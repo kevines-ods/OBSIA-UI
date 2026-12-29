@@ -1163,7 +1163,7 @@ function rendreSousAgent(c) {
     // longue se lise comme une attente et non comme une panne.
     const rang = Number(c.rang || 0);
     const ou = rang > 1
-      ? `${rang}e dans la file : un autre sous-agent travaille, celui-ci attend qu'il ait fini.`
+      ? `${rang}e dans la file : un autre sous-agent travaille pour cette conversation, celui-ci attend qu'il ait fini.`
       : rang === 1 ? "Départ en cours…" : "En file…";
     return `<div class="action-card sous-agent">${tete}
       <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)}</div>

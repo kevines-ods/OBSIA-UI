@@ -189,11 +189,13 @@ def main():
     def decider(sid, t, corps):
         return appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}", corps)
 
-    def accorder(sid, accorde=True, essais=900):
-        """T3b : une écriture demandée par le sous-agent attend la personne."""
+    def accorder(sid, accorde=True, essais=900, identifiant=None):
+        """T3b : une écriture demandée par le sous-agent attend la personne.
+        `identifiant` : la carte visée, quand une plus récente la suit."""
         vues = set()
         for _ in range(essais):
-            t = dernier_tour(sid)
+            t = next((x for x in appel("GET", f"/sessions/{sid}")[1].get("tours", [])
+                      if identifiant and carte(x).get("id") == identifiant), None) or dernier_tour(sid)
             for e in carte(t).get("ecritures") or []:
                 if e.get("etat") == "attente" and e.get("id") not in vues:
                     vues.add(e.get("id"))
@@ -377,7 +379,8 @@ def main():
         verifier("la première carte prend la place",
                  bool(carte(attendre(s5["id"], lambda t: carte(t).get("statut") == "en_cours"))))
 
-        s6 = nouvelle_session()
+        # La même conversation : ailleurs, elle partirait sans attendre.
+        s6 = s5
         os.environ.pop("FAKE_ACP_LENT", None)  # seule la première traîne
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_b
         t6 = carte_proposee(s6["id"], "écrivain")
@@ -399,7 +402,7 @@ def main():
 
         # T3b : on accorde l'écriture de la première carte ; la seconde, elle,
         # n'a plus le droit d'écrire, donc aucune demande n'est posée.
-        accorder(s5["id"])
+        accorder(s5["id"], identifiant=carte(t5).get("id"))
         t6 = attendre(s6["id"], lambda t: carte(t).get("statut") == "termine", essais=2000)
         verifier("la carte a bien couru", carte(t6).get("statut") == "termine",
                  f"{carte(t6).get('statut')!r}")
@@ -448,7 +451,7 @@ def main():
                       "versions": [{"id": "v-ecr", "nom": "écrivain", "niveau": "confiance"}],
                       "version_id": "v-ecr"}
         pupitre.proposer("sA", publiees.append, dict(carte_file), lancer, reveiller)
-        pupitre.proposer("sB", publiees.append, dict(carte_file), lancer, reveiller)
+        pupitre.proposer("sA", publiees.append, dict(carte_file), lancer, reveiller)
         id_a = publiees[0]["id"]
         id_b = publiees[1]["id"]
         pupitre.decider("sA", id_a, "valider", "v-ecr")
@@ -463,11 +466,11 @@ def main():
             return {}
 
         chercher(id_a, "en_cours")
-        pupitre.decider("sB", id_b, "valider", "v-ecr")
+        pupitre.decider("sA", id_b, "valider", "v-ecr")
         en_file = chercher(id_b, "en_file")
         verifier("la carte en file porte déjà le niveau",
                  en_file.get("niveau") == "confiance", f"{en_file}")
-        verifier("et elle annonce son rang", (en_file.get("rang") or 0) >= 1, f"{en_file.get('rang')!r}")
+        verifier("et elle annonce son rang", en_file.get("rang") == 2, f"{en_file.get('rang')!r}")
 
         place.set()
         for _ in range(300):

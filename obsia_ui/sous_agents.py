@@ -841,7 +841,7 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
 
 
 class Pupitre:
-    """Les sous-agents de l'interface : clés, cartes en attente, file à une place."""
+    """Les sous-agents de l'interface : clés, cartes en attente, une place par conversation et sa file."""
 
     def __init__(self, dossier_donnees: Optional[str] = None):
         self._verrou = threading.Lock()
@@ -849,7 +849,9 @@ class Pupitre:
         self._par_session: dict[str, str] = {}
         self._cles_commiter: dict[str, tuple[str, str]] = {}  # clé → (session, agent)
         self._file: list[dict] = []  # les demandes validées qui attendent leur tour
-        self._courant: Optional[dict] = None  # celle qui a la place, ou None
+        # Session → la demande qui a sa place. Une place par conversation (décision
+        # du 2026-12-29) : le sous-agent d'un chantier n'en retient pas un autre.
+        self._courants: dict[str, dict] = {}
         self._demandes: dict[str, dict] = {}  # id de carte → état vivant
         self._propositions: dict[str, list[dict]] = {}  # session → versions lançables au premier tour
         self.port = 0
@@ -1413,7 +1415,7 @@ class Pupitre:
             self._executer(demande, carte, version_id, poser_carte, lancer)
             return True
         finally:
-            self._rendre_place()
+            self._rendre_place(demande)
 
     def _reveiller(self, demande: dict) -> None:
         """T2b — fait revenir le compte rendu à l'agent, une fois.
@@ -1445,7 +1447,7 @@ class Pupitre:
             publier({**etat, "reveil": f"compte rendu non remis : {exc}"})
 
     def _prendre_place(self, demande: dict) -> bool:
-        """Son tour dans la file, dans l'ordre où l'on a validé.
+        """Son tour dans la file de sa conversation, dans l'ordre où l'on a validé.
 
         L'attente n'est bornée par rien : l'utilisateur voit son rang et
         « Arrêter » l'en retire. Ce qui ne bloque plus, c'est l'appel.
@@ -1459,40 +1461,42 @@ class Pupitre:
                 # cette demande **avant** que l'arrêt ne tombe — l'arrêt arrive
                 # pendant que ce fil dort sur `place`. La retirer de la file ne
                 # suffit alors pas : elle n'y est plus. Sans rendre la place,
-                # `_courant` restait sur une demande terminée, et plus rien
+                # la place restait sur une demande terminée, et plus rien
                 # n'était servi — carte figée sur son rang, sans message,
                 # jusqu'au redémarrage. La fenêtre est étroite, l'effet définitif.
                 with self._verrou:
                     if demande in self._file:
                         self._file.remove(demande)
-                    if self._courant is demande:
-                        self._courant = None
-                self._avancer()
+                self._rendre_place(demande)
                 return False
-            if self._courant is demande:
+            if self._courants.get(demande["session"]) is demande:
                 return True
             demande["place"].wait(0.2)
 
-    def _rendre_place(self) -> None:
+    def _rendre_place(self, demande: dict) -> None:
         with self._verrou:
-            self._courant = None
+            if self._courants.get(demande["session"]) is demande:
+                del self._courants[demande["session"]]
         self._avancer()
 
     def _avancer(self) -> None:
-        """Donne la place au premier de la file, et republie les rangs."""
+        """Donne chaque place libre au premier de sa conversation, et republie les rangs."""
         with self._verrou:
-            while self._courant is None and self._file:
-                suivant = self._file.pop(0)
+            for suivant in list(self._file):
                 if suivant["arret"].is_set():
-                    continue
-                self._courant = suivant
-                suivant["place"].set()
+                    self._file.remove(suivant)
+                elif suivant["session"] not in self._courants:
+                    self._file.remove(suivant)
+                    self._courants[suivant["session"]] = suivant
+                    suivant["place"].set()
             annonces = [(d, self._rang(d)) for d in self._file]
         self._annoncer_la_file(annonces)
 
     def _rang(self, demande: dict) -> int:
-        """La place courante compte pour 1 : la première de la file est 2e."""
-        return (2 if self._courant is not None else 1) + self._file.index(demande)
+        """Dans sa conversation ; la place courante compte pour 1 : la première
+        de la file est 2e."""
+        siennes = [d for d in self._file if d["session"] == demande["session"]]
+        return (2 if demande["session"] in self._courants else 1) + siennes.index(demande)
 
     def _annoncer_la_file(self, annonces: list) -> None:
         # Publication hors du verrou : `poser_carte` écrit dans le magasin et
