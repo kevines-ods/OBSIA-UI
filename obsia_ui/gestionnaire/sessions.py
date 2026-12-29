@@ -173,7 +173,7 @@ class SessionsMixin:
                     s, self.deps.magasin.tours_en_vol_ids(s.id), lu=lus.get(s.id, ""),
                     carte_reseau=self.deps.magasin.carte_reseau_attend(s)),
             })
-        self._json(200, {"sessions": sessions})
+        self._json(200, {"sessions": sessions, "a_valider": self.deps.orchestrateur.a_valider()})
         return
 
     def _post_lu(self, chemin: str, morceaux: list[str], corps: dict) -> None:

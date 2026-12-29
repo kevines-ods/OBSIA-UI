@@ -251,6 +251,17 @@ def juger(vu, ids):
     verifier("13. … le résultat se dit, avec sa raison", "2 non remis" in (m.get("messagesFinis") or {}).get("etat", "") and "conversation" in m["messagesFinis"]["etat"], m.get("messagesFinis"))
     verifier("13. … et le journal garde refus, raison et texte d'origine",
              len(m.get("journalTranche") or []) == 3 and "Non remis" in m["journalTranche"][0] and "Proposé : Texte trois" in m["journalTranche"][0] and "Refusé" in m["journalTranche"][2], m.get("journalTranche"))
+    p = {k: m.get("pastille" + k) or {} for k in ("Zero", "Trois", "Eteinte", "Refus", "Finie", "Telephone")}
+    nombres = {k: [(v.get(x) or {}).get("nombre") for x in ("engrenage", "onglet", "entree")] for k, v in p.items()}
+    verifier("14. pastille : rien à valider, aucune", nombres["Zero"] == ["none"] * 3 and p["Zero"]["engrenage"]["nomme"] == "Configuration", p["Zero"])
+    verifier("14. … trois à valider, un validé : « 3 » sur l'engrenage et sur « Orchestrateur », dit au lecteur d'écran",
+             nombres["Trois"] == ["3"] * 3 and all(p["Trois"][x]["visible"] and p["Trois"][x]["taille"] >= 14 for x in ("engrenage", "entree"))
+             and p["Trois"]["engrenage"]["nomme"] == "Configuration, 3 messages à valider" and p["Trois"]["entree"]["nomme"] == "Orchestrateur, 3 messages à valider", p["Trois"])
+    verifier("14. … orchestration éteinte : aucune", nombres["Eteinte"] == ["none"] * 3, p["Eteinte"])
+    verifier("14. … un refus la baisse aussitôt, une relecture partie avant lui ne la remonte pas", nombres["Refus"] == ["2"] * 3, p["Refus"])
+    verifier("14. … le dernier tranché, elle disparaît", nombres["Finie"] == ["none"] * 3 and p["Finie"]["entree"].get("nomme") is None, p["Finie"])
+    verifier("14. … téléphone : sur l'onglet Réglages", nombres["Telephone"] == ["2"] * 3 and p["Telephone"]["onglet"]["visible"]
+             and p["Telephone"]["onglet"]["taille"] >= 14 and p["Telephone"]["onglet"]["nomme"] == "Réglages, 2 messages à valider", p["Telephone"])
     b = m.get("bulle") or {}
     verifier("13. au fil, la relance est signée « Orchestrateur », avec sa cause",
              b.get("nom") == "message de l'orchestrateur" and all(x in b.get("texte", "") for x in ("Orchestrateur", "<img src=x>", "Étape faite", "étape commitée", "prudent")) and b.get("images") == 0, b)

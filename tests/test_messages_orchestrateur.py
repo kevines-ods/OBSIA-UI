@@ -228,6 +228,9 @@ def principal():
             code, r = appel("POST", "/orchestrateur/messages", corps)
             verifier(f"5. refusé : {nom} (400)", code == 400 and r.get("erreur"), f"{code} {r}")
 
+        def a_valider():
+            return appel("GET", "/sessions")[1].get("a_valider")
+
         # -- une conversation occupée -----------------------------------------------------------
         proposer(("a", "Après le tour.", "x"), ("b", "Jamais envoyé.", "x"), ("c", "Après l'arrêt.", "x"))
         ids, n = {x: message_de(x)["id"] for x in "abc"}, {x: len(tours(x)) for x in "abc"}
@@ -236,6 +239,7 @@ def principal():
         time.sleep(0.8)
         verifier("6. validé vers une conversation occupée : il attend la fin du tour, et la page le dit",
                  all(len(tours(x)) == n[x] + 1 for x in "abc") and [m["statut"] for m in en_attente()] == ["valide"] * 3, str(en_attente()))
+        verifier("6. … il ne compte plus parmi les messages à valider du menu", a_valider() == 0, str(a_valider()))
         verifier("6. … il ne se refuse plus", trancher((ids["a"], "refuser"))[1]["resultats"][0]["statut"] == "deja_tranche")
         magasin.terminer_tour(sessions["a"], occupes["a"])
         verifier("6. … puis part", finis("a", n["a"] + 2) and "Après le tour." in tours("a")[-1].instruction)
@@ -247,9 +251,11 @@ def principal():
         magasin.terminer_tour(sessions["b"], occupes["b"])
         verifier("6. orchestration éteinte pendant l'attente : rien ne part, il reste rangé",
                  attendre(lambda: message_de("b").get("statut") == "en_attente") and "éteinte" in message_de("b")["note"] and len(tours("b")) == n["b"] + 1, str(message_de("b")))
+        verifier("6. éteinte, le menu n'annonce rien à valider", a_valider() == 0, str(a_valider()))
         r = trancher((ids["b"], "envoyer"))[1]["resultats"][0]
         verifier("6. éteinte, valider n'envoie rien et le dit", r["statut"] == "en_attente" and "éteinte" in r["raison"], str(r))
         appel("POST", "/orchestration", {"active": True})
+        verifier("6. rallumée, le menu compte les deux messages revenus", a_valider() == 2, str(a_valider()))
         niveau("observateur")
         r = trancher((ids["b"], "envoyer"))[1]["resultats"][0]
         verifier("6. revenu à observateur, un message rangé ne part pas", r["statut"] == "en_attente" and "prudent" in r["raison"] and len(tours("b")) == n["b"] + 1, str(r))

@@ -455,6 +455,28 @@ function ouvrirFluxMaintenant(id) {
   };
 }
 
+// La pastille des messages de l'orchestrateur à valider : sur ce qui ouvre le
+// menu — l'engrenage, l'onglet « Réglages » au téléphone — et sur l'entrée
+// « Orchestrateur ». Le nombre arrive avec les conversations. `lecture` : le rang
+// pris au départ d'une relecture ; partie avant un geste, elle ne l'efface pas.
+let rangAValider = 0;
+function montrerAValider(nombre, lecture = ++rangAValider) {
+  if (lecture !== rangAValider) return;
+  for (const [id, nom] of [["bouton-configuration", "Configuration"], ["onglet-reglages", "Réglages"], ["bouton-orchestrateur", "Orchestrateur"]]) {
+    const bouton = document.getElementById(id);
+    if (!bouton) continue;
+    if (nombre > 0) {
+      bouton.setAttribute("data-a-valider", nombre > 99 ? "99+" : String(nombre));
+      bouton.setAttribute("aria-label", `${nom}, ${nombre} message${nombre > 1 ? "s" : ""} à valider`);
+    } else if (bouton.getAttribute("data-a-valider")) {
+      bouton.removeAttribute("data-a-valider");
+      // L'engrenage n'a pas de texte : son nom reste écrit.
+      if (id === "bouton-configuration") bouton.setAttribute("aria-label", nom);
+      else bouton.removeAttribute("aria-label");
+    }
+  }
+}
+
 // Relit conversations et chantiers et redessine le panneau — sans rien ouvrir
 // ni choisir : c'est ce que les rafraîchissements de fond appellent.
 // Deux garanties (relecture PR #108) : la relecture **partie la dernière**
@@ -466,14 +488,16 @@ let relireSeq = 0;
 let derniereSignatureListes = "";
 async function relireListes({ deFond = false } = {}) {
   const seq = ++relireSeq;
+  const lecture = ++rangAValider;
   // US-73 (phase 25, tranche F1) : « Chantiers en cours » liste les chantiers
   // du coffre — la liste des chantiers est relue en même temps que celle des
   // sessions (jamais mise en cache côté serveur : un carnet passé à « clos »
   // quitte la liste de lui-même, US-2).
-  const [{ sessions }, { chantiers, projets_en_attente: enAttente }] = await Promise.all([
+  const [{ sessions, a_valider: aValider }, { chantiers, projets_en_attente: enAttente }] = await Promise.all([
     appel("GET", "/sessions"),
     appel("GET", "/chantiers"),
   ]);
+  montrerAValider(aValider, lecture);
   if (seq !== relireSeq) return sessions;  // une relecture plus récente est partie
   const signature = JSON.stringify([sessions, chantiers || [], enAttente || []]);
   if (deFond && signature === derniereSignatureListes) return sessions;
@@ -534,8 +558,10 @@ const INTERVALLE_ETATS_MS = 12000;
 async function relireEtatsEnFond() {
   if (document.hidden || relectureEnCours) return;
   const depart = relireSeq;
-  let sessions;
-  try { ({ sessions } = await appel("GET", "/sessions")); } catch { return; }
+  const lecture = ++rangAValider;
+  let sessions, aValider;
+  try { ({ sessions, a_valider: aValider } = await appel("GET", "/sessions")); } catch { return; }
+  montrerAValider(aValider, lecture);
   if (depart !== relireSeq || !Array.isArray(sessions)) return;
   const signature = JSON.stringify([sessions, derniereListeChantiers]);
   if (signature === derniereSignatureListes) return;
