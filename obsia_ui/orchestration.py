@@ -10,7 +10,8 @@ cycle ne part. `accords` : ce que la personne a déjà accepté une fois pour
 toutes (O5) ; l'orchestrateur ne répond à une question d'agent que par eux.
 
 Un fichier illisible vaut « éteint », et se dit : dans le doute, rien n'agit
-sans la personne. L'écrire de nouveau le répare — le modèle est à rechoisir.
+sans la personne. L'écrire de nouveau le répare — le modèle et les accords sont
+à remettre : ceux de départ ne reviennent pas d'eux-mêmes.
 """
 
 from __future__ import annotations
@@ -89,16 +90,22 @@ class Interrupteur:
             # Illisible, il vaut « éteint » : comme pour le modèle.
             self._ecrire({**(self._lire() or {"active": self.active()}), "accords": accords})
 
+    def _ou_vide(self) -> dict:
+        """Le contenu à compléter ; illisible, la personne avait peut-être retiré
+        les accords de départ : aucun ne revient sans elle."""
+        donnees = self._lire()
+        return {"accords": []} if donnees is None else donnees
+
     def regler(self, active: bool) -> None:
         with _VERROU:
-            self._ecrire({**(self._lire() or {}), "active": active})
+            self._ecrire({**self._ou_vide(), "active": active})
 
     def regler_moteur(self, outil: str, modele: str) -> None:
         with _VERROU:
             donnees = self._lire()
             # Illisible, il vaut « éteint » : choisir un modèle ne le rallume pas.
             active = False if donnees is None else donnees.get("active", True)
-            self._ecrire({**(donnees or {}), "active": active, "outil": outil, "modele": modele})
+            self._ecrire({**self._ou_vide(), "active": active, "outil": outil, "modele": modele})
 
     def _ecrire(self, donnees: dict) -> None:
         dossier = os.path.dirname(self.chemin)

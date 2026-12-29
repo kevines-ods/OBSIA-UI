@@ -297,10 +297,11 @@ try {
   await attendre(400);
   module.accordsRendus = await accords();
   module.accordsServeur = await evaluer(`appel("GET", "/orchestrateur").then((r) => r.accords)`);
-  await evaluer(`(() => { const t = document.getElementById("orchestrateur-accords-texte"); if (t) t.value = "saisie en cours"; })()`);
+  await evaluer(`(() => { const t = document.getElementById("orchestrateur-accords-texte"); if (t) t.value = "saisie en cours"; document.getElementById("orchestrateur-journal").innerHTML = "TÉMOIN"; })()`);
   await clic("#orchestrateur-relire");
   await attendre(400);
   module.accordsSaisie = await accords();
+  module.accordsRelu = await evaluer(`document.getElementById("orchestrateur-journal").textContent !== "TÉMOIN"`);
   await ecran(390, 844, true);
   module.deborde = await evaluer(`document.documentElement.scrollWidth > innerWidth`);
   module.telephone = await evaluer(`[...document.querySelectorAll("#orchestrateur select, #orchestrateur input, #orchestrateur button")].map((x) => x.getBoundingClientRect().height).filter(Boolean)`);

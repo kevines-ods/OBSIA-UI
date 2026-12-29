@@ -137,18 +137,26 @@ def derniere_entree(texte: str) -> str:
     return texte[debuts[-1]:].split("\n\n")[0].strip()[:ENTREE_MAX] if debuts else ""
 
 
-def fin_de_reponse(session) -> str:
-    """La fin de la dernière réponse de l'agent, si son tour est allé au bout.
-    Masquée avant la coupe : un secret coupé en deux ne se reconnaît plus."""
+def _derniere_reponse(session) -> str:
+    """La dernière réponse de l'agent, masquée, si son tour est allé au bout."""
     tour = session.tours[-1] if session and session.tours else None
     if tour is None or not tour.termine or tour.arrete or tour.erreur:
         return ""
-    return masquage.masquer(tour.reponse or "")[0].strip()[-FIN_MAX:]
+    return masquage.masquer(tour.reponse or "")[0].strip()
+
+
+def fin_de_reponse(session) -> str:
+    """Coupée après le masquage : un secret coupé en deux ne se reconnaît plus."""
+    return _derniere_reponse(session)[-FIN_MAX:]
 
 
 def question_posee(session) -> str:
-    """L'identifiant du dernier tour s'il finit par une question ; sinon vide."""
-    return session.tours[-1].id if _QUESTION.search(_PAS_DU_TEXTE.sub(" ", fin_de_reponse(session))) else ""
+    """L'identifiant du dernier tour si sa fin (`FIN_MAX`) porte une question, même
+    suivie d'une phrase : le modèle lit et tranche. Sinon vide."""
+    # Le code s'efface avant la coupe, à longueur égale : un bloc coupé en deux
+    # laisserait sa fermeture passer pour une ouverture, et avaler la question.
+    texte = _PAS_DU_TEXTE.sub(lambda m: " " * len(m[0]), _derniere_reponse(session))
+    return session.tours[-1].id if _QUESTION.search(texte[-FIN_MAX:]) else ""
 
 
 def composer_entree(evenement: dict, derniere_entree_: str, fin: str, accords: list[str], file: list[dict]) -> str:

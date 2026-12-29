@@ -235,6 +235,11 @@ def lancer(verifier):
         verifier("O5. une question loin de la fin n'en est pas une", passe() == ([], []))
         tour("Voir https://exemple.org/?page=2 et `a ? b : c`.")
         verifier("O5. un « ? » d'adresse ou de code non plus", passe() == ([], []))
+        tour("```\n" + "x = 1\n" * 150 + "```\nLe code est prêt, je le teste ?")
+        faux.repondre = lambda c: '{"messages": []}'
+        lignes, _ = passe()
+        verifier("O5. une question après un long bloc de code est vue", [l["evenement"] for l in lignes] == ["question"], str(lignes))
+        faux.repondre = lambda c: message()
         tour("Je continue ?")
         carnet("suivi", "a", "ÉTAPE-ET-QUESTION")
         lignes, corps = passe()
@@ -268,6 +273,17 @@ def lancer(verifier):
             verifier(f"O5. accords refusés : {str(mauvais)[:30]} (400)", code == 400 and appel("GET", "/orchestrateur")[1]["accords"] == ["Lancer les tests."])
         verifier("O5. aucun accord : la liste peut être vide", appel("POST", "/orchestrateur", {"accords": []})[1].get("accords") == [])
         appel("POST", "/orchestrateur", {"accords": list(orchestration.ACCORDS_DEFAUT)})
+        reglage = guetteur.interrupteur.chemin
+        with open(reglage, encoding="utf-8") as f:
+            bon = f.read()
+        for nom, reparer in (("l'interrupteur", lambda: guetteur.interrupteur.regler(True)),
+                             ("le modèle", lambda: guetteur.interrupteur.regler_moteur("openai_compat", "petit"))):
+            with open(reglage, "w", encoding="utf-8") as f:
+                f.write("{cassé")
+            reparer()
+            verifier(f"O5. un réglage illisible réparé par {nom} ne rend aucun accord de lui-même", guetteur.interrupteur.accords() == [], str(guetteur.interrupteur.accords()))
+        with open(reglage, "w", encoding="utf-8") as f:
+            f.write(bon)
 
         # -- un carnet illisible un instant, sans commit ----------------------------------
         with open(os.path.join(coffre, B), encoding="utf-8") as f:

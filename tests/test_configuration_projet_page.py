@@ -226,7 +226,8 @@ def juger(vu, ids):
              (m.get("accordsDepart") or "").split("\n") == ["Lancer la relecture d'une PR par le contradicteur.", "Corriger les constats vérifiés de cette relecture."], m.get("accordsDepart"))
     verifier("12. … s'enregistrent, nettoyés, et l'actualisation n'efface pas une saisie en cours",
              m.get("accordsServeur") == ["Lancer les tests.", "<b>Autre</b>"] and m.get("accordsRendus") == "Lancer les tests.\n<b>Autre</b>"
-             and m.get("accordsSaisie") == "saisie en cours", str([m.get(k) for k in ("accordsServeur", "accordsRendus", "accordsSaisie")]))
+             and m.get("accordsSaisie") == "saisie en cours" and m.get("accordsRelu") is True,
+             str([m.get(k) for k in ("accordsServeur", "accordsRendus", "accordsSaisie", "accordsRelu")]))
     verifier("11. téléphone : le module tient dans la largeur", m.get("deborde") is False, m.get("deborde"))
 
     # -- 4. ce qui casse -------------------------------------------------------------
