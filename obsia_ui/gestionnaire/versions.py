@@ -293,7 +293,7 @@ class VersionsMixin:
                 })
                 continue
             if s and s.refus:
-                # US-96 : un nom déclaré des deux côtés ne se coche pas.
+                # US-136 : un nom déclaré des deux côtés ne se coche pas.
                 proposes.append({"nom": nom, "configurable": False, "raison": s.refus})
                 continue
             proposes.append({

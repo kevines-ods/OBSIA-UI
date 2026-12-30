@@ -28,7 +28,7 @@ Une fiche sans entrée dans le gabarit est **listée quand même**, avec l'état
 « configuration absente » : la cacher reviendrait à mentir sur ce que le coffre
 déclare. Son activation est refusée, en nommant le fichier qui manque.
 
-Depuis le 2026-12-15 (contrat d'OBSIA, §5 : deux déclarants ; US-95, US-96),
+Depuis le 2026-12-15 (contrat d'OBSIA, §5 : deux déclarants ; US-135, US-136),
 une troisième source : les fiches des outils que **l'interface sert
 elle-même**, au même format, dans `DOSSIER_INTERFACE` (son propre dépôt).
 Chaque serveur dit son **origine**. Un même nom — casse comprise — déclaré des
@@ -52,11 +52,11 @@ from dataclasses import dataclass, field, replace
 from urllib.parse import urlparse
 
 DOSSIER_FICHES = os.path.join("OBSIA", "IA", "MCP")
-#: Les fiches des outils que l'interface sert elle-même (US-95) — son dépôt.
+#: Les fiches des outils que l'interface sert elle-même (US-135) — son dépôt.
 DOSSIER_INTERFACE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fiches_mcp")
 ORIGINE_COFFRE = "coffre"
 ORIGINE_INTERFACE = "interface"
-#: Un nom déclaré des deux côtés (US-96) : listé une fois, refusé.
+#: Un nom déclaré des deux côtés (US-136) : listé une fois, refusé.
 ORIGINE_LES_DEUX = "coffre et interface"
 GABARIT = "mcp.example.json"
 #: Les vraies valeurs de cette machine — dans le dossier de données, hors dépôt.
@@ -90,10 +90,10 @@ class ServeurMcp:
     lancement: dict | None
     #: outil → classe déclarée par la fiche (OBSIA #276) ; absent = non déclaré.
     classes: dict = field(default_factory=dict)
-    #: Qui le déclare (US-95) : `ORIGINE_COFFRE`, `ORIGINE_INTERFACE` ou, en
+    #: Qui le déclare (US-135) : `ORIGINE_COFFRE`, `ORIGINE_INTERFACE` ou, en
     #: doublon, `ORIGINE_LES_DEUX`.
     origine: str = ORIGINE_COFFRE
-    #: Non vide : le serveur est refusé, et voici pourquoi (US-96).
+    #: Non vide : le serveur est refusé, et voici pourquoi (US-136).
     refus: str = ""
 
     @property
@@ -262,11 +262,11 @@ def _serveur(chemin: str, champs: dict, lancement: dict | None, origine: str) ->
 def lister(chemin_coffre: str, dossier_donnees: str | None = None,
            dossier_interface: str | None = None) -> list[ServeurMcp]:
     """Les serveurs que le coffre déclare et les outils que l'interface sert,
-    triés par nom, chacun avec son origine (US-95).
+    triés par nom, chacun avec son origine (US-135).
 
     Un fichier illisible lève `McpIllisible` en le nommant : la liste ne se
     tait pas sur ce qu'elle n'a pas su lire. Un nom des deux côtés — casse
-    comprise — est listé une fois, refusé (US-96).
+    comprise — est listé une fois, refusé (US-136).
     """
     dossier = os.path.join(chemin_coffre, DOSSIER_FICHES)
     retenus: dict[str, tuple[str, ServeurMcp]] = {}

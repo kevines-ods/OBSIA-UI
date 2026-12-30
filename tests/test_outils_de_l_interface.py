@@ -1,11 +1,11 @@
-"""Les outils que l'interface sert elle-même (US-95, US-96 ; chantier « les
+"""Les outils que l'interface sert elle-même (US-135, US-136 ; chantier « les
 outils de l'interface, déclarés par elle », tranche T3).
 
 Ce que ce fichier prouve, et rien de plus :
 
 - **deux déclarants** : une fiche du dossier de l'interface est listée avec
   l'origine `interface`, une fiche du coffre avec l'origine `coffre` ;
-- **le doublon est refusé des deux côtés** (US-96) : un même nom — casse
+- **le doublon est refusé des deux côtés** (US-136) : un même nom — casse
   comprise — déclaré par le coffre et par l'interface n'est listé qu'une fois,
   en erreur, la raison nommant les deux fichiers ; une version qui le coche ne
   l'embarque pas, et dit pourquoi ;

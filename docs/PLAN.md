@@ -1730,7 +1730,7 @@ contrôle de cap du `visionnaire` : **rapproche**.
 ## Chantier « les outils de l'interface, déclarés par elle » (planifié le 2026-12-15)
 
 Origine : chantier OBSIA « outils de l'interface hors d'OBSIA » ; le contrat
-d'OBSIA admet deux déclarants (PR OBSIA #316, #317). Cadrage : US-95, US-96 et
+d'OBSIA admet deux déclarants (PR OBSIA #316, #317). Cadrage : US-135, US-136 et
 « Les outils de l'interface, déclarés par elle ». Découpage validé par Kev le
 2026-12-15 ; T3 bornée à ce qui se démontre sans outil réel.
 

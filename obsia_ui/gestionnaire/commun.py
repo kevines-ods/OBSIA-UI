@@ -153,7 +153,7 @@ def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[st
     valides, disparus, a_regler = [], {}, {}
     for nom in version["mcp"]:
         if nom in serveurs and serveurs[nom].refus:
-            # US-96 : un nom déclaré des deux côtés ne part jamais.
+            # US-136 : un nom déclaré des deux côtés ne part jamais.
             disparus[nom] = serveurs[nom].refus
         elif nom in module_versions.reserves_coches(version):
             disparus[nom] = module_versions.raison_reserve_sans_shell(

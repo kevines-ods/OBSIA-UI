@@ -13,7 +13,7 @@
 // (« commande absente du PATH : npx », « ne répond pas sur … »), à sa place dans
 // sa ligne : c'est un outil qui manque, pas une panne de l'interface (US-24).
 //
-// US-95, US-96 (2026-12-15) : chaque ligne dit son origine ; un outil que
+// US-135, US-136 (2026-12-15) : chaque ligne dit son origine ; un outil que
 // l'interface sert n'a pas d'entrée de gabarit — elle pose son lancement —, et
 // un nom déclaré des deux côtés est refusé, la raison à sa place.
 function origineServeur(s) {

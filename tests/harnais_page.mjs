@@ -229,7 +229,7 @@ function donneesPlausibles(methode, chemin) {
           joignable: null,
           raison: "",
         },
-        // US-95, US-96 (2026-12-15) : un outil que l'interface sert, sans
+        // US-135, US-136 (2026-12-15) : un outil que l'interface sert, sans
         // entrée de gabarit, et un nom déclaré des deux côtés, refusé.
         {
           nom: "reveil-de-test",

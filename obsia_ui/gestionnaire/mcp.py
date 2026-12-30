@@ -45,7 +45,7 @@ class McpMixin:
                     "configurable": serveur.configurable,
                     "joignable": joignable,
                     "raison": raison,
-                    # US-95, US-96 : qui le déclare, et le refus d'un doublon.
+                    # US-135, US-136 : qui le déclare, et le refus d'un doublon.
                     "origine": serveur.origine,
                     "refus": serveur.refus,
                 }
