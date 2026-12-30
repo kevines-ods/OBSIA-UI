@@ -189,12 +189,12 @@ class McpMixin:
                     f"L'agent « {version['agent']} » ne déclare pas le MCP « {nom} » : une version "
                     "n'en prend jamais d'autres. L'ajouter à l'agent se fait dans le coffre.")})
                 return
+            if refus := mcp.refus_du_nom(serveurs.values(), nom):
+                # US-136 : un nom déclaré plusieurs fois ne se coche pas.
+                self._json(400, {"erreur": refus})
+                return
             if nom not in serveurs:
                 self._json(400, {"erreur": f"Le MCP « {nom} » n'a pas de fiche dans {mcp.DOSSIER_FICHES}/."})
-                return
-            if serveurs[nom].refus:
-                # US-136 : un nom déclaré des deux côtés ne se coche pas.
-                self._json(400, {"erreur": serveurs[nom].refus})
                 return
             if not serveurs[nom].configurable:
                 self._json(400, {"erreur": (

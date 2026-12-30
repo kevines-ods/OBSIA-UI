@@ -110,6 +110,24 @@ memes = [s for s in mcp.lister(coffre, DONNEES, dossier_interface=interface_cass
 verifier("une casse différente est le même nom : refusé aussi",
          len(memes) == 1 and bool(memes[0].refus), f"{[(s.nom, s.refus) for s in memes]}")
 
+# Deux fiches d'un même côté : refusées aussi, jamais l'une effacée par l'autre.
+for cas, second in (("même nom", "searxng"), ("casse différente", "SearXNG")):
+    coffre_bis, fiches_bis = coffre_neuf()
+    chemin_bis = ecrire(fiches_bis, "searxng-bis.md", fiche(second))
+    memes = [s for s in mcp.lister(coffre_bis, DONNEES, dossier_interface=interface)
+             if s.nom.casefold() == "searxng"]
+    raison_bis = memes[0].refus if memes else ""
+    verifier(f"deux fiches du coffre, {cas} : un refus qui nomme les deux",
+             len(memes) == 1 and memes[0].origine == mcp.ORIGINE_COFFRE and not memes[0].configurable
+             and os.path.join(fiches_bis, "searxng.md") in raison_bis and chemin_bis in raison_bis,
+             f"{[(s.nom, s.origine, s.refus) for s in memes]}")
+interface_bis = tempfile.mkdtemp(prefix="obsia-outils-interface-bis-")
+paire = [ecrire(interface_bis, f"{n}.md", fiche("reveil-de-test")) for n in ("un", "deux")]
+memes = [s for s in mcp.lister(coffre, DONNEES, dossier_interface=interface_bis) if s.nom == "reveil-de-test"]
+verifier("deux fiches de l'interface, même nom : un refus qui nomme les deux",
+         len(memes) == 1 and memes[0].origine == mcp.ORIGINE_INTERFACE
+         and all(c in memes[0].refus for c in paire), f"{[(s.nom, s.refus) for s in memes]}")
+
 # Une version qui coche le doublon ne l'embarque pas, et dit pourquoi.
 ecrire(os.path.join(coffre, "OBSIA", "IA", "agents"), "assistant.md",
        "---\nschema: 1\nkind: agent\nname: assistant\ndescription: Agent de test.\n"
@@ -120,6 +138,8 @@ try:
     config = SimpleNamespace(chemin_coffre=coffre, dossier_donnees=DONNEES)
     valides, disparus = commun._mcp_de_version(config, {"agent": "assistant", "mcp": ["searxng"]})
     proposes = VersionsMixin._mcp_proposes(SimpleNamespace(deps=SimpleNamespace(config=config)), "assistant")
+    # Le nom écrit dans l'autre casse : la même raison.
+    _, autre_casse = commun._mcp_de_version(config, {"agent": "assistant", "mcp": ["SearXNG"]})
     # Le geste lui-même, au cas où la page l'enverrait quand même.
     reponses = []
     version = {"id": "v1", "agent": "assistant", "mcp": [], "outil": "acp:claude", "catalogue": "conversation"}
@@ -135,6 +155,8 @@ verifier("sa case n'est pas cochable, et dit la raison du doublon",
          case.get("configurable") is False and case.get("raison") == raison, f"case : {case!r}")
 verifier("cocher quand même est refusé, avec la raison du doublon",
          reponses == [(400, {"erreur": raison})], f"réponses : {reponses!r}")
+verifier("dans l'autre casse, la version dit la même raison",
+         autre_casse.get("SearXNG") == raison, f"disparus : {autre_casse!r}")
 verifier("la version dit pourquoi, avec la raison du doublon",
          disparus.get("searxng") == raison, f"disparus : {disparus!r}")
 

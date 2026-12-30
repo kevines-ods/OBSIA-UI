@@ -58,6 +58,7 @@ ORIGINE_COFFRE = "coffre"
 ORIGINE_INTERFACE = "interface"
 #: Un nom déclaré des deux côtés (US-136) : listé une fois, refusé.
 ORIGINE_LES_DEUX = "coffre et interface"
+_PAR = {ORIGINE_COFFRE: "le coffre", ORIGINE_INTERFACE: "l'interface"}
 GABARIT = "mcp.example.json"
 #: Les vraies valeurs de cette machine — dans le dossier de données, hors dépôt.
 LOCAL = "mcp.local.json"
@@ -265,11 +266,12 @@ def lister(chemin_coffre: str, dossier_donnees: str | None = None,
     triés par nom, chacun avec son origine (US-135).
 
     Un fichier illisible lève `McpIllisible` en le nommant : la liste ne se
-    tait pas sur ce qu'elle n'a pas su lire. Un nom des deux côtés — casse
-    comprise — est listé une fois, refusé (US-136).
+    tait pas sur ce qu'elle n'a pas su lire. Un nom déclaré plusieurs fois —
+    casse comprise, des deux côtés ou d'un seul — est listé une fois, refusé
+    (US-136).
     """
     dossier = os.path.join(chemin_coffre, DOSSIER_FICHES)
-    retenus: dict[str, tuple[str, ServeurMcp]] = {}
+    declares: dict[str, list[tuple[str, ServeurMcp]]] = {}
     if os.path.isdir(dossier):
         gabarit = _lire_gabarit(dossier)
         # Les vraies valeurs de la machine complètent le gabarit, entrée par entrée.
@@ -277,21 +279,32 @@ def lister(chemin_coffre: str, dossier_donnees: str | None = None,
         for nom, entree in _lire_gabarit(os.path.dirname(local) or ".", os.path.basename(local)).items():
             gabarit[nom] = _fusionner(gabarit.get(nom) or {}, entree)
         for chemin, champs in _fiches(dossier):
-            nom = champs.get("name") or os.path.splitext(os.path.basename(chemin))[0]
-            retenus[nom.casefold()] = (chemin, _serveur(chemin, champs, gabarit.get(nom), ORIGINE_COFFRE))
+            serveur = _serveur(chemin, champs, None, ORIGINE_COFFRE)
+            declares.setdefault(serveur.nom.casefold(), []).append(
+                (chemin, replace(serveur, lancement=gabarit.get(serveur.nom))))
     # L'interface pose elle-même le lancement de ses outils : pas d'entrée de gabarit.
     for chemin, champs in _fiches(dossier_interface or DOSSIER_INTERFACE):
         serveur = _serveur(chemin, champs, None, ORIGINE_INTERFACE)
-        cle = serveur.nom.casefold()
-        if cle not in retenus:
-            retenus[cle] = (chemin, serveur)
-            continue
-        chemin_coffre_fiche, autre = retenus[cle]
-        retenus[cle] = (chemin_coffre_fiche, replace(
-            autre, lancement=None, classes={}, origine=ORIGINE_LES_DEUX,
-            refus=(f"nom déclaré deux fois — par le coffre ({chemin_coffre_fiche}) et par "
-                   f"l'interface ({chemin}) : retirer l'une des deux fiches")))
-    return sorted((s for _, s in retenus.values()), key=lambda s: s.nom)
+        declares.setdefault(serveur.nom.casefold(), []).append((chemin, serveur))
+    return sorted((_seul_ou_refuse(memes) for memes in declares.values()), key=lambda s: s.nom)
+
+
+def _seul_ou_refuse(memes: list[tuple[str, ServeurMcp]]) -> ServeurMcp:
+    """Le serveur d'un nom déclaré une fois ; déclaré plusieurs fois, de deux
+    côtés ou d'un seul, une entrée refusée qui nomme chaque fiche (US-136)."""
+    premier = memes[0][1]
+    if len(memes) == 1:
+        return premier
+    origines = {s.origine for _, s in memes}
+    fiches = " et ".join(f"par {_PAR[s.origine]} ({chemin})" for chemin, s in memes)
+    return replace(premier, lancement=None, classes={},
+                   origine=premier.origine if len(origines) == 1 else ORIGINE_LES_DEUX,
+                   refus=f"nom déclaré {len(memes)} fois — {fiches} : n'en garder qu'une")
+
+
+def refus_du_nom(serveurs, nom: str) -> str:
+    """La raison du refus d'un nom, casse ignorée comme à la lecture ; ou `""`."""
+    return next((s.refus for s in serveurs if s.refus and s.nom.casefold() == nom.casefold()), "")
 
 
 def traduire(lancement: dict, nom: str) -> dict:

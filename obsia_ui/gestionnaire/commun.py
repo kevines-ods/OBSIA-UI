@@ -158,9 +158,9 @@ def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[st
     serveurs = {s.nom: s for s in mcp.lister(config.chemin_coffre, config.dossier_donnees)}
     valides, disparus, a_regler = [], {}, {}
     for nom in version["mcp"]:
-        if nom in serveurs and serveurs[nom].refus:
-            # US-136 : un nom déclaré des deux côtés ne part jamais.
-            disparus[nom] = serveurs[nom].refus
+        if refus := mcp.refus_du_nom(serveurs.values(), nom):
+            # US-136 : un nom déclaré plusieurs fois ne part jamais.
+            disparus[nom] = refus
         elif nom in module_versions.reserves_coches(version):
             disparus[nom] = module_versions.raison_reserve_sans_shell(
                 nom, str(version.get("outil", "")).startswith(module_versions.PREFIXE_ACP))

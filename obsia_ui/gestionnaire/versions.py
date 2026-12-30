@@ -290,9 +290,9 @@ class VersionsMixin:
                     "raison": module_versions.raison_reserve_sans_shell(nom, acp),
                 })
                 continue
-            if s and s.refus:
-                # US-136 : un nom déclaré des deux côtés ne se coche pas.
-                proposes.append({"nom": nom, "configurable": False, "raison": s.refus})
+            if refus := mcp.refus_du_nom(serveurs.values(), nom):
+                # US-136 : un nom déclaré plusieurs fois ne se coche pas.
+                proposes.append({"nom": nom, "configurable": False, "raison": refus})
                 continue
             proposes.append({
                 "nom": nom,
