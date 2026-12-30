@@ -141,7 +141,8 @@ verifier("libre, elle est réveillée une fois", reveille(s) and len(reveils(s))
 recu = reveils(s)[0]
 verifier("… avec le vrai code, la fin du journal, et l'origine dite", "code 3" in recu.instruction
          and "\nun\n" in recu.instruction and "ne vient pas de la personne" in recu.instruction, recu.instruction)
-verifier("… sans rien des secrets du service", "valeur-factice" not in recu.instruction and "HOME=" in recu.instruction)
+verifier("… sans rien des secrets du service", "valeur-factice" not in recu.instruction
+         and "OBSIA_UI_" not in recu.instruction and "HOME=" in recu.instruction)
 verifier("le fil sait que ce tour vient d'une commande", recu.reveil.get("commande") == cartes(s)[0]["id"], recu.reveil)
 verifier("aucun fichier ne reste", not os.listdir(longues.DOSSIER), os.listdir(longues.DOSSIER))
 verifier("sans tour en cours, l'outil refuse", confier(s, "true")[1])
@@ -204,6 +205,10 @@ verifier("le menu dit qu'un travail continue", etats.etat_de_conversation(s, set
 unite = lambda: [n for n in os.listdir(UNITES) if n.endswith(".service")]  # noqa: E731
 time.sleep(0.5)
 route = f"/sessions/{s.id}/commande-longue/{cartes(s)[0]['id']}/arret"
+verifier("une route voisine n'arrête rien", poster(route[:-5] + "stop", {})[0] == 404
+         and cartes(s)[0]["statut"] == "en_cours" and len(unite()) >= 1)
+time.sleep(0.5)
+verifier("… et la commande tourne encore", cartes(s)[0]["statut"] == "en_cours" and not reveils(s))
 verifier("« Arrêter »", poster(route, {})[0] == 200)
 verifier("… réveille l'agent, qui sait que c'est la personne", reveille(s) and "arrêtée par la personne"
          in reveils(s)[0].instruction and "parti" in reveils(s)[0].instruction, [t.instruction for t in reveils(s)])

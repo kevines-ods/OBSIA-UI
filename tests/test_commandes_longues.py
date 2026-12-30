@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -97,15 +98,14 @@ for brut, attendu in {'{"code": 0}': 0, 'sudo: un avertissement\n{"code": 4}': 4
              r["code"] == attendu and r["etat"] == ("non_partie" if attendu is None else "finie"), r)
 gardes = longues.SYSTEMD_RUN
 longues.SYSTEMD_RUN = [f"{T}/absent"]
+presents = set(os.listdir(longues.DOSSIER))
 try:
     lancer("true")
     verifier("sans systemd-run, un refus dit", False)
 except longues.RefusCommande as exc:
     verifier("sans systemd-run, un refus dit", "ne part pas" in str(exc), exc)
 longues.SYSTEMD_RUN = gardes
-verifier("… et aucun fichier laissé", len(os.listdir(longues.DOSSIER)) % 2 == 0
-         and not [n for n in os.listdir(longues.DOSSIER) if os.path.getsize(f"{longues.DOSSIER}/{n}") == 0
-                  and not os.path.exists(f"{UNITES}/{longues.unite(n.split('.')[0])}")])
+verifier("… et aucun fichier laissé", set(os.listdir(longues.DOSSIER)) == presents)
 
 # ------------------------------------------------------------- 3. l'arrêt
 c = lancer("echo parti; sleep 60 & wait")
@@ -124,6 +124,19 @@ garde, longues.JOURNAL_MAX = longues.JOURNAL_MAX, 100_000
 r = jouer("yes")[1]
 longues.JOURNAL_MAX = garde
 verifier("un journal sans fin arrête la commande, et la raison le dit", r["etat"] == "arretee" and "journal" in r["raison"], r)
+# Un premier arrêt raté ne fait pas abandonner le garde-fou.
+gardes = longues.JOURNAL_MAX, longues.DELAI_ARRET, longues.SYSTEMCTL
+longues.JOURNAL_MAX, longues.DELAI_ARRET, longues.SYSTEMCTL = 100_000, 0.3, ["/bin/false"]
+c = lancer("head -c 200000 /dev/zero; sleep 60")
+fil = threading.Thread(target=longues.attendre, args=(c, 0.02), daemon=True)
+fil.start()
+time.sleep(1.2)
+tournait = c.processus.poll() is None and bool(c.arret)
+longues.JOURNAL_MAX, longues.DELAI_ARRET, longues.SYSTEMCTL = 100_000, gardes[1], gardes[2]
+fil.join(5)
+longues.JOURNAL_MAX = gardes[0]
+verifier("un arrêt raté pour journal trop gros se retente", tournait and c.processus.poll() is not None)
+longues.arreter(c)
 appels = []
 vrai, isolation.arreter_commande = isolation.arreter_commande, lambda i: appels.append(i) or True
 c = lancer("sleep 0.3")

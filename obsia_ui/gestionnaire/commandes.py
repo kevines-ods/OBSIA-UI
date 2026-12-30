@@ -144,8 +144,11 @@ class CommandesMixin:
         """`/sessions/<id>/commande-longue/<id>` : trancher ; `…/arret` : arrêter."""
         id_session, identifiant = morceaux[1], morceaux[3]
         if len(morceaux) == 5:
+            if morceaux[4] != "arret":
+                self._json(404, {"erreur": "route inconnue"})
+                return
             trouvee, commande = self.deps.commandes_longues.arreter(id_session, identifiant, "arrêtée par la personne")
-            if morceaux[4] != "arret" or not trouvee:
+            if not trouvee:
                 self._json(409, {"erreur": "cette commande ne tourne plus"})
                 return
             self._personne_a_agi(id_session, identifiant)

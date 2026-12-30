@@ -1773,7 +1773,8 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
 ### Décisions structurantes
 
 - **Le canal** : un outil servi par l'interface, déclaré par elle (US-135),
-  coché par version comme les autres, offert à un agent CLI comme à un modèle
+  joint d'office aux tours (contrat d'OBSIA, §5 : qui sert l'outil le nomme ;
+  l'accord se demande à chaque commande), offert à un agent CLI comme à un modèle
   direct. L'appel rend tout de suite un accusé (identifiant, échéance) ou un
   refus nommé, jamais le résultat.
 - **Le réveil armé** : un objet `{identifiant, conversation, forme : commande |
@@ -1881,7 +1882,8 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   `obsia-lecture` : murs tenus, codes 7, 0 et 3 rendus, départ manqué expliqué,
   arrêt en 3 s qui emporte un processus détaché, commande et résultat qui
   survivent à l'arrêt du service qui l'a lancée ; résultat infalsifiable par la
-  commande. *Contrainte trouvée* : SELinux interdit à systemd de recevoir un
+  commande d'un agent isolé. Un agent CLI non isolé partage le compte de
+  l'interface : ses commandes pourraient l'écrire, comme tout fichier de ce compte. *Contrainte trouvée* : SELinux interdit à systemd de recevoir un
   fichier de `~/.cache` ou de `~/.local/share` (« Connection reset by peer »,
   rien ne part) ; le journal et le résultat naissent donc sous `/var/tmp`, dans
   un dossier en 0700.

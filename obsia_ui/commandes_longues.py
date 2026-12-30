@@ -178,9 +178,10 @@ def arreter_les_restantes(dossier_donnees: str) -> int:
 
 
 def attendre(commande: CommandeLongue, pas: float = 1.0) -> dict:
-    """Attend la fin, puis rend l'issue. Un journal sans fin arrête la commande."""
+    """Attend la fin, puis rend l'issue. Un journal sans fin arrête la commande, et l'arrêt
+    se retente tant qu'il n'a pas abouti : sinon le disque se remplirait."""
     while commande.processus.poll() is None:
-        if os.path.getsize(commande.journal) > JOURNAL_MAX and not commande.arret:
+        if os.path.getsize(commande.journal) > JOURNAL_MAX:
             arreter(commande, f"journal de plus de {JOURNAL_MAX // 1024 // 1024} Mo")
         time.sleep(pas)
     return issue(commande)
