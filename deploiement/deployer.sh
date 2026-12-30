@@ -661,11 +661,19 @@ rm -f "$MARQUE_CI"
 # dit. Un service qui ne répond pas à la route (version d'avant, ou à
 # l'arrêt) ne retient rien : c'est la vérification qui suit qui tranche.
 ATTENTE_MAX="${OBSIA_UI_ATTENTE_MAX:-3600}"
-MARQUE_ATTENTE="${VERROU}.attente"
+# La marque vit dans les données, comme celle de la CI : le verrou peut être
+# dans /tmp. Son contenu ne vaut que s'il est un nombre — un calcul du shell
+# exécuterait autre chose —, sinon l'attente repart de maintenant.
+MARQUE_ATTENTE="$DONNEES/attente-d-un-tour"
 OCCUPATION=$(curl -fsS --max-time 5 "$URL_TEST/occupation" 2>/dev/null || true)
 if printf '%s' "$OCCUPATION" | grep -q '"occupe": *true'; then
-    [ -f "$MARQUE_ATTENTE" ] || date +%s >"$MARQUE_ATTENTE"
-    ATTENDU=$(( $(date +%s) - $(cat "$MARQUE_ATTENTE") ))
+    DEPUIS=""
+    read -r DEPUIS 2>/dev/null <"$MARQUE_ATTENTE" || true
+    if ! [[ "$DEPUIS" =~ ^[1-9][0-9]{0,11}$ ]]; then
+        DEPUIS=$(date +%s)
+        { mkdir -p "$DONNEES" && printf '%s\n' "$DEPUIS" >"$MARQUE_ATTENTE"; } 2>/dev/null || true
+    fi
+    ATTENDU=$(( $(date +%s) - DEPUIS ))
     if [ "$ATTENDU" -lt "$ATTENTE_MAX" ]; then
         consigner "reporté $LOIN : un tour est en cours (attente ${ATTENDU} s sur ${ATTENTE_MAX} s)"
         VERDICT="reportée : un tour est en cours"

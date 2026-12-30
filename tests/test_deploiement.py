@@ -17,6 +17,7 @@ Tout se joue ici sans réseau : l'amont est un dépôt nu local, le lanceur,
 Le vrai script est exécuté tel quel — l'épreuve éprouve le script.
 """
 import http.server
+import contextlib
 import json
 import os
 import re
@@ -274,11 +275,39 @@ def main():
     verifier("attente dépassée : on déploie quand même, et on le dit",
              r.returncode == 0 and tete() != avant_attente and "attente dépassée" in trace_lue(),
              f"rc={r.returncode} trace={trace_lue()[-200:]!r} stderr={r.stderr[-200:]!r}")
+    # La marque d'attente (2026-12-30) : dans les données, jamais à côté du
+    # verrou, qui vit dans /tmp sans dossier de session ; et son contenu n'est
+    # jamais qu'un nombre, sinon il entrerait dans un calcul du shell.
+    pousser(lambda d: open(os.path.join(d, "attente.txt"), "w").write("un autre sommet\n"))
+    avant_attente = tete()
+    marque_attente = os.path.join(env["OBSIA_UI_DATA"], "attente-d-un-tour")
+    passer()
+    verifier("la marque d'attente vit dans les données, pas à côté du verrou",
+             os.path.exists(marque_attente) and not os.path.exists(env["OBSIA_UI_VERROU"] + ".attente"))
+    piege = os.path.join(travail, "piege")
+    os.makedirs(env["OBSIA_UI_DATA"], exist_ok=True)
+    for voisine in (marque_attente, env["OBSIA_UI_VERROU"] + ".attente"):
+        with open(voisine, "w") as f:
+            f.write(f"VERROU[$(touch {piege})]\n")
+    r = passer()
+    verifier("une marque illisible ne bloque pas le passage, et rien n'en est exécuté",
+             r.returncode == 0 and tete() == avant_attente and not os.path.exists(piege)
+             and os.path.exists(marque_attente) and open(marque_attente).read().strip().isdigit(),
+             f"rc={r.returncode} exécuté={os.path.exists(piege)} stderr={r.stderr[-200:]!r}")
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(env["OBSIA_UI_VERROU"] + ".attente")
+    with open(marque_attente, "w") as f:
+        f.write("1\n")
+    r = passer()
+    verifier("attente dépassée d'après la marque : on déploie, et la marque part",
+             r.returncode == 0 and tete() != avant_attente and not os.path.exists(marque_attente),
+             f"rc={r.returncode} trace={trace_lue()[-200:]!r} stderr={r.stderr[-200:]!r}")
     OCCUPATION["occupe"] = False
     # Les cas qui suivent partent du premier sommet, d'une trace et d'un
     # journal de redémarrages vides : on y ramène le clone (l'amont garde le
     # sommet servi ici, le prochain ff-only le franchira avec les autres).
     commander(clone, "git", "reset", "--hard", "-q", premier)
+    CI["demandes"].clear()
     for chemin in (trace, os.path.join(marqueurs, "redemarrages.log")):
         if os.path.exists(chemin):
             os.remove(chemin)

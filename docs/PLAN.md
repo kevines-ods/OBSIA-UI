@@ -2173,6 +2173,15 @@ Origine : analyse de l'écosystème du 2026-12-22 ; le déployeur ne lisait pas 
 
 *Hors périmètre* : prévenir par notification d'une CI rouge sur `main`.
 
+## Tranche « la marque d'attente du déployeur » (2026-12-30)
+
+Origine : reste de la tranche précédente ; la marque « un tour est en cours » vivait à
+côté du verrou, donc dans `/tmp` sans dossier de session.
+
+- [x] La marque vit dans le dossier de données, comme celle de la CI — `test_deploiement`.
+- [x] Une marque illisible ne bloque pas le déploiement, rien n'en est exécuté, et l'attente
+  repart de zéro — `test_deploiement`, rouge sur l'ancien script.
+
 ## Tranche « une liste permise de variables pour les agents » (2026-12-25)
 
 Origine : analyse de l'écosystème du 2026-12-22 ; un agent ACP recevait tout
