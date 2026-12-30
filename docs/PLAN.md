@@ -1761,7 +1761,7 @@ d'OBSIA admet deux déclarants (PR OBSIA #316, #317). Cadrage : US-135, US-136 e
 
 ### Journal
 
-- 2026-12-30 · T3 reprise sur `main`, devient RG1 du réveil général · PR #413
+- 2026-12-30 · T3 reprise sur `main`, devient RG1 du réveil général · PR #413 fusionnée
 
 ## Chantier « le réveil général » (planifié le 2026-12-30)
 
@@ -1845,10 +1845,8 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   l'utilisateur crée. *Produit* : la surveillance et le verdict que O7
   prolonge jusqu'à la fusion. *Focus de revue* : ceux de C1 et C2. *Bloquée
   par* : RG5.
-- RG7 — la règle commune. *Livre* : dans OBSIA, par une PR relue, une règle
-  sans nom d'interface : armer un réveil avant d'annoncer un suivi, sinon dire
-  qu'on ne sera pas prévenu. *Critères* : vérificateurs d'OBSIA verts ; aucun
-  nom de harness dans la règle. *Consomme* : RG2. *Bloquée par* : RG2.
+- RG7 — **retirée** le 2026-12-30, accord de l'utilisateur : le contrat d'OBSIA
+  porte déjà la règle (§10, « Un suivi ne s'annonce qu'armé »).
 
 ### Hors périmètre
 
