@@ -18,6 +18,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FAUX_XDG = tempfile.mkdtemp(prefix="obsia-xdg-interface-")
@@ -65,6 +66,13 @@ def par_le_relais(chemin: str, tete: str) -> str:
         except OSError as exc:
             recu += f"[{type(exc).__name__}]".encode()
     return recu.decode("utf-8", "replace")
+
+
+def refus_consignes() -> list:
+    """Les lignes entières du journal : la dernière peut être en cours d'écriture."""
+    with open(os.path.join(DONNEES, "relais-journal.jsonl"), encoding="utf-8") as f:
+        lignes = [json.loads(ligne) for ligne in f if ligne.endswith("\n")]
+    return [ligne for ligne in lignes if ligne.get("refus") == "interface"]
 
 
 # ------------------------------------------------ 1. la forme de la requête
@@ -154,8 +162,16 @@ try:
     verifier("… par un tunnel aussi", rep.startswith("HTTP/1.1 403"), rep[:200])
     verifier("le refus se nomme et dit que ce n'est pas une panne",
              "l'interface elle-même" in rep and "pas une panne réseau" in rep, rep)
-    with open(os.path.join(DONNEES, "relais-journal.jsonl"), encoding="utf-8") as f:
-        refus = [ligne for ligne in map(json.loads, f) if ligne.get("refus") == "interface"]
+    # Le relais consigne après avoir fermé la connexion : la dernière ligne
+    # peut suivre la réponse. On attend le compte, puis un court répit pour
+    # qu'une ligne en trop ait le temps de paraître.
+    refus = refus_consignes()
+    fin = time.monotonic() + 10
+    while len(refus) < len(formes) + 1 and time.monotonic() < fin:
+        time.sleep(0.05)
+        refus = refus_consignes()
+    time.sleep(0.3)
+    refus = refus_consignes()
     verifier("chaque refus se consigne une fois", len(refus) == len(formes) + 1, refus)
 finally:
     interface.shutdown()
