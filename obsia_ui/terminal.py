@@ -126,7 +126,11 @@ class Terminal:
                 # `-i` a été essayé puis retiré : bash comme dash se savent déjà
                 # interactifs quand leur entrée est un terminal (`$-` vaut
                 # `himBHs` dans les deux cas), et le contrôle des tâches suit.
-                os.execvp(self._shell, [os.path.basename(self._shell)])
+                # Sans les réglages de l'interface (`OBSIA_UI_*`, dont des clés) :
+                # un shell reste ouvert longtemps, et son environnement se lit
+                # dans `/proc` par tout processus du même utilisateur.
+                env = {k: v for k, v in os.environ.items() if not k.startswith("OBSIA_UI_")}
+                os.execvpe(self._shell, [os.path.basename(self._shell)], env)
             finally:  # exec a échoué : on sort sans dérouler les gestes du parent
                 os._exit(127)
 

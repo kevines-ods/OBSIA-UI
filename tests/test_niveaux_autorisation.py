@@ -89,27 +89,27 @@ A, D, R = "accorder", "demander", "refuser"
 TABLEAU = {
     #                lect_coffre lect_hors ecr_zone ecr_hors secret commande autre
     "prudent":   (D, D, D, R, R, D, D),
-    "confiance": (A, D, D, R, R, D, D),
-    "autonome":  (A, D, A, D, R, A, D),
-    "dangereux": (A, A, A, A, R, A, A),
+    "confiance": (A, A, D, R, R, D, D),
+    "autonome":  (A, A, A, D, R, A, D),
 }
 CATS = ("lecture_coffre", "lecture_hors_coffre", "ecriture_zone", "ecriture_hors_zone", "secret", "commande", "autre")
 for niveau, attendus in TABLEAU.items():
     for cat, attendu in zip(CATS, attendus):
-        obtenu = niveaux.decider(niveau, cat, lecture_seule=False, modele_local=False)
+        obtenu = niveaux.decider(niveau, cat, lecture_seule=False)
         verifier(f"{niveau} / {cat} → {attendu}", obtenu == attendu, obtenu)
-verifier("dangereux / secret avec un modèle local → demander",
-         niveaux.decider("dangereux", "secret", lecture_seule=False, modele_local=True) == D)
-verifier("refus quel que soit le niveau", all(niveaux.decider(n, "refus", lecture_seule=False, modele_local=True) == R
+verifier("refus quel que soit le niveau", all(niveaux.decider(n, "refus", lecture_seule=False) == R
                                               for n in TABLEAU))
+for niveau, attendu in (("prudent", D), ("confiance", D), ("autonome", D)):
+    obtenu = niveaux.decider(niveau, "commande", lecture_seule=False, important=True)
+    verifier(f"{niveau} / commande importante → {attendu}", obtenu == attendu, obtenu)
 for niveau in TABLEAU:
     verifier(f"lecture seule en {niveau} : une commande se demande",
-             niveaux.decider(niveau, "commande", lecture_seule=True, modele_local=False) == D)
+             niveaux.decider(niveau, "commande", lecture_seule=True) == D)
 verifier("lecture seule : la lecture du coffre suit le niveau",
-         niveaux.decider("confiance", "lecture_coffre", lecture_seule=True, modele_local=False) == A)
+         niveaux.decider("confiance", "lecture_coffre", lecture_seule=True) == A)
 verifier("niveau inconnu traité comme prudent",
-         niveaux.decider("n-importe", "lecture_coffre", lecture_seule=False, modele_local=False) == D)
-verifier("les quatre niveaux, dans l'ordre", niveaux.NIVEAUX == ("prudent", "confiance", "autonome", "dangereux"))
+         niveaux.decider("n-importe", "lecture_coffre", lecture_seule=False) == D)
+verifier("les trois niveaux, dans l'ordre", niveaux.NIVEAUX == ("prudent", "confiance", "autonome"))
 
 # --- 3. la session porte son niveau ------------------------------------------
 s = Session(id="s1", agent="batisseur", fournisseur="f", modele="m")

@@ -47,7 +47,6 @@ os.environ["XDG_RUNTIME_DIR"] = FAUX_XDG
 DONNEES = os.path.join(FAUX_XDG, "donnees")
 CHANTIER = os.path.join(FAUX_XDG, "chantier")
 COFFRE = os.path.join(FAUX_XDG, "coffre")
-OUVERT = os.path.join(COFFRE, "EN-VRAC", "v1")
 
 from obsia_ui import bac, relais  # noqa: E402
 
@@ -80,13 +79,13 @@ def attendre_le_journal(nombre=1, essais=40):
 
 def main():
     os.makedirs(CHANTIER)
-    os.makedirs(OUVERT)
+    os.makedirs(COFFRE)
 
     # ------------------------------------------- 1. fail-closed sans relais
     verifier("relais absent : vivant dit non", not relais.vivant(relais.chemin_socket(DONNEES)))
     try:
         bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                     ouvert=OUVERT, dossier_travail=CHANTIER,
+                     dossier_travail=CHANTIER,
                      socket_rela=relais.chemin_socket(DONNEES))
         refuse = False
     except bac.RefusBac as exc:
@@ -110,7 +109,7 @@ def main():
 
     # ------------------------------------------------- 3. les murs et l'argv
     argv = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                        ouvert=OUVERT, dossier_travail=CHANTIER,
+                        dossier_travail=CHANTIER,
                         etiquete="V1 Journal", outil="acp:opencode",
                         socket_rela=r.chemin)
     texte = " ".join(argv)
@@ -123,7 +122,7 @@ def main():
                  for i in range(len(argv) - 2))
              and r.chemin not in argv, texte[-300:])
     sans_pont = bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                             ouvert=OUVERT, dossier_travail=CHANTIER,
+                             dossier_travail=CHANTIER,
                              etiquete="V0", outil="", socket_rela=r.chemin)
     verifier("sans pont nommé : aucune socket du relais n'entre dans le bac",
              not any(sans_pont[i] == "--ro-bind" and sans_pont[i + 1].endswith(".sock")
@@ -209,7 +208,7 @@ print(json.dumps(r))
             json.dump({"acp:opencode": [f"127.0.0.1:{port_http}"]}, f)
         sortie = subprocess.run(
             bac.commande(["/usr/bin/python3", sonde], racine=COFFRE,
-                         ouvert=OUVERT, dossier_travail=CHANTIER,
+                         dossier_travail=CHANTIER,
                          etiquete="V1 Journal", outil="acp:opencode",
                          socket_rela=r.chemin),
             capture_output=True, text=True,
@@ -478,6 +477,60 @@ print(json.dumps(r))
     verifier("revue #208 : un tunnel muet ferme au délai d'inactivité",
              ferme_expire or relais.DELAI_INACTIVITE > 1)
 
+    # d bis) Le plafond se compte par sous-agent (2026-12-29) : deux lancements
+    #    de la même version ont chacun le leur, et le journal garde son nom nu.
+    cible = socket.socket()
+    cible.bind(("127.0.0.1", 0)); cible.listen(256)
+    tenues = []
+    with open(os.path.join(DONNEES, relais.LISTE_BLANCHE_NOM), "w", encoding="utf-8") as f:
+        json.dump({"acp:opencode": [f"127.0.0.1:{cible.getsockname()[1]}"]}, f)
+    prise_du_pont = relais.socket_du_pont(r.chemin, "acp:opencode")
+
+    def tunnel(etiquette, prise=prise_du_pont):
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.settimeout(5)
+        c.connect(prise)
+        c.sendall(f"X-Obsia-Sous-Agent: {etiquette}\r\nCONNECT 127.0.0.1:{cible.getsockname()[1]} HTTP/1.1\r\n\r\n".encode())
+        tenues.append(c)
+        try:
+            return c.recv(100).startswith(b"HTTP/1.1 200")
+        except OSError:
+            return False
+
+    long_nom = "Relecteur " + "x" * 90
+    un, deux = "Jumeau #0a1b2c3d", "Jumeau #4e5f6a7b"
+    borne = relais.PLAFOND_PAR_ETIQUETTE
+    try:
+        verifier("plafond : un sous-agent tient ses 16 connexions, pas une de plus",
+                 [tunnel(un) for _ in range(borne + 1)] == [True] * borne + [False])
+        verifier("plafond : un second lancement de la même version a les siennes", tunnel(deux))
+        verifier("plafond : une étiquette sans lancement reste bornée par son nom",
+                 [tunnel("Jumeau") for _ in range(borne + 1)] == [True] * borne + [False])
+        # Un modèle direct sort sous la même étiquette pour tous : c'est la prise
+        # de son identité (`sa-…`, une par lancement) qui le distingue.
+        prises = [relais.socket_du_pont(r.chemin, "acp:opencode", f"conversation/sa-v1-{j}") for j in ("0a1b2c", "3d4e5f")]
+        verifier("plafond : deux sous-agents sur modèle direct ont chacun le leur",
+                 [tunnel("harnais", prises[0]) for _ in range(borne + 1)] == [True] * borne + [False] and tunnel("harnais", prises[1]))
+        for c in tenues:
+            c.close()
+        limite = time.monotonic() + 10
+        while r._par_etiquette and time.monotonic() < limite:
+            time.sleep(0.05)
+        verifier("plafond : chaque place se rend à la fermeture", not r._par_etiquette, str(r._par_etiquette))
+        verifier("plafond : un nom trop long ne confond pas deux lancements",
+                 [tunnel(f"{long_nom} #0a1b2c3d") for _ in range(borne)] == [True] * borne and tunnel(f"{long_nom} #4e5f6a7b"))
+        siennes = [l for l in journal() if l["sous_agent"].startswith("Jumeau")]
+        verifier("plafond : le journal dit la version, sans le lancement",
+                 siennes and {l["sous_agent"] for l in siennes} == {"Jumeau"}
+                 and [l["refus"] for l in siennes if l.get("refus")] == ["plafond_de_version"] * 2, str(siennes[-2:]))
+    finally:
+        for c in tenues:
+            c.close()
+        cible.close()
+    poses = {relais.etiquette_de_lancement("Jumeau") for _ in range(20)}
+    verifier("plafond : chaque départ a son étiquette, qui porte la version",
+             len(poses) == 20 and all(relais.LANCEMENT.search(p) and p.startswith("Jumeau #") for p in poses), str(sorted(poses)[:2]))
+
     # e) Le journal tourne : au-delà de la taille, l'ancien file part en
     #    anomalie numérotée, le nouveau repart vide — jamais un disque plein.
     garde_taille = relais.TAILLE_JOURNAL
@@ -508,7 +561,7 @@ print(json.dumps(r))
     # ailleurs, jamais déduite d'un chemin global.
     try:
         bac.commande([sys.executable, "-c", "pass"], racine=COFFRE,
-                     ouvert=OUVERT, dossier_travail=CHANTIER)
+                     dossier_travail=CHANTIER)
         refuse_sans_socket = False
     except bac.RefusBac:
         refuse_sans_socket = True
@@ -694,6 +747,94 @@ print(json.dumps(r))
              relais_4.jeton_sur(relais_4.chemin) == relais_4.jeton,
              relais_4.jeton_sur(relais_4.chemin))
     relais_4.arreter()
+
+    # Le relais saturé qui raccroche **avant** d'avoir lu la demande : la course
+    # vue en CI (2026-12-22), rendue certaine. Vivant, donc jamais remplacé.
+    raccrocheur = os.path.join(FAUX_XDG, "raccrocheur.sock")
+    ecoute = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    ecoute.bind(raccrocheur)
+    ecoute.listen(4)
+    inode = os.stat(raccrocheur).st_ino
+
+    def raccrocher():
+        while True:
+            try:
+                client, _ = ecoute.accept()
+            except OSError:
+                return
+            client.sendall(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
+            client.close()
+
+    class PriseLente(socket.socket):
+        def connect(self, adresse):
+            super().connect(adresse)
+            time.sleep(0.3)  # l'autre a le temps de raccrocher
+
+    threading.Thread(target=raccrocher, daemon=True).start()
+    voleur = relais.Relais(os.path.join(FAUX_XDG, "donnees-voleur"), chemin=raccrocheur)
+    vraie_prise, refus = socket.socket, ""
+    socket.socket = PriseLente
+    try:
+        voleur.demarrer()
+    except RuntimeError as exc:
+        refus = str(exc)
+    finally:
+        socket.socket = vraie_prise
+    verifier("un relais qui raccroche avant de lire se dit saturé", "satur" in refus, refus)
+    verifier("… et sa socket n'est ni supprimée ni reprise",
+             os.stat(raccrocheur).st_ino == inode)
+    voleur.arreter()
+    ecoute.close()
+
+    # Relecture de #359 : sans 503 reçu, le refus n'affirme pas une saturation —
+    # il dit aussi les autres causes, et ne reprend toujours pas la socket.
+    def refus_face_a(nom, geste):
+        chemin = os.path.join(FAUX_XDG, nom + ".sock")
+        prise = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        prise.bind(chemin)
+        prise.listen(4)
+        avant, gardes = os.stat(chemin).st_ino, []
+
+        def tenir():
+            client, _ = prise.accept()
+            geste(client, gardes)
+
+        threading.Thread(target=tenir, daemon=True).start()
+        arrivant = relais.Relais(os.path.join(FAUX_XDG, "donnees-" + nom), chemin=chemin)
+        message = ""
+        try:
+            arrivant.demarrer()
+        except RuntimeError as exc:
+            message = str(exc)
+        intacte = os.stat(chemin).st_ino == avant
+        arrivant.arreter()
+        for garde in gardes:
+            garde.close()
+        prise.close()
+        return message, intacte
+
+    def fermer_sans_repondre(client, _gardes):
+        client.recv(64)
+        client.close()
+
+    for nom, geste in (("ferme-aussitot", fermer_sans_repondre),
+                       ("trop-lent", lambda client, gardes: gardes.append(client))):
+        message, intacte = refus_face_a(nom, geste)
+        verifier(f"{nom} : le refus dit les causes possibles, sans citer de 503",
+                 "trop lent" in message and "autre programme" in message
+                 and "503" not in message, message)
+        verifier(f"{nom} : la socket reste à celui qui l'écoute", intacte)
+
+    # Une connexion muette au-delà du délai se referme sans faire tomber son fil.
+    class PriseEnPanne:
+        def settimeout(self, _delai):
+            pass
+
+        def recv(self, _taille):
+            raise TimeoutError
+
+    verifier("une tête illisible rend trois valeurs, comme les autres",
+             relais.Relais._la_tete(PriseEnPanne()) == (b"", b"", False))
 
     # --------- 11. sockets mortes : le relais reprend SA place (2026-11-16)
     # Une suite tuée par `timeout` meurt sous SIGTERM : son atexit ne court

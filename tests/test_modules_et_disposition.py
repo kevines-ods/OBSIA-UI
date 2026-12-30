@@ -102,7 +102,7 @@ def main():
                 part = (cols[0]["d"] - cols[0]["g"]) / couverte if couverte else 1
                 verifier(f"1. {largeur} px : le fil prend la plus grande part (fil large)", part < 0.35, f"conversations : {part:.0%}")
 
-        for panneau in ("contexte", "mcp", "equipes", "agents", "appairage", "fournisseurs"):
+        for panneau in ("contexte", "mcp", "agents", "appairage", "fournisseurs"):
             t = vu.get(f"tiroir:{panneau}", {})
             o = t.get("ouvert") or {}
             verifier(f"2. {panneau} s'ouvre en tiroir temporaire, à droite, par-dessus le fil",

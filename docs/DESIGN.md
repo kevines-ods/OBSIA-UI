@@ -97,7 +97,8 @@ Ce que ça engage, et que chaque décision ci-dessous doit servir :
    refusée —, et l'ordre de déclaration décide de la place dans le groupe. Chaque groupe
    est un `role="group"` nommé par son intertitre, que le lecteur d'écran annonce. Tout module qui a une entrée dans
    Configuration (`modules.js`) figure dans l'une des deux listes : aucun ne perd son
-   chemin. Le carnet n'a pas d'entrée : il s'ouvre depuis un chantier, comme au bureau. Le
+   chemin. Le carnet n'a pas d'entrée : il s'ouvre depuis un chantier, comme au bureau ; la page
+   d'un projet non plus : elle s'ouvre depuis « Projets en attente » (M7). Le
    même ordre vaut pour le menu Configuration du bureau.
 5. **La nouvelle session part d'un choix d'agent**, puis on écrit. Version, fournisseur et
    modèle ont une valeur par défaut, et se dévoilent sur demande, au lieu de quatre menus
@@ -202,6 +203,13 @@ Chaque tranche qui touche la coque du téléphone produit ses **captures à 390 
 ses **mesures dans le navigateur** : aucune cible sous 44 px, aucun champ sous 16 px,
 pas de défilement en largeur. Ce sont les épreuves de page existantes (`tests/*.mjs`) qui
 les portent, et non un contrôle à l'œil.
+
+**Depuis le 2026-12-24 (M7)**, `tests/test_ecrans_au_telephone.py` ouvre **chaque** écran
+sur un coffre chargé (sept agents, neuf versions, noms longs) et refuse un élément replié
+mais affiché, un texte écrasé en colonne étroite, un débordement, une cible sous 44 px.
+Une entrée ajoutée à Configuration y passe sans qu'on l'inscrive. La mesure ne juge pas
+l'esthétique : la même commande, suivie d'un dossier, photographie chaque écran, et ces
+captures se **montrent à l'utilisateur avant la PR** de toute tranche qui touche l'écran.
 
 **Le sens du fil a déjà ses assertions** : `tests/test_fil_en_bulles_et_langue.py` affirme
 à 390 px « vos bulles au bord gauche, l'agent à droite ». La tranche qui inverse le fil les
@@ -477,7 +485,9 @@ fichier choisi s'affiche en **étiquette** au-dessus de la saisie (📎 nom · t
   et **commité seul** par l'interface ; sans chantier → dossier de données.
 - **Transmission** : le message porte « Pièce jointe : `<chemin>` » ; l'agent
   ouvre le fichier avec ses outils. L'image n'est pas envoyée telle quelle au
-  modèle (tranche ultérieure).
+  modèle (tranche ultérieure). Un agent isolé ne lit pas le dossier de données : il
+  reçoit une copie des pièces que le message cite, effacée quand il s'arrête ; l'écran garde
+  le chemin d'origine.
 - Un fichier à la fois ; pas d'aperçu dans le fil. Épreuve : `tests/test_pieces_jointes.py`.
 
 ### Les réponses en Markdown (2026-12-11)
@@ -1229,6 +1239,40 @@ nommant.
   ne bloque l'écran, et la question dit ce qui part (la transcription, sans le raisonnement).
 - Ce qui s'est passé se lit **dans le fil**, comme tout avis : « Reprise : n échanges sur m
   transmis… » ou « Session neuve : … ».
+
+### Le menu Conversations (2026-12-19, US-100 à US-109)
+
+Aperçu : `docs/design/apercu-menu-conversations.html`, captures dans `docs/design/captures/menu-conversations-*.png` ; vu et validé par Kev le 2026-12-19.
+
+| Élément | Police | Taille | Couleur |
+| --- | --- | --- | --- |
+| Titre du module « Conversations » | Space Grotesk 700 | 1.25rem / 1.25, sans capitales | `--text` |
+| Titre de section | Space Grotesk 600 | .95rem / 1.3, trait `--line-strong` dessous | `--text` |
+| Nom de projet | Inter 600 | .875rem / 1.35 | `--text` |
+| Nom de conversation | Inter 500 | .875rem / 1.35 | `--text` (`--accent` si courante) |
+| Horodatage, agent, compte | JetBrains Mono 400 | .72rem / 1.45 | `--text-muted` |
+
+Le titre de section gagne ainsi sur le nom qu'il coiffe : avant, il avait la taille et la couleur de l'horodatage. Le chevron (▾ / ▸) et le compte de la section se placent sur la ligne du titre. Un nom long passe à la ligne, jamais coupé par « … » ; l'horodatage, sous chaque nom (session comprise), commence où commence le texte du nom.
+
+**Un symbole d'état, une forme** — 14 px, à gauche du nom, place réservée même au repos pour que les noms restent alignés ; la couleur n'en porte jamais seule le sens :
+
+| État | Forme | Couleur |
+| --- | --- | --- |
+| `attend` | pastille pleine, « ! » évidé | `--warn` |
+| `echec` | triangle au trait, « ! » | `--error` |
+| `travaille` | arc qui tourne sur un cercle pâle ; immobile sous `prefers-reduced-motion` | `--accent` |
+| `nouvelle` | petit point plein | `--accent` |
+| `repos` | rien | — |
+
+Le sens se dit par `aria-label` et `title` du symbole — « t'attend », « a échoué », « travaille », « nouvelle réponse » ; aucune légende permanente dans le menu. La ligne d'un chantier porte le plus urgent de ses conversations ; une conversation dépliée sous lui suit la même ligne que les autres : symbole, nom, horodatage dessous (M2).
+
+**Une ligne par carnet** (M3, US-104) — sous « Chantiers en cours », chaque projet est un **titre** : symbole le plus urgent de ses carnets, nom (Inter 600), « N carnet(s) ouvert(s) » dessous. Depuis US-110, cette ligne est un bouton sans fond précédé d'un chevron `--text-muted` (▸ replié, ▾ déplié, comme les plis du fil) : elle replie ses carnets, repliés par défaut ; 44 px au téléphone. Sous lui, en retrait derrière un filet `--border` qui passe sous le symbole du projet, une ligne par carnet ouvert : le symbole de sa conversation, le titre du carnet (cliquable : sa conversation, ou une neuve), « agent · date » ou « agent · aucune session » dessous, puis l'icône de fichier « Lire le carnet » et, s'il a sa conversation, renommer et supprimer. Le carnet est l'unité ; le projet n'est que son contexte.
+
+**« Projets en attente »** (M5, US-106) — après « Chantiers en cours », absente sans projet en attente. Son titre de section est un bouton (chevron ▸/▾, compte en mono à droite), replié par défaut. Chaque projet, par son nom seul (Inter 600) ; un clic ouvre sa page. 44 px au téléphone pour le titre et les projets.
+
+**La page d'un projet** (M7, US-125) — un écran plein au téléphone, le tiroir au bureau : le même parcours. Le nom du projet (Space Grotesk 700), puis **une question à la fois** : « Avec quel agent ? », une ligne par agent sur toute la largeur (52 px), son nombre de versions à droite, les agents sans version en dernier, grisés et sans bouton ; puis l'agent choisi avec « Changer », et « Avec quelle version ? », l'outil et le modèle en mono sous le nom. Toucher une version ouvre la conversation. Un refus se lit dans la page. Au téléphone, ‹ rend les conversations. Dessous, « Réglages du projet » ouvre trois **sous-menus repliables** (O3), des `<details>` natifs au titre de section, 44 px, chevron ▸/▾ : **Équipe**, déplié, et **Sous-agents**, replié — la version proposée quand un agent délègue sans en nommer une ; le troisième, **Contexte**, replié, porte le seuil de réinitialisation (O3b, US-114) : un nombre en %, « Enregistrer », et un avertissement sous 30 %. La coupure se lit dans le fil en une ligne discrète, celle du rattachement (US-115). Même liste dans les deux premiers (O1, US-112) : une ligne par agent, la version sur laquelle ses carnets s'ouvrent en mono sous son nom, son état à droite (« par défaut », « réglée », « indisponible ») ; puis ses versions, « Version par défaut » en tête, « ✓ Réglée » sur la bonne. Un projet ouvert arrive directement sur l'équipe, par le bouton aux deux curseurs de sa ligne de « Chantiers en cours » ou par son nom en haut de la conversation (bouton au téléphone et au bureau, 44 px au doigt) ; sans projet, le titre ouvre toujours les conversations au téléphone. ‹ rend l'écran d'où l'on vient. Un carnet ouvert hors équipe le dit en tête du fil. Aperçu : `docs/design/apercu-page-projet.html`, vu et validé par Kev le 2026-12-24.
+
+*Pourquoi une page* : le sous-menu tenait projet, agent et versions dans la largeur du menu ; au téléphone, trois colonnes de texte écrasé.
 
 ## 15. Ce qui est conventionnel
 

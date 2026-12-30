@@ -79,6 +79,18 @@ async function main() {
     scenario: "sous-agents",
     panneauVisible: await evaluer(`document.getElementById("sous-agents").style.display === "block"`),
     noms: await evaluer(`[...document.querySelectorAll("#liste-sous-agents [data-ouvrir-version]")].map((b) => b.textContent.trim())`),
+    // 2026-12-20 (Kev) : la liste montre d'abord les agents, un clic déplie
+    // leurs versions de sous-agent.
+    groupes: await evaluer(`[...document.querySelectorAll("#liste-sous-agents [data-groupe-agent]")].map((b) => b.dataset.groupeAgent)`),
+    sousMenuCache: await evaluer(`[...document.querySelectorAll("#liste-sous-agents .sous-menu-agent")].every((u) => u.hidden)`),
+  });
+  await evaluer(`document.querySelector('#liste-sous-agents [data-groupe-agent]').click()`);
+  await attendre(300);
+  emettre({
+    scenario: "sous-agents-deplie",
+    sousMenuVisible: await evaluer(`!document.querySelector("#liste-sous-agents .sous-menu-agent").hidden`),
+    deplie: await evaluer(`document.querySelector('#liste-sous-agents [data-groupe-agent]').getAttribute("aria-expanded")`),
+    // Le badge se lit une fois le groupe déplié.
     badgeNonLancable: await evaluer(`document.getElementById("liste-sous-agents").innerText.includes("non lançable")`),
   });
 
@@ -111,28 +123,13 @@ async function main() {
     agentsVisible: await evaluer(`document.getElementById("agents").style.display === "block"`),
     formulaireDansSousAgents: await evaluer(`document.getElementById("formulaire-version").closest("#sous-agents") !== null`),
   });
-  // Choix agent/version (2026-12-04) : l'agent de base d'un sous-agent se
-  // choisit par le sous-menu ; une version existante sert de modèle.
+  // 2026-12-20 (Kev) : l'agent de base d'un sous-agent revient à la simple
+  // liste ; le regroupement par agent vit dans la liste de la page.
   emettre({
-    scenario: "menu-agent-base",
-    menu: await evaluer(`(async () => {
-      const m = document.getElementById("menu-agent-base");
-      const visible = !m.hidden && document.getElementById("version-agent").hidden;
-      const groupes = [...m.querySelectorAll("[data-groupe-agent]")].map((b) => b.dataset.groupeAgent);
-      const g = m.querySelector("[data-groupe-agent]");
-      g.click();
-      const deplie = g.getAttribute("aria-expanded") === "true";
-      const agent = document.getElementById("version-agent").value;
-      const modele = m.querySelector("[data-modele-version]");
-      const versions = (await (await fetch("/versions?token=j")).json()).versions;
-      const cible = modele && versions.find((v) => v.id === modele.dataset.modeleVersion);
-      if (modele) modele.click();
-      await new Promise((r) => setTimeout(r, 800));
-      const outil = document.getElementById("version-outil").value;
-      document.getElementById("bouton-annuler-version").click();
-      const refermee = m.hidden && !document.getElementById("version-agent").hidden;
-      return { visible, groupes, deplie, agent, outilAttendu: cible ? cible.outil : null, outil, refermee };
-    })()`),
+    scenario: "agent-base-simple",
+    listeVisible: await evaluer(`!document.getElementById("version-agent").hidden`),
+    menuAbsent: await evaluer(`document.getElementById("menu-agent-base") === null`),
+    agents: await evaluer(`[...document.getElementById("version-agent").options].map((o) => o.value)`),
   });
 
   // --- Relectures PR #152, sur une page rechargée (état vierge) -------------

@@ -18,12 +18,13 @@ import traceback
 import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
-from .. import arbitre_reseau, bornes, boucle as module_boucle, chantiers, client_mcp, courrier, ligne_de_tour, contexte, delegation as delegation_module, ecritures, equipes, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, registre, relais as module_relais, ssh_admin as module_ssh_admin, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import rattachement as module_rattachement
+from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, carte_tache, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
-from ..session import FilOccupe, MagasinDeSessions, Session
+from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
 from . import commun
-from .commun import DELAI_ARRET, RefusHttp, _agent_equipe_json, _mcp_de_version_detail, _projet_du_carnet, modele_local, version_de_ligne, zones_de_lecture
+from .commun import DELAI_ARRET, RefusHttp, _mcp_de_version_detail, modele_local, zones_de_lecture
 
 
 def _borner_mcp(valides: list, demandes: list | None) -> list:
@@ -59,9 +60,8 @@ def titre_de_fin(tour, autoriser_delegation: bool,
     Le tour **venu de la personne** s'annonce toujours (« tour terminé », ou
     « tour en échec » s'il a échoué).
 
-    Un tour **délégué** reste muet : une boucle d'équipe en enchaîne jusqu'à
-    vingt (M1b) et aura sa propre annonce de fin — un téléphone qui sonne vingt
-    fois par tâche ne sert plus à rien.
+    Un tour **délégué** reste muet : un téléphone qui sonne à chaque
+    délégation d'une tâche ne sert plus à rien.
 
     Un tour de **réveil** (le compte rendu d'un sous-agent) ne parle qu'à la
     fin de sa chaîne : « suite terminée » — ou « suite en échec » — quand plus
@@ -85,6 +85,24 @@ def _fermer_apres(flux, boite):
         yield from flux
     finally:
         boite.fermer()
+
+
+def retenir_le_refus(deps, cle, demande: dict, verdict: bool | None) -> None:
+    """Garde pour le prochain message ce qu'ACP ne sait pas dire à l'agent : un
+    refus d'office, ou une demande restée sans réponse. Un « non » de la personne
+    se lit déjà dans la réponse."""
+    if demande.get("refus_office"):
+        retenu = ("office", demande["refus_office"])
+    elif verdict is None:
+        delai = deps.config.delai_permission
+        duree = f"{delai / 60:.0f} min" if delai >= 60 else f"{delai:.0f} s"
+        outil = demande.get("toolCall")
+        titre = " ".join(str((outil if isinstance(outil, dict) else {}).get("title") or "Action de l'agent").split())
+        retenu = ("silence", f"personne n'a répondu en {duree} : « {titre[:160]} »")
+    else:
+        return
+    with deps.verrou_refus_office:
+        deps.refus_office.setdefault(cle, []).append(retenu)
 
 
 class SessionsMixin:
@@ -139,20 +157,50 @@ class SessionsMixin:
         self._json(201, reponse)
 
     def _get_sessions(self, chemin: str, morceaux: list[str]) -> None:
-        self._json(
-            200,
-            {
-                "sessions": [
-                    {"id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
-                     "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
-                     "chantier": s.chantier,
-                     # M1b-4 : un bilan de boucle attend la personne.
-                     "bilan_en_attente": module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(s.id) is not None}
-                    for s in self.deps.magasin.lister()
-                ]
-            },
-        )
+        donnees = self.deps.config.dossier_donnees
+        lus = etats.lus(donnees).tous()
+        toutes = self.deps.magasin.lister()
+        # M6 (US-107) : une conversation dont le carnet est clos a sa section.
+        clos = chantiers.carnets_clos(self.deps.config.chemin_coffre, [s.chantier for s in toutes if s.chantier])
+        sessions = []
+        for s in toutes:
+            sessions.append({
+                "id": s.id, "nom": s.nom, "agent": s.agent, "modele": s.modele,
+                "fournisseur": s.fournisseur, "cree": s.cree, "version": s.version,
+                "chantier": s.chantier, "carnet_clos": s.chantier in clos,
+                # M2 (US-101) : le symbole du menu, le plus urgent.
+                "etat": etats.etat_de_conversation(
+                    s, self.deps.magasin.tours_en_vol_ids(s.id), lu=lus.get(s.id, ""),
+                    carte_reseau=self.deps.magasin.carte_reseau_attend(s)),
+            })
+        self._json(200, {"sessions": sessions, "a_valider": self.deps.orchestrateur.a_valider()})
         return
+
+    def _post_lu(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """M2 (US-102) : un écran a montré ce tour — il est lu sur tous."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        id_tour = corps.get("tour")
+        tour = next((t for t in session.tours if t.id == id_tour), None)
+        if tour is None:
+            self._json(400, {"erreur": "tour inconnu dans cette conversation", "code": "tour_inconnu"})
+            return
+        # Relecture #349, n° 4 : un tour en vol n'est pas lu — son échec à venir
+        # ne s'afficherait sur aucun appareil.
+        if not tour.termine or tour.id in self.deps.magasin.tours_en_vol_ids(session.id):
+            self._json(400, {"erreur": "ce tour n'est pas fini", "code": "tour_en_cours"})
+            return
+        try:
+            lu = etats.lus(self.deps.config.dossier_donnees).marquer(session, id_tour)
+        except ValueError:  # le fil a été remis à zéro entre-temps
+            self._json(400, {"erreur": "tour inconnu dans cette conversation", "code": "tour_inconnu"})
+            return
+        except OSError:
+            self._json(503, {"erreur": "le registre du « lu » ne se lit pas"})
+            return
+        self._json(200, {"lu": lu})
 
     def _get_session(self, chemin: str, morceaux: list[str]) -> None:
         session = self.deps.magasin.obtenir(morceaux[1])
@@ -171,19 +219,17 @@ class SessionsMixin:
         forme, pour tous les chemins qui en envoient une**.
 
         Pourquoi une fonction plutôt que `session.vers_dict()` semé dans les
-        routes : la session ne sait pas ce que le **coffre** dit de ses agents,
-        et c'est exactement ce que la phase 9 fait voir (« chaque agent de
-        l'équipe est visible avec son état », US-19 : « un agent absent du
-        coffre est nommé comme manquant »). Deux formes d'un même état, c'est
-        une qui se corrige un jour et l'autre qui reste fausse.
-
-        La présence est **relue du coffre à chaque appel**, jamais rangée dans
-        la session : un agent retiré pendant que la session est ouverte doit
-        apparaître manquant au rendu suivant, sans rien redémarrer — même règle
-        que les chantiers et les équipes (« ce qu'un agent vient d'écrire se
-        montre », et ici : ce qui disparaît du coffre se voit).
+        routes : la session ne sait pas ce que le serveur calcule à côté d'elle
+        (statut des tours, jauge, moteur libre). Deux formes d'un même état,
+        c'est une qui se corrige un jour et l'autre qui reste fausse.
         """
         etat = session.vers_dict()
+        # R1 : la reprise d'un relais (jusqu'à 12 000 caractères et le carnet)
+        # reste au serveur ; la page sait seulement qu'un relais attend.
+        etat["relais_attendu"] = bool(etat.pop("relais_en_attente", ""))
+        etat.pop("relais_depuis", None)
+        for t_json in etat.get("tours", []):
+            t_json.pop("reprise", None)
         # Tranche 1 (équipe par tickets) : chaque tour porte le statut de son
         # compte rendu, pour les membres suivants (un tour sans agent est
         # étiqueté avec l'agent de la session, pas perdu). Un tour en vol
@@ -195,9 +241,12 @@ class SessionsMixin:
             t_json["statut"] = sous_agents.statut_affiche(t, ids_en_vol)
             if not t_json.get("agent"):
                 t_json["agent"] = session.agent
-        etat["presence_agents"] = self._presence_des_agents(session)
         etat["usage_contexte"] = self._usage_du_contexte(session)
+        etat["usage_contexte"]["seuil_projet"] = self._seuil_du_projet(session)
         etat["modele_local"] = modele_local(self.deps.config, session.fournisseur)
+        # Isolation (2026-12-25) : sous quel utilisateur Linux l'agent tourne.
+        etat["utilisateur_linux"] = (isolation.utilisateur_affiche(session.agent)
+                                     if session.fournisseur == "acp" else "")
         # Calculé contre la version telle qu'elle est maintenant (relecture M1, n° 3).
         try:
             version = self.deps.registre_versions.obtenir(session.version_id) if session.version_id else None
@@ -205,11 +254,6 @@ class SessionsMixin:
             version = None
         etat["moteur_libre"] = module_versions.moteur_libre(
             session.fournisseur, session.modele, session.modele_outil, version)
-        # Lecture pure : une boucle relue au carnet se montre, sans être installée.
-        boucle = module_boucle.REGISTRE.obtenir(session.id) or self._boucle_restauree(session, installer=False)
-        etat["boucle"] = boucle.vue() if boucle else None
-        bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
-        etat["bilan_en_attente"] = bilan["texte"] if bilan else None
         return etat
 
     def _flux_sse(self, magasin: MagasinDeSessions, id_session: str) -> None:
@@ -255,145 +299,45 @@ class SessionsMixin:
         self.wfile.flush()
 
     def _post_sessions(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        origine: dict = {}
         try:
-            session = self._creer_session(corps)
+            session = self._creer_session(corps, origine)
         except RefusHttp as refus:
             self._json(refus.statut, refus.corps)
             return
-        self._json(201, self._session_json(session))
+        except CarnetDejaPris as pris:
+            # US-104 (M3) : une conversation par carnet — la demande amène à
+            # l'existante (200), rien n'est créé ; `existante` dit à la page de
+            # ne pas y envoyer l'amorce d'un premier tour.
+            self._json(200, {**self._session_json(pris.session), "existante": True})
+            return
+        self._json(201, {**self._session_json(session), **({"origine_version": origine} if origine else {})})
 
-    def _creer_session(self, corps: dict) -> Session:
+    def _creer_session(self, corps: dict, origine: dict | None = None) -> Session:
         """Crée la session que `corps` désigne, ou lève `RefusHttp`.
+
+        `origine`, s'il est donné, reçoit d'où vient la version d'un carnet
+        ouvert sans version désignée (O1, US-112) : l'équipe du projet, ou la
+        version de départ de l'agent et la raison.
 
         Le chemin unique de création : `POST /sessions` et `POST /demandes`
         (T4-2) le partagent — aucune des deux routes n'en a une copie.
         """
-        # Une **équipe rappelée** (phase 8) range une session telle qu'elle
-        # a été enregistrée : ses agents, leurs fournisseurs et modèles,
-        # dans l'ordre, sur le chantier qu'elle vise. L'équipe **fait
-        # foi** : ce qu'une requête proposerait en plus (`agent`,
-        # `fournisseur`, `modele`, `chantier`) ne la corrige pas. Pour la
-        # modifier, on corrige son fichier dans le coffre, puis on la
-        # rappelle (DESIGN.md §12 : « Pour la modifier, on corrige le
-        # fichier, puis on la rappelle. ») — rien ici ne le fait à votre
-        # place.
-        nom_equipe = corps.get("equipe")
-        if nom_equipe is not None:
-            # Un nom porté par deux fichiers ne se rappelle pas : on ne
-            # choisit pas à la place de l'auteur du coffre. Rendre la
-            # première par ordre alphabétique rappellerait **une équipe en
-            # croyant en rappeler une autre**, en 201 et sans un mot —
-            # l'erreur la plus coûteuse, parce qu'elle a l'air de marcher.
-            try:
-                equipe = (
-                    equipes.resoudre(self.deps.config.chemin_coffre, nom_equipe)
-                    if isinstance(nom_equipe, str)
-                    else None
-                )
-            except equipes.EquipeAmbigue as exc:
-                raise RefusHttp(400, {"erreur": str(exc)})
-            if equipe is None:
-                raise RefusHttp(
-                    400,
-                    {
-                        "erreur": (
-                            f"Équipe inconnue : {nom_equipe!r}. L'interface "
-                            "ne propose que les équipes du coffre."
-                        )
-                    },
-                )
-            # Chaque agent de l'équipe doit exister dans le coffre, et
-            # c'est **ici** qu'on s'en assure — pas au premier tour.
-            # Les agents parlent chacun leur tour : un agent renommé ou
-            # supprimé ne fait pas échouer le rappel, il fait mourir la
-            # session **plus tard**, quand vient son tour — et sans
-            # réponse HTTP, donc sans rien à montrer à l'écran. On refuse
-            # d'emblée, en nommant le fautif : c'est une ligne du fichier
-            # d'équipe qu'il faut corriger, et on dit laquelle.
-            membres = []
-            version_du_gestionnaire = None
-            for a in equipe.agents:
-                # Une ligne `version:<nom>` se résout ici, au rappel : une
-                # version introuvable ne ferait mourir la session qu'au tour
-                # du membre, sans rien à montrer (même raison que l'agent).
-                version = None
-                if a.version:
-                    try:
-                        version = version_de_ligne(self.deps.registre_versions, a.version)
-                    except module_versions.VersionsIllisibles as exc:
-                        # Le fichier est en cause, pas la ligne : on le dit en
-                        # nommant l'équipe, comme le panneau Agents (500).
-                        raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"}) from exc
-                    if version is None:
-                        raise RefusHttp(400, {"erreur": (
-                            f"Équipe « {equipe.nom} » : la version « {a.version} » n'existe pas au panneau "
-                            "Agents. Corrigez la ligne dans le fichier de l'équipe, ou créez la version.")})
-                    if version.get("catalogue") == "sous-agent":
-                        raise RefusHttp(400, {"erreur": (
-                            f"Équipe « {equipe.nom} » : la version « {version['nom']} » est une version de "
-                            "sous-agent ; une ligne d'équipe nomme une version d'agent.")})
-                    if not self._outil_valide(version["outil"]):
-                        raise RefusHttp(400, {"erreur": (
-                            f"Équipe « {equipe.nom} » : la version « {version['nom']} » vise un outil qui n'est "
-                            f"plus disponible sur cette machine (« {version['outil']} »).")})
-                membre = _agent_equipe_json(a, version)
-                if not membres:
-                    version_du_gestionnaire = version
-                membres.append(membre)
-                if membre["fournisseur"] == "ollama":
-                    # US-80 : refusé ici, en nommant la ligne, plutôt qu'à
-                    # chaque tour (relecture PR #98, BLOQUANT).
-                    raise RefusHttp(400, {"erreur": (
-                        f"Équipe « {equipe.nom} » : la ligne de « {membre['agent']} » vise Ollama, qui n'est "
-                        "plus pris en charge. Corrigez son fournisseur dans le fichier de l'équipe "
-                        "(openai_compat ou acp).")})
-                try:
-                    vault.lire_agent(self.deps.config.chemin_coffre, membre["agent"])
-                except vault.AgentIntrouvable as exc:
-                    raise RefusHttp(400, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
-                except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
-                    # Le coffre ne se lit pas : ce n'est pas une faute de
-                    # la requête (400), c'est une panne côté coffre (500)
-                    # — et la réponse nomme le fichier à corriger.
-                    raise RefusHttp(500, {"erreur": f"Équipe « {equipe.nom} » : {exc}"})
-            premier = membres[0]  # le fil s'ouvre sur le premier de l'ordre
-            # Le premier est le gestionnaire : sa version devient celle de la
-            # session — ses MCP, son harnais, le modèle de son pont, et son
-            # niveau, qui juge les tours de tous les membres (le niveau des
-            # versions des membres ne compte pas en équipe). Une première
-            # ligne de l'ancienne forme laisse la session sans version, au
-            # niveau prudent, comme avant.
-            reglages = {}
-            if version_du_gestionnaire is not None:
-                reglages = {
-                    "version": version_du_gestionnaire["nom"],
-                    "modele_outil": module_versions.vers_session(version_du_gestionnaire)[2],
-                    "version_id": version_du_gestionnaire["id"],
-                    "niveau": version_du_gestionnaire.get("niveau", "prudent"),
-                }
-            session = self.deps.magasin.creer(
-                premier["agent"],
-                premier["fournisseur"],
-                premier["modele"],
-                chantier=equipe.chantier,
-                # US-77 : le projet du chantier de l'équipe nomme aussi la
-                # conversation (relecture PR #97, FAIBLE 1).
-                projet=_projet_du_carnet(self.deps.config.chemin_coffre, equipe.chantier),
-                equipe={
-                    "nom": equipe.nom,
-                    "agents": membres,
-                },
-                **reglages,
-            )
-            return session
+        # Le rappel d'équipe (phase 8) est retiré avec la boucle (O0,
+        # 2026-12-22) : une requête qui en porte encore un est refusée en le
+        # disant, plutôt que d'ouvrir en silence une session sur autre chose.
+        if corps.get("equipe") is not None:
+            raise RefusHttp(400, {"erreur": (
+                "Le rappel d'équipe est retiré : une conversation s'ouvre sur un agent, "
+                "une version ou un chantier.")})
 
         # Une **version** d'agent (tranche E) apporte tout : l'agent de
-        # base, l'outil et le modèle. Elle fait foi, comme une équipe.
+        # base, l'outil et le modèle. Elle fait foi.
         id_version = corps.get("version")
         # Un fil neuf sans rien de désigné s'ouvre sur la version par
         # défaut, si l'utilisateur en a choisi une (US-59).
         if id_version is None and not any(
-            k in corps for k in ("agent", "chantier", "equipe", "fournisseur", "modele")
+            k in corps for k in ("agent", "chantier", "fournisseur", "modele")
         ):
             id_version = self.deps.registre_versions.defaut() or None
         if id_version is not None:
@@ -432,11 +376,12 @@ class SessionsMixin:
                     raise RefusHttp(400, {"erreur": (
                         f"Chantier inconnu : {identifiant!r}. L'interface "
                         "ne propose que les chantiers en cours du coffre.")})
+            projet = self._projet_demande(corps, bool(chantier_version))
             fournisseur, modele, modele_outil = module_versions.vers_session(version)
             session = self.deps.magasin.creer(
                 version["agent"], fournisseur, modele,
                 chantier=chantier_version.carnet if chantier_version else "",
-                projet=chantier_version.nom if chantier_version else "",
+                projet=chantier_version.nom if chantier_version else projet,
                 version=version["nom"], modele_outil=modele_outil,
                 version_id=version["id"], niveau=version.get("niveau", "prudent"),
             )
@@ -468,6 +413,7 @@ class SessionsMixin:
                         )
                     },
                 )
+        projet = self._projet_demande(corps, bool(chantier))
         agent = corps.get("agent") or (chantier.agent if chantier else "assistant")
         # US-72 (phase 24, tranche E6) : le fournisseur par défaut à la
         # création d'une session sans version est openai_compat (llama-swap
@@ -496,7 +442,8 @@ class SessionsMixin:
         except (vault.CoffreIntrouvable, vault.FicheIllisible) as exc:
             raise RefusHttp(500, {"erreur": str(exc)})
         # US-81 (phase 27) : une conversation de chantier, sans rien de
-        # désigné, part sur une version de l'agent du carnet — sa version
+        # désigné, part sur une version de l'agent du carnet — celle que
+        # l'équipe du projet lui donne (O1, US-112), sinon sa version
         # étoilée (défaut par agent, 2026-12-10), sinon la version
         # par défaut si elle est de cet agent, sinon la première de cet
         # agent dont l'outil est disponible. Sans version, elle part comme
@@ -506,7 +453,9 @@ class SessionsMixin:
         # la version de **cet** agent ; seul un fournisseur ou un modèle
         # imposés s'en passent.
         if chantier and not any(k in corps for k in ("fournisseur", "modele")):
-            version = self._version_pour_agent(agent)
+            version, d_ou = self._version_du_carnet(agent, chantier.carnet)
+            if origine is not None:
+                origine.update(d_ou)
         if version is not None:
             fournisseur, modele, modele_outil = module_versions.vers_session(version)
             session = self.deps.magasin.creer(
@@ -521,9 +470,25 @@ class SessionsMixin:
                 fournisseur,
                 modele,
                 chantier=chantier.carnet if chantier else "",
-                projet=chantier.nom if chantier else "",
+                projet=chantier.nom if chantier else projet,
             )
         return session
+
+    def _projet_demande(self, corps: dict, avec_chantier: bool) -> str:
+        """US-106 (M5) : le projet où naît une conversation sans carnet — un
+        projet du coffre, par son nom. Un chantier porte déjà son projet : les
+        deux ensemble se refusent ; un nom qui n'est pas (ou plus) un projet
+        aussi, renommé entre deux affichages compris."""
+        projet = corps.get("projet")
+        if projet in (None, ""):
+            return ""
+        if avec_chantier:
+            raise RefusHttp(400, {"erreur": "Un projet ou un chantier, pas les deux : le chantier porte déjà son projet."})
+        if not isinstance(projet, str) or projet not in chantiers.projets(self.deps.config.chemin_coffre):
+            raise RefusHttp(400, {"erreur": (
+                f"Projet inconnu : {projet!r}. Il a peut-être été renommé ou déplacé : "
+                "la liste des projets en attente va se relire.")})
+        return projet
 
     def _demarrer_tour(self, id_session: str, instruction: str) -> None:
         try:
@@ -573,292 +538,6 @@ class SessionsMixin:
                 "attendez sa réponse avant d'en envoyer un autre.")})
         return session, tour, agent
 
-    def _post_boucle(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        """M1b : ouvre la boucle d'équipe — le gestionnaire rédige le plan.
-
-        Le tour du gestionnaire tourne sans délégation par bloc : dans la
-        boucle, le registre est le seul ticket (garde-fou 6). Rien ne part
-        vers un membre avant l'accord de la personne sur le plan.
-        """
-        session = self.deps.magasin.obtenir(morceaux[1])
-        if session is None:
-            self._json(404, {"erreur": "session introuvable"})
-            return
-        demande = corps.get("demande")
-        if not isinstance(demande, str) or not demande.strip():
-            self._json(400, {"erreur": "demande vide", "code": "demande_vide"})
-            return
-        membres = [a.get("agent") for a in (session.equipe or {}).get("agents", [])]
-        if not [m for m in membres if m and m != session.agent]:
-            self._json(409, {"erreur": "une boucle demande une équipe d'au moins un membre", "code": "sans_equipe"})
-            return
-        if not session.chantier:
-            # Le plan approuvé s'écrit au carnet : sans chantier, une boucle
-            # resterait en revue sans issue (relecture M1b, point 1).
-            self._json(409, {"erreur": "une boucle écrit au carnet : la session ne sert aucun chantier",
-                             "code": "sans_chantier"})
-            return
-        try:
-            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
-        except vault.AgentIntrouvable as exc:
-            self._json(400, {"erreur": str(exc)})
-            return
-        # M2-3 : une boucle suspendue se reprend ou s'abandonne d'abord ; et un
-        # carnet ne porte qu'une boucle ouverte à la fois — c'est ce qui rend la
-        # relecture au carnet décidable.
-        if module_boucle.REGISTRE.obtenir(session.id) is None and self._boucle_restauree(session, installer=False):
-            self._json(409, {"erreur": "une boucle suspendue attend : la reprendre ou l'abandonner d'abord",
-                             "code": "boucle_suspendue"})
-            return
-        autre = self._autre_boucle_sur_le_carnet(session)
-        if autre is not None:
-            self._json(409, {"erreur": f"une autre conversation conduit déjà une boucle sur ce carnet ({autre.id})",
-                             "code": "carnet_occupe"})
-            return
-        boucle = module_boucle.REGISTRE.ouvrir(session.id, demande.strip())
-        if boucle is None:
-            self._json(409, {"erreur": "une boucle est déjà ouverte", "code": "boucle_ouverte"})
-            return
-        try:
-            tour = self.deps.magasin.demarrer_tour(
-                session, module_boucle.consigne_du_plan(boucle.demande), seul=True,
-                affichage={"qui": "vous", "texte": boucle.demande})
-        except FilOccupe:
-            module_boucle.REGISTRE.oublier(session.id)
-            self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
-            return
-        # Une origine restée d'une boucle précédente ne vaut pas pour celle-ci.
-        if session.boucle_origine:
-            self.deps.magasin.poser_origine(session, {})
-        # Les repères d'une boucle précédente ne coupent pas le fil de celle-ci —
-        # vidés une fois le tour parti seulement (un refus les laisse intacts).
-        if session.debut_membres:
-            self.deps.magasin.oublier_reperes(session)
-        boucle.tour, boucle.depart = tour.id, time.monotonic()
-        self._json(202, {"boucle": boucle.vue()})
-        self._personne_a_agi(session.id)
-        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
-                            autoriser_delegation=False, modele_outil=session.modele_outil)
-
-    def _boucle_apres_tour(self, session, tour) -> None:
-        """Un tour vient de finir : la boucle de la session avance s'il était le sien.
-
-        En phase `plan`, le plan attend la revue. En phase `en_cours` : après
-        le gestionnaire, `boucle.decider` tranche (ticket, seconde demande,
-        fin, arrêt) ; après un membre, le gestionnaire est relancé. Tout tour
-        de la boucle tourne sans délégation par bloc (garde-fou 6).
-        """
-        boucle = module_boucle.REGISTRE.obtenir(session.id)
-        if boucle is None or boucle.tour != tour.id:
-            return
-        with self.deps.reveils.verrou:
-            arret = self.deps.reveils.arrets.get(session.id, 0.0)
-        # Un arrêt cliqué entre deux tours, ou juste avant la fin de celui-ci,
-        # ne laisse pas repartir la boucle (relecture M1b, point 2).
-        arrete = tour.arrete or arret > boucle.depart
-        if arrete or tour.erreur or (boucle.phase == module_boucle.PLAN and not tour.reponse):
-            # La trace du tour interrompu ; si elle est refusée, c'est sa cause qui
-            # reste (relecture M2-1, point 5), jamais un arrêt prêté à la personne.
-            if boucle.phase == module_boucle.EN_COURS and not self._boucle_ligne_de_tour(session, boucle, tour):
-                return
-            boucle.phase = module_boucle.ARRETEE
-            boucle.cause = "arrêtée par la personne" if arrete else (
-                tour.erreur or "le gestionnaire n'a rendu aucun plan")
-            return
-        if boucle.phase == module_boucle.PLAN:
-            # Un replan (M2-2) suit un registre déjà au carnet : il a sa ligne,
-            # pour que le nombre de remises se relise au carnet à la reprise.
-            if (boucle.remises or boucle.reprise) and not self._boucle_ligne_de_tour(session, boucle, tour):
-                return
-            boucle.phase, boucle.plan = module_boucle.REVUE, tour.reponse
-            return
-        if boucle.phase != module_boucle.EN_COURS:
-            return
-        if (tour.agent or session.agent) != session.agent:
-            if not self._boucle_ligne_de_tour(session, boucle, tour):
-                return
-            # M3 : le registre se rend outils interdits ; la part du gestionnaire
-            # se fait d'abord, dans un tour de travail libre (essai du 2026-11-20).
-            boucle.travail = True
-            self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_travail(boucle.demande, tour.agent),
-                f"« {tour.agent} » a rendu son compte rendu : au gestionnaire de faire sa part.")
-            return
-        if boucle.travail:
-            # M3 : le travail fait, le registre suit, schéma imposé. Le travail
-            # n'a pas de ligne : sa trace est le registre qu'il précède.
-            boucle.travail = False
-            self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_progression(boucle.demande),
-                "Registre de progression demandé.", registre_attendu=True)
-            return
-        membres = {a.get("agent"): a for a in (session.equipe or {}).get("agents", []) if a.get("agent")}
-        try:
-            schema = registre.charger_schema(self.deps.config.chemin_coffre)
-        except (registre.SchemaIntrouvable, ValueError) as exc:
-            boucle.phase, boucle.cause = module_boucle.ARRETEE, f"schéma du registre inutilisable : {exc}"
-            return
-        decision = module_boucle.decider(tour.reponse or "", schema,
-                                         [m for m in membres if m != session.agent], session.agent, boucle.etat,
-                                         limite=self.deps.config.boucle_limite)
-        boucle.etat = decision.etat
-        # Sans ligne au carnet, pas de tour suivant (OBSIA #267).
-        if not self._boucle_ligne_de_tour(session, boucle, tour):
-            return
-        # M2-2 : au-delà du seuil, la boucle refait faits et plan plutôt que de
-        # continuer (skill §6) ; la fin et l'arrêt gardent la priorité.
-        if (decision.action in (module_boucle.TICKET, module_boucle.REDEMANDER)
-                and boucle.etat.compteur > self.deps.config.boucle_blocage):
-            self._boucle_remettre_a_zero(session, boucle, ticket_annule=decision.action == module_boucle.TICKET)
-            return
-        if decision.action == module_boucle.FINIR:
-            boucle.phase = module_boucle.FINIE
-        elif decision.action == module_boucle.ARRETER:
-            boucle.phase, boucle.cause = module_boucle.ARRETEE, decision.cause or ""
-        elif decision.action == module_boucle.REDEMANDER:
-            self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_redemande(boucle.demande, decision.cause or ""),
-                f"Seconde demande du registre : {decision.cause or ''}", registre_attendu=True)
-        else:
-            fiche = membres[decision.membre]
-            try:
-                agent = vault.lire_agent(self.deps.config.chemin_coffre, decision.membre)
-                suivant = self.deps.magasin.demarrer_tour(session, decision.consigne, agent=decision.membre, seul=True)
-            except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
-                boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ticket vers « {decision.membre} » impossible : {exc}"
-                self._boucle_cloturer(session)
-                return
-            boucle.tour, boucle.depart = suivant.id, time.monotonic()
-            boucle.membres.append(decision.membre)
-            # Une ligne `version:` donne aussi au pont le modèle de sa version.
-            version = self._version_du_membre(session, decision.membre)
-            modele_outil = module_versions.vers_session(version)[2] if version else ""
-            self._executer_tour(session, suivant, agent, fiche.get("fournisseur"), fiche.get("modele"),
-                                autoriser_delegation=False, modele_outil=modele_outil)
-
-    def _boucle_remettre_a_zero(self, session, boucle, ticket_annule: bool = False) -> None:
-        """M2-2 : blocage — cause en une phrase, membres remis à zéro, compteur
-        à 0, nouveau plan du gestionnaire puis revue par la personne. Au-delà
-        des remises permises : arrêt avec « où on en est »."""
-        blocage = (f"compteur de blocage à {boucle.etat.compteur}, au-delà du seuil de "
-                   f"{self.deps.config.boucle_blocage}")
-        if boucle.remises >= self.deps.config.boucle_remises:
-            if ticket_annule:
-                boucle.etat = dataclasses.replace(boucle.etat, tours=boucle.etat.tours - 1)
-            boucle.phase = module_boucle.ARRETEE
-            boucle.cause = (f"{blocage} ; limite de {self.deps.config.boucle_remises} remise(s) à zéro "
-                            f"atteinte — où on en est : {boucle.etat.tours} tour(s) de membres, "
-                            f"{len(boucle.lignes)} ligne(s) au carnet")
-            self._boucle_cloturer(session)
-            return
-        membres = [a.get("agent") for a in (session.equipe or {}).get("agents", [])
-                   if a.get("agent") and a.get("agent") != session.agent]
-        self.deps.magasin.remettre_membres(session, membres)
-        boucle.remises += 1
-        boucle.blocage = blocage
-        # Le ticket que `decider` venait de compter ne part pas : il ne compte pas.
-        tours = boucle.etat.tours - (1 if ticket_annule else 0)
-        boucle.etat = dataclasses.replace(boucle.etat, compteur=0, redemande=False, tours=tours)
-        plan = boucle.plan
-        boucle.phase, boucle.plan = module_boucle.PLAN, ""
-        self._boucle_tour_du_gestionnaire(
-            session, boucle, module_boucle.consigne_de_replan(boucle.demande, plan, blocage),
-            f"Blocage ({blocage}) : remise à zéro n°{boucle.remises}, nouveau plan demandé.")
-
-    def _boucle_ligne_de_tour(self, session, boucle, tour) -> bool:
-        """M2-1 : la ligne du tour au carnet du chantier (OBSIA #267). Refusée,
-        elle arrête la boucle, cause dite — et rend False."""
-        # Le gestionnaire est l'agent de la session, qu'il figure ou non dans `agents:`.
-        equipe = [session.agent] + [a.get("agent") for a in (session.equipe or {}).get("agents", []) if a.get("agent")]
-        try:
-            ligne = ligne_de_tour.formater(len(boucle.lignes) + 1, tour.agent or session.agent,
-                                           sous_agents.statut_du_tour(tour), boucle.etat.compteur, equipe)
-            ligne_de_tour.inscrire(self.deps.config.chemin_coffre, session.chantier, ligne,
-                                   precedente=boucle.lignes[-1] if boucle.lignes else None)
-        except ligne_de_tour.LigneRefusee as exc:
-            if boucle.phase in (module_boucle.EN_COURS, module_boucle.PLAN):
-                boucle.phase, boucle.cause = module_boucle.ARRETEE, f"ligne de tour refusée : {exc}"
-            return False
-        boucle.lignes.append(ligne)
-        return True
-
-    def _boucle_tour_du_gestionnaire(self, session, boucle, consigne: str, resume: str,
-                                     registre_attendu: bool = False) -> None:
-        """Relance le gestionnaire dans la boucle ; un échec l'arrête, cause dite.
-
-        `resume` est ce que montre la bulle : la consigne complète ne va qu'au modèle.
-        `registre_attendu` (M3) : ce tour rend un registre, son schéma est imposé
-        au modèle — un plan, lui, reste libre. Un schéma illisible n'est pas
-        imposé : au retour du tour, son rechargement arrête la boucle, cause dite.
-        """
-        format_reponse = None
-        if registre_attendu:
-            try:
-                format_reponse = registre.charger_schema(self.deps.config.chemin_coffre)
-            except registre.SchemaIntrouvable:
-                pass
-        try:
-            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
-            tour = self.deps.magasin.demarrer_tour(session, consigne, seul=True,
-                                                   affichage={"qui": "boucle", "texte": resume})
-        except (vault.AgentIntrouvable, vault.CoffreIntrouvable, FilOccupe) as exc:
-            boucle.phase, boucle.cause = module_boucle.ARRETEE, f"relance du gestionnaire impossible : {exc}"
-            self._boucle_cloturer(session)  # relecture M1b-4, point 3 : jamais close sans trace
-            return
-        boucle.tour, boucle.depart = tour.id, time.monotonic()
-        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
-                            autoriser_delegation=False, modele_outil=session.modele_outil,
-                            format_reponse=format_reponse)
-
-    def _boucle_cloturer(self, session) -> None:
-        """M1b-4 : une boucle close laisse une ligne au journal et un bilan en attente.
-
-        La ligne de journal est une action consignée (§7.4), sans preview ; le
-        bilan attend hors coffre (`bilans.json`) que la personne soit là pour
-        l'accepter au carnet ou le refuser. Une seule fois par boucle.
-        """
-        boucle = module_boucle.REGISTRE.marquer_cloturee(session.id)
-        if boucle is None:
-            return
-        try:
-            ecritures.journaliser(
-                self.deps.config.chemin_coffre,
-                f"boucle d'équipe ({session.chantier or 'sans chantier'}) : {boucle.phase}, "
-                f"{boucle.etat.tours} tour(s) de membres, compteur {boucle.etat.compteur}"
-                + (f" — {boucle.cause}" if boucle.cause else ""))
-        except OSError:
-            traceback.print_exc()
-        if session.chantier:
-            lecture = self._lecture_de_boucle(session)
-            if lecture is not None:
-                boucle.remises = lecture["remises"]  # M2-3 : dérivé du carnet, survit au redémarrage
-            module_boucle.bilans(self.deps.config.dossier_donnees).ranger(
-                session.id, module_boucle.texte_du_bilan(boucle, ecritures.maintenant(), self._lignes_du_carnet(session),
-                                                     session.agent), session.chantier)
-        if session.boucle_origine:
-            self.deps.magasin.poser_origine(session, {})
-
-    def _post_bilan(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        """M1b-4 : le bilan en attente — `apercu`, `ecrire` (avec l'empreinte du
-        preview) ou `refuser`. On n'accorde pas un texte non lu : écrire exige
-        l'empreinte rendue par l'aperçu, et refuse si le carnet a bougé."""
-        session = self.deps.magasin.obtenir(morceaux[1])
-        if session is None:
-            self._json(404, {"erreur": "session introuvable"})
-            return
-        decision = corps.get("decision")
-        if decision not in ("apercu", "ecrire", "refuser"):
-            self._json(400, {"erreur": "décision attendue : apercu, ecrire ou refuser", "code": "decision_inconnue"})
-            return
-        bilan = self._bilan_de(session, pour_apercu=decision == "apercu")
-        if bilan is None:
-            self._json(409, {"erreur": "aucun bilan n'attend", "code": "sans_bilan"})
-            return
-        resultat = self._appliquer_bilan(session, bilan, decision, corps.get("empreinte"),
-                                         corps.get("empreinte_texte"))
-        if resultat is not None:
-            self._json(*resultat)
-
     def _post_courrier(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """T2 du courrier : la décision de la personne sur un message annoncé.
 
@@ -907,6 +586,40 @@ class SessionsMixin:
         self.deps.magasin.poser_courrier(session, tour, carte)
         self._personne_a_agi(session.id)
         self._json(200, {"courrier": carte})
+
+    #: Un seul accord à la fois : deux clics ensemble n'écrivent ni n'activent deux fois.
+    _VERROU_TACHE = threading.Lock()
+
+    def _post_tache(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        """Les deux accords d'une tâche planifiée proposée (`carte_tache`). La requête ne
+        porte qu'un tour et un mot ; le bloc est relu et rejugé ici."""
+        session = self.deps.magasin.obtenir(morceaux[1])
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        decision = corps.get("decision")
+        if decision not in ("ecrire", "renoncer", "activer", "plus_tard"):
+            self._json(400, {"erreur": "décision inconnue", "code": "decision_inconnue"})
+            return
+        etape = "statut" if decision in ("ecrire", "renoncer") else "instance"
+        coffre, donnees = self.deps.config.chemin_coffre, self.deps.config.dossier_donnees
+        with self._VERROU_TACHE:
+            tour = next((t for t in session.tours if t.id == corps.get("tour")), None)
+            carte = (tour.tache if tour else None) or {}
+            # Remise à plus tard ou en échec, l'activation reste possible.
+            if carte.get(etape) not in (("en_attente", "renonce", "echec") if decision == "activer" else ("en_attente",)):
+                self._json(409, {"erreur": "aucune tâche n'attend cette décision dans ce tour",
+                                 "code": "sans_tache", "tache": carte or None})
+                return
+            if decision == "ecrire":
+                carte = carte_tache.ecrire(coffre, donnees, carte, tour.agent or session.agent)
+            elif decision == "activer":
+                carte = carte_tache.activer(coffre, carte)
+            else:
+                carte = dict(carte, **{etape: "renonce"})
+            self.deps.magasin.poser_tache(session, tour, carte)
+        self._personne_a_agi(session.id)
+        self._json(200, {"tache": carte})
 
     def _post_carte_reseau(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         """T3 de la carte réseau : la personne autorise une fois, ou refuse,
@@ -984,250 +697,6 @@ class SessionsMixin:
         self._personne_a_agi(session.id)
         self._json(200, {"courrier": dict(infos, statut="traite")})
 
-    def _bilan_de(self, session, pour_apercu: bool = False) -> dict | None:
-        """Le bilan en attente ; pour un aperçu avant réinitialisation, celui
-        qu'une boucle encore ouverte laissera si on la réinitialise maintenant.
-        Si elle bouge d'ici là, l'empreinte du texte ne correspond plus et
-        l'écriture est refusée (409 `bilan_change`)."""
-        bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
-        if bilan is not None or not pour_apercu:
-            return bilan
-        boucle = module_boucle.REGISTRE.obtenir(session.id)
-        if boucle is None or boucle.phase not in module_boucle.OUVERTES or not session.chantier:
-            return None
-        projete = dataclasses.replace(boucle, phase=module_boucle.ARRETEE, cause=module_boucle.CAUSE_REINITIALISATION)
-        return {"texte": module_boucle.texte_du_bilan(projete, ecritures.maintenant(), self._lignes_du_carnet(session),
-                                                      session.agent), "chantier": session.chantier}
-
-    def _lignes_du_carnet(self, session) -> list:
-        """Les lignes de tour du carnet depuis le dernier registre (M2-1)."""
-        if not session.chantier:
-            return []
-        lecture = self._lecture_de_boucle(session)
-        if lecture is not None:
-            return lecture["lignes"]  # depuis le début de la boucle, replans et reprises compris
-        relatif, zone = ecritures.chemin_lisible(self.deps.config.chemin_coffre, session.chantier)
-        if zone == "hors coffre":
-            return []
-        texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), relatif))
-        return ligne_de_tour.lignes_depuis_registre(texte or "")
-
-    def _autre_boucle_sur_le_carnet(self, session):
-        """Une autre conversation qui conduit une boucle sur le même carnet —
-        origine posée, ou boucle ouverte en mémoire — ou None."""
-        for autre in self.deps.magasin.lister():
-            if autre.id == session.id or autre.chantier != session.chantier:
-                continue
-            ouverte = module_boucle.REGISTRE.obtenir(autre.id)
-            if autre.boucle_origine or (ouverte is not None and ouverte.phase in module_boucle.OUVERTES):
-                return autre
-        return None
-
-    def _lecture_de_boucle(self, session) -> dict | None:
-        """M2-3 : la boucle en cours relue au carnet depuis son origine (None sans origine)."""
-        if not session.boucle_origine or not session.chantier:
-            return None
-        relatif, zone = ecritures.chemin_lisible(self.deps.config.chemin_coffre, session.chantier)
-        if zone == "hors coffre":
-            return None
-        texte = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre), relatif)) or ""
-        return ligne_de_tour.lecture_de_boucle(texte, int(session.boucle_origine.get("registres_avant", 0)))
-
-    def _boucle_restauree(self, session, installer: bool = True):
-        """M2-3 : après un redémarrage, une boucle que le carnet montre ouverte —
-        un registre et des lignes depuis son origine, aucun bilan au carnet ni en
-        attente — revient en mémoire, `suspendue`. Sinon None."""
-        lecture = self._lecture_de_boucle(session)
-        if (lecture is None or not lecture["blocs"] or not lecture["lignes"] or lecture["bilan"]
-                or module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id) is not None):
-            return None
-        champs = [l.split("|") for l in lecture["lignes"]]
-        membres = [c[1].strip() for c in champs if len(c) >= 4 and c[1].strip() != session.agent]
-        try:
-            compteur = int(champs[-1][3].replace("compteur", "").strip())
-        except (IndexError, ValueError):
-            compteur = 0
-        boucle = module_boucle.Boucle(
-            demande=str(session.boucle_origine.get("demande", "")), phase=module_boucle.SUSPENDUE,
-            plan=lecture["plan"], cause="interface redémarrée : la boucle attend Reprendre ou Abandonner",
-            etat=module_boucle.Etat(tours=len(membres), compteur=compteur),
-            membres=membres, lignes=lecture["lignes"], remises=lecture["remises"])
-        return module_boucle.REGISTRE.installer(session.id, boucle) if installer else boucle
-
-    def _post_reprise(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        """M2-3 : une boucle suspendue — `reprendre` (le gestionnaire relit le
-        carnet et rend un plan, qui passe en revue) ou `abandonner` (clôture et
-        bilan). Un membre sollicité absent de l'équipe ou du coffre interdit la
-        reprise, et cela se dit."""
-        session = self.deps.magasin.obtenir(morceaux[1])
-        if session is None:
-            self._json(404, {"erreur": "session introuvable"})
-            return
-        decision = corps.get("decision")
-        if decision not in ("reprendre", "abandonner"):
-            self._json(400, {"erreur": "décision attendue : reprendre ou abandonner", "code": "decision_inconnue"})
-            return
-        boucle = module_boucle.REGISTRE.obtenir(session.id) or self._boucle_restauree(session)
-        if boucle is None or boucle.phase != module_boucle.SUSPENDUE:
-            self._json(409, {"erreur": "aucune boucle suspendue", "code": "sans_suspendue"})
-            return
-        if decision == "abandonner":
-            boucle.phase, boucle.cause = module_boucle.ABANDONNEE, "boucle suspendue abandonnée par la personne"
-            self._boucle_cloturer(session)
-            self._personne_a_agi(session.id)
-            self._json(200, {"boucle": boucle.vue()})
-            return
-        equipe = {a.get("agent") for a in (session.equipe or {}).get("agents", [])}
-        absents = []
-        # Les membres déjà sollicités (lignes) et ceux que l'équipe déclare : la
-        # reprise peut leur confier un ticket, ils doivent tous être là.
-        for membre in dict.fromkeys([*boucle.membres, *(m for m in equipe if m and m != session.agent)]):
-            try:
-                if membre not in equipe:
-                    raise vault.AgentIntrouvable(membre)
-                vault.lire_agent(self.deps.config.chemin_coffre, membre)
-            except (vault.AgentIntrouvable, vault.CoffreIntrouvable, vault.FicheIllisible):
-                absents.append(membre)
-        if absents:
-            self._json(409, {"erreur": f"reprise impossible : membre(s) absent(s) de l'équipe ou du coffre — "
-                                       f"{', '.join(absents)}", "code": "membres_absents"})
-            return
-        boucle.phase, boucle.reprise, boucle.plan, boucle.cause = module_boucle.PLAN, True, boucle.plan, ""
-        self._json(202, {"boucle": boucle.vue()})
-        self._personne_a_agi(session.id)
-        self._boucle_tour_du_gestionnaire(
-            session, boucle, module_boucle.consigne_de_reprise(boucle.demande, boucle.plan, boucle.lignes),
-            "Reprise après redémarrage : le gestionnaire relit le carnet.")
-
-    def _clore_pour_reinitialiser(self, session) -> None:
-        """La réinitialisation clôt la boucle ouverte (cadrage (e), Visionnaire)."""
-        boucle = module_boucle.REGISTRE.obtenir(session.id)
-        if boucle is not None and boucle.phase in module_boucle.OUVERTES:
-            boucle.phase, boucle.cause = module_boucle.ARRETEE, module_boucle.CAUSE_REINITIALISATION
-            self._boucle_cloturer(session)
-
-    def _appliquer_bilan(self, session, bilan: dict, decision: str, empreinte,
-                         empreinte_texte=None) -> tuple | None:
-        """Aperçu, écriture ou refus d'un bilan ; rend (code, corps) à répondre."""
-        coffre = self.deps.config.chemin_coffre
-        magasin_bilans = module_boucle.bilans(self.deps.config.dossier_donnees)
-        if decision == "refuser":
-            magasin_bilans.purger(session.id)
-            try:
-                ecritures.journaliser(coffre, f"boucle d'équipe ({bilan['chantier']}) : bilan refusé, non écrit au carnet")
-            except OSError:
-                traceback.print_exc()
-            return 200, {"bilan": "refuse"}
-        try:
-            if decision == "apercu":
-                diff, emp = module_boucle.apercu_au_carnet(coffre, bilan["chantier"], bilan["texte"])
-                return 200, {"texte": bilan["texte"], "diff": diff, "empreinte": emp,
-                             "empreinte_texte": ecritures.empreinte_texte(bilan["texte"])}
-            if not isinstance(empreinte, str) or not empreinte or not isinstance(empreinte_texte, str) or not empreinte_texte:
-                return 400, {"erreur": "écrire demande les empreintes de l'aperçu", "code": "sans_empreinte"}
-            # On n'écrit que le texte montré : une boucle qui a bougé, ou un jour
-            # qui a changé, depuis l'aperçu, se revoit (relecture M1b-4, point 1).
-            if ecritures.empreinte_texte(bilan["texte"]) != empreinte_texte:
-                return 409, {"erreur": "le bilan a changé depuis l'aperçu : revoir avant d'écrire", "code": "bilan_change"}
-            module_boucle.ecrire_au_carnet(coffre, bilan["chantier"], session.agent, bilan["texte"],
-                                           empreinte=empreinte, objet="bilan")
-        except (ValueError, OSError) as exc:
-            return 409, {"erreur": f"bilan non écrit : {exc}", "code": "carnet_refuse"}
-        magasin_bilans.purger(session.id)
-        return 200, {"bilan": "ecrit"}
-
-    def _post_revue(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        """M1b : la personne tranche le plan — `reviser`, `approuver` ou `abandonner`.
-
-        Réviser relance le gestionnaire avec ses remarques, toujours sans
-        délégation par bloc. Approuver fait écrire par le serveur le registre
-        et la revue au carnet du chantier (cadrage (e)), puis ouvre la phase
-        `en_cours` ; aucun ticket ne part encore ici.
-        """
-        session = self.deps.magasin.obtenir(morceaux[1])
-        if session is None:
-            self._json(404, {"erreur": "session introuvable"})
-            return
-        decision = corps.get("decision")
-        remarques = corps.get("remarques") or ""
-        if decision not in ("reviser", "approuver", "abandonner") or not isinstance(remarques, str):
-            self._json(400, {"erreur": "décision attendue : reviser, approuver ou abandonner",
-                             "code": "decision_inconnue"})
-            return
-        remarques = remarques.strip()
-        if decision == "reviser" and not remarques:
-            self._json(400, {"erreur": "réviser demande des remarques", "code": "remarques_vides"})
-            return
-        boucle = module_boucle.REGISTRE.obtenir(session.id)
-        if boucle is None or boucle.phase != module_boucle.REVUE:
-            self._json(409, {"erreur": "aucun plan n'attend de revue", "code": "hors_revue"})
-            return
-        if decision == "abandonner":
-            boucle.phase = module_boucle.ABANDONNEE
-            boucle.cause = "plan refusé par la personne" + (f" — {remarques}" if remarques else "")
-            self._boucle_cloturer(session)
-            self._personne_a_agi(session.id)
-            self._json(200, {"boucle": boucle.vue()})
-            return
-        if decision == "approuver":
-            if not session.chantier:
-                self._json(409, {"erreur": "approuver écrit au carnet : la session ne sert aucun chantier",
-                                 "code": "sans_chantier"})
-                return
-            # Un carnet ne porte qu'une boucle : vérifié aussi ici, où il s'écrit.
-            autre = self._autre_boucle_sur_le_carnet(session)
-            if autre is not None:
-                self._json(409, {"erreur": f"une autre conversation conduit déjà une boucle sur ce carnet ({autre.id})",
-                                 "code": "carnet_occupe"})
-                return
-            # M2-3 : la première approbation pose l'origine de la boucle au carnet.
-            texte_avant = ecritures.lire(os.path.join(os.path.realpath(self.deps.config.chemin_coffre),
-                                                      ecritures.chemin_lisible(self.deps.config.chemin_coffre,
-                                                                               session.chantier)[0])) or ""
-            ajout = module_boucle.texte_au_carnet(boucle.demande, boucle.plan, remarques,
-                                                  ecritures.maintenant(), reprise=boucle.reprise)
-            # L'origine se pose avant l'écriture : une panne entre les deux ne laisse
-            # jamais un registre que rien ne rattache à sa boucle.
-            premiere = not session.boucle_origine
-            if premiere:
-                self.deps.magasin.poser_origine(session, {
-                    "demande": boucle.demande,
-                    "registres_avant": texte_avant.count(ligne_de_tour.TITRE_REGISTRE)})
-            try:
-                module_boucle.ecrire_au_carnet(self.deps.config.chemin_coffre, session.chantier,
-                                               session.agent, ajout)
-            except (ValueError, OSError) as exc:
-                if premiere:
-                    self.deps.magasin.poser_origine(session, {})
-                self._json(409, {"erreur": f"écriture au carnet refusée : {exc}", "code": "carnet_refuse"})
-                return
-            boucle.phase, boucle.reprise = module_boucle.EN_COURS, False
-            self._personne_a_agi(session.id)
-            self._json(200, {"boucle": boucle.vue()})
-            boucle.travail = True  # M3 : la part du gestionnaire avant son registre
-            self._boucle_tour_du_gestionnaire(
-                session, boucle, module_boucle.consigne_de_travail(boucle.demande),
-                "Plan approuvé : au gestionnaire de faire sa part.")
-            return
-        try:
-            agent = vault.lire_agent(self.deps.config.chemin_coffre, session.agent)
-        except vault.AgentIntrouvable as exc:
-            self._json(400, {"erreur": str(exc)})
-            return
-        try:
-            tour = self.deps.magasin.demarrer_tour(
-                session, module_boucle.consigne_de_revision(boucle.demande, boucle.plan, remarques), seul=True,
-                affichage={"qui": "vous", "texte": f"Réviser le plan : {remarques}"})
-        except FilOccupe:
-            self._json(409, {"erreur": "un message est encore en cours", "code": "fil_occupe"})
-            return
-        boucle.phase, boucle.tour, boucle.plan = module_boucle.PLAN, tour.id, ""
-        boucle.depart = time.monotonic()
-        self._json(202, {"boucle": boucle.vue()})
-        self._personne_a_agi(session.id)
-        self._executer_tour(session, tour, agent, session.fournisseur, session.modele,
-                            autoriser_delegation=False, modele_outil=session.modele_outil)
-
     def _lancer_tour(self, session, tour, agent) -> None:
         """Fait tourner un tour préparé par `_preparer_tour`, une fois la
         réponse HTTP partie."""
@@ -1264,6 +733,9 @@ class SessionsMixin:
         # conversation moitié bornée, moitié non. Prise d'effet au tour
         # suivant, jamais au milieu.
         bornes.activer(self.deps.config.dossier_donnees)
+        # R2 : la limite d'un tour se lit chez le fournisseur qui l'a tenu —
+        # celui du délégataire pour un tour délégué, pas celui de la session.
+        outil = limites.cle_fournisseur(fournisseur, modele)
 
         def demander_permission(demande: dict) -> bool | None:
             # Passé au fournisseur ACP : c'est par ici, et par ici
@@ -1273,23 +745,29 @@ class SessionsMixin:
             # demande partie avant l'arrêt reçoit « non » sans attendre.
             if arretable["arret"].is_set():
                 return False
-            verdict = self._demander_permission(session, tour, demande, fournisseur=fournisseur)
+            verdict = self._demander_permission(session, tour, demande)
             # ACP ne porte pas de motif de refus : l'agent prendrait un refus
             # d'office pour un « non » de la personne. La raison attend le
-            # prochain message, sur le pont qui la recevra (2026-11-25).
-            if fournisseur == "acp" and demande.get("refus_office"):
-                with self.deps.verrou_refus_office:
-                    # Par session ET par agent : un délégataire ne lit pas
-                    # les refus du principal (contre-relecture de #283).
-                    self.deps.refus_office.setdefault(
-                        (session.id, tour.agent or session.agent), []).append(demande["refus_office"])
+            # prochain message, sur le pont qui la recevra (2026-11-25). De même
+            # pour une demande expirée, qu'il lit comme une panne (2026-12-29).
+            if fournisseur == "acp":
+                # Par session ET par agent : un délégataire ne lit pas
+                # les refus du principal (contre-relecture de #283).
+                retenir_le_refus(self.deps, (session.id, tour.agent or session.agent), demande, verdict)
             return verdict
 
         etat_reserve = {"garde": None}
         # La note de refus partie avec un message qui n'a pas pu partir est
         # rendue à la file (contre-relecture de #283).
-        refus_envoyes: list[str] = []
+        refus_envoyes: list[tuple[str, str]] = []
         reprise_neuve = {"avis": ""}
+        # R1 (quotas et relais) : la reprise écrite au clic part avec le premier
+        # tour de l'agent de la conversation ; elle prime sur les deux autres.
+        relais = session.relais_en_attente if tour.agent in ("", session.agent) else ""
+        if relais:
+            # L'avis et le solde attendent que le tour ait abouti, comme US-83 :
+            # un relais dont le tour échoue reste en attente pour le suivant.
+            reprise_neuve["avis"] = session.relais_avis or "Relais : reprise transmise."
         # Phase 29 : ce tour est arrêtable dès maintenant — même avant que
         # son fournisseur existe (l'arrêt est alors appliqué à sa naissance).
         arretable = {"arret": threading.Event(), "fournisseur": None, "commande": threading.Event()}
@@ -1335,7 +813,7 @@ class SessionsMixin:
             if fournisseur == "acp" and not choisi:
                 # Même refus qu'à la création, pour un tour né d'une
                 # délégation : sans nom, il n'y a pas d'agent à lancer.
-                self.deps.magasin.terminer_tour(session, tour, erreur=(
+                self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=(
                     "Un agent en ligne de commande se lance par son nom : "
                     "la délégation n'en donnait aucun."))
                 return
@@ -1351,7 +829,7 @@ class SessionsMixin:
                         # devenir une session bloquée sur un modèle qui
                         # n'existe pas (relecture de la PR #59).
                         if annonces and self.deps.config.modele_par_defaut not in annonces:
-                            self.deps.magasin.terminer_tour(session, tour, erreur=(
+                            self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=(
                                 f"OBSIA_UI_MODELE_PAR_DEFAUT vaut « {self.deps.config.modele_par_defaut} », "
                                 "que le serveur de modèles n'annonce pas. Modèles annoncés : "
                                 + ", ".join(annonces) + "."))
@@ -1360,7 +838,7 @@ class SessionsMixin:
                     elif annonces:
                         choisi = annonces[0]
                     else:
-                        self.deps.magasin.terminer_tour(session, tour, erreur=(
+                        self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=(
                             "Le serveur de modèles n'annonce aucun modèle : "
                             "ouvrez une session en en précisant un, ou réglez "
                             "OBSIA_UI_MODELE_PAR_DEFAUT."))
@@ -1375,14 +853,11 @@ class SessionsMixin:
                     version = (self.deps.registre_versions.obtenir(session.version_id)
                                if session.version_id else None)
                 else:
-                    # 4b-c : un tour délégué (membre d'équipe ou agent hors
-                    # équipe — comportement choisi) charge la version de SON
-                    # agent, pas None : ses MCP et son effort s'appliquent.
-                    # Un membre dont la ligne nomme sa version prend celle-là
-                    # (tranche 3) ; sinon, elle est devinée — la version
-                    # étoilée de l'agent d'abord (2026-12-10).
-                    version = (self._version_du_membre(session, tour.agent)
-                               or self._version_pour_agent(tour.agent))
+                    # 4b-c : un tour délégué charge la version de SON agent,
+                    # pas None : ses MCP et son effort s'appliquent. Elle est
+                    # devinée — la version étoilée de l'agent d'abord
+                    # (2026-12-10).
+                    version = self._version_pour_agent(tour.agent)
                 if version is not None and fournisseur == "acp":
                     valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
                     valides = _borner_mcp(valides, mcp_demandes)
@@ -1424,6 +899,11 @@ class SessionsMixin:
                         for e in mcp.configurer(valides)
                         if not (est_delegue and e["name"] == sous_agents.NOM_OUTIL_MCP)
                     ]
+                # Sous son utilisateur Linux, un agent qui écrit n'a pas `.git` :
+                # l'interface commite pour lui. Hors isolation, rien ne change.
+                qui = tour.agent or session.agent
+                if fournisseur == "acp" and isolation.utilisateur_affiche(qui) and not agent.read_only:
+                    serveurs_mcp.append(self.deps.pupitre.entree_commiter(session.id, qui))
                 # Ce qu'un pont expose en effort se retient par (agent,
                 # modèle), à chaque session — y compris sans version.
                 noter_effort = None
@@ -1443,6 +923,8 @@ class SessionsMixin:
                         effort=effort,
                         noter_effort=noter_effort,
                         format_reponse=format_reponse,
+                        agent=tour.agent or session.agent,
+                        conversation=session.id,
                     )
 
                 # Phase 23 : le tour de l'agent d'une conversation reprend sa
@@ -1469,8 +951,9 @@ class SessionsMixin:
                             reprise_neuve.update(auto=texte, avis_auto=(
                                 f"Reprise : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
                                 "transmis à la session neuve (transcription, sans le raisonnement)."))
-                    if avis_session and reprise_neuve.get("auto"):
-                        # Le fil part : « sans le contexte » serait faux.
+                    if avis_session and (reprise_neuve.get("auto") or relais):
+                        # Le fil part (reprise subie ou relais) : « sans le
+                        # contexte » serait faux.
                         avis_session = avis_session.replace(reserve_acp.SANS_CONTEXTE, "")
                     if avis_session and not session.reprise_en_attente:
                         self.deps.magasin.ajouter_avis(session, tour, avis_session)
@@ -1483,27 +966,21 @@ class SessionsMixin:
                 # `DELAI_REPONSE` n'attend plus personne, il est mort.
                 rendre_arretable(fournisseur_obj)
             except mcp.McpIllisible as exc:
-                self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=str(exc))
                 return
             except (FournisseurMalConfigure, FournisseurInjoignable) as exc:
-                self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=str(exc))
                 return
             try:
                 if memoire.est_direct(fournisseur):
                     # Un fournisseur direct ne garde rien : l'historique et le
                     # contexte OBSIA lui sont renvoyés à chaque tour (US-46).
                     # US-83 : un contexte vierge commence au changement de version.
-                    historique_direct = (
-                        # Tranche 2 (équipe par tickets) : un membre d'équipe
-                        # reçoit ses propres tours entiers + les comptes
-                        # rendus bornés des autres agents.
-                        # M2-2 : un membre remis à zéro repart de son repère.
-                        memoire.historique_equipe(
-                            session.tours[max(session.debut_contexte,
-                                              session.debut_membres.get(agent.nom, 0)):], tour, agent.nom)
-                        if session.equipe else
-                        memoire.historique(session.tours[session.debut_contexte:], tour, agent.nom)
-                    )
+                    historique_direct = memoire.historique(
+                        session.tours[session.debut_contexte:], tour, agent.nom, avec_reprise=True)
+                    if relais:
+                        # R1 : la reprise reste dans l'historique des tours suivants.
+                        tour.reprise = relais
                     natifs = bool(version) and version.get("outils_harnais") is True
                     # Retour du 2026-11-17 : un MCP coché suffit — sans la case,
                     # le modèle ne reçoit que les outils MCP.
@@ -1533,29 +1010,27 @@ class SessionsMixin:
                         def demander_harnais(demande: dict) -> bool | None:
                             if arretable["arret"].is_set():
                                 return False
-                            return self._demander_permission(session, tour, demande,
-                                                             fournisseur=fournisseur,
-                                                             acces_admin=acces_admin)
+                            return self._demander_permission(session, tour, demande)
                         # Une fiche illisible : aucun worktree accordé plutôt
                         # qu'un tour qui meurt (contre-relecture de #283).
-                        try:
-                            noms_agents = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
-                        except Exception:
-                            noms_agents = None
+                        noms_agents = commun.noms_des_agents(self.deps.config)
+                        projet = commun.projet_de(session)
                         terminal_du_tour = harnais.ContexteTerminal(
                             identite_relais=arbitre_reseau.identite(session.id, tour.agent or session.agent),
                             dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
                             arret=arret_commande,
                             suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
-                            zones=zones_de_lecture(self.deps.config),
+                            zones=zones_de_lecture(self.deps.config, tour.agent or session.agent, projet),
                             zones_ecriture=tuple(permissions.zones_autorisees(
                                 self.deps.config.chemin_coffre, tour.agent or session.agent,
                                 self.deps.config.dossier_worktrees,
-                                noms_agents)),
+                                noms_agents, projet)),
                             socket_relais=module_relais.chemin_socket(
                                 self.deps.config.dossier_donnees),
-                            acces_distant=acces_admin)
-                        flux = harnais.boucle(fournisseur_obj, prompt_direct, tour.instruction,
+                            acces_distant=acces_admin,
+                            murs=lambda: commun.murs_direct(
+                                self.deps.config, tour.agent or session.agent, fournisseur))
+                        flux = harnais.boucle(fournisseur_obj, prompt_direct, relais + tour.instruction,
                                               historique_direct, demander_harnais,
                                               self.deps.config.chemin_coffre,
                                               masquer=not modele_local(self.deps.config, fournisseur),
@@ -1565,11 +1040,13 @@ class SessionsMixin:
                         if boite_mcp is not None:
                             flux = _fermer_apres(flux, boite_mcp)
                     else:
-                        flux = fournisseur_obj.repondre(prompt_direct, tour.instruction,
+                        flux = fournisseur_obj.repondre(prompt_direct, relais + tour.instruction,
                                                         historique=historique_direct)
                 else:
                     instruction = tour.instruction
-                    if (fournisseur == "acp" and session.reprise_en_attente
+                    if relais:
+                        instruction = relais + instruction
+                    elif (fournisseur == "acp" and session.reprise_en_attente
                             and tour.agent in ("", session.agent)):
                         # US-83 : « continuer » vers un pont (qui repart toujours à
                         # neuf, cf. _changer_version) — la transcription du fil part
@@ -1600,14 +1077,15 @@ class SessionsMixin:
                         # prend l'outil de sous-agent de son harnais et la
                         # délégation sort de la voie que la personne voit.
                         # Carnet : 2026-11-05-OBSIA-UI-t5-consigne-delegation.md.
-                        instruction = memoire.CONSIGNE_DELEGATION + "\n\n" + instruction
+                        # La consigne des essais part avec elle, une fois par session du pont.
+                        instruction = "\n\n".join((memoire.CONSIGNE_DELEGATION, memoire.CONSIGNE_ESSAIS, instruction))
                         fournisseur_obj.consigne_delegation_donnee = True
                     if fournisseur == "acp":
                         with self.deps.verrou_refus_office:
                             refus = self.deps.refus_office.pop((session.id, tour.agent or session.agent), [])
                         refus_envoyes[:] = refus
                         if refus:
-                            instruction = memoire.note_refus_office(refus) + "\n\n" + instruction
+                            instruction = memoire.note_des_refus(refus) + "\n\n" + instruction
                     flux = fournisseur_obj.repondre(agent.corps, instruction)
                 for morceau in flux:
                     # Phase 29 : arrêté — en direct, on cesse de lire (la
@@ -1643,6 +1121,7 @@ class SessionsMixin:
                         # Étape 1 (plan optimisation) : le compte de tokens
                         # réel renvoyé par le fournisseur, posé sur le tour.
                         self.deps.magasin.ajouter_usage(session, tour, morceau.donnees or {})
+                        self._noter_seuil(session, tour)
 
                 # Le bloc ```delegation ne peut être reconnu qu'une fois la
                 # réponse entière assemblée — un modèle en streaming peut le
@@ -1673,8 +1152,13 @@ class SessionsMixin:
                 # T2 du courrier : le bloc `message` quitte le fil et devient
                 # une carte ; il ne reste rien de lui sous la bulle de l'agent.
                 texte_propre, blocs_message = courrier.extraire(texte_propre)
+                texte_propre, blocs_tache = carte_tache.extraire(texte_propre)
                 self.deps.magasin.finaliser_reponse(session, tour, texte_propre)
 
+                if blocs_tache:
+                    self.deps.magasin.poser_tache(session, tour, carte_tache.analyser(
+                        self.deps.config.chemin_coffre, self.deps.config.dossier_donnees, blocs_tache,
+                        tour.agent or session.agent))
                 if delegation_brute is not None and autoriser_delegation:
                     self._traiter_delegation(session, tour, delegation_brute)
                 if blocs_message:
@@ -1683,6 +1167,7 @@ class SessionsMixin:
                 if reprise_neuve.get("avis"):
                     self.deps.magasin.ajouter_avis(session, tour, reprise_neuve["avis"])
                     self.deps.magasin.solder_reprise(session)
+                self._reinitialiser_au_carnet(session, tour)
                 self.deps.magasin.terminer_tour(session, tour)
             except FournisseurInjoignable as exc:
                 # Phase 29 : un pont fermé faute d'avoir obéi à l'arrêt —
@@ -1694,7 +1179,7 @@ class SessionsMixin:
                         # Phase 30 : le fil n'a pas pu partir — le message
                         # suivant le reprendra (relecture PR #106, constat 1).
                         self.deps.reserve.rearmer(session.id)
-                    self.deps.magasin.terminer_tour(session, tour, erreur=str(exc))
+                    self.deps.magasin.terminer_tour(session, tour, outil=outil, erreur=str(exc))
                 if refus_envoyes:
                     with self.deps.verrou_refus_office:
                         cle = (session.id, tour.agent or session.agent)
@@ -1722,28 +1207,43 @@ class SessionsMixin:
                     ),
                 )
 
-        def travailler_puis_boucle():
+        # M4 (US-105) : une conversation sans carnet relève les carnets en
+        # cours au départ du tour ; la fin du tour dira si elle en a créé un.
+        fenetre = None
+        if not session.chantier:
+            try:
+                fenetre = module_rattachement.FENETRES.ouvrir(
+                    self.deps.config.chemin_coffre, session.id, session.agent, session.projet)
+            except Exception:  # noqa: BLE001 — le rattachement ne tue jamais un tour
+                traceback.print_exc()
+
+        def travailler_puis_courrier():
             try:
                 travailler()
             finally:
-                try:
-                    self._boucle_apres_tour(session, tour)
-                except Exception as exc:  # noqa: BLE001 — la boucle ne tue pas le fil
-                    traceback.print_exc()
-                    # Une boucle ne reste jamais `en_cours` sans tour : elle
-                    # s'arrête, cause dite (relecture M1b, point 3).
-                    boucle = module_boucle.REGISTRE.obtenir(session.id)
-                    if boucle is not None and boucle.tour == tour.id:
-                        boucle.phase = module_boucle.ARRETEE
-                        boucle.cause = f"erreur interne de la boucle : {type(exc).__name__}: {exc}"
-                self._boucle_cloturer(session)
-                if module_boucle.REGISTRE.obtenir(session.id) is not None:
-                    self.deps.magasin.signaler_boucle(session.id)
+                if fenetre is not None:
+                    try:
+                        self._rattacher_apres_tour(session, tour, fenetre)
+                    except Exception:  # noqa: BLE001 — le rattachement ne tue jamais un tour
+                        traceback.print_exc()
                 # T3a du courrier : la boîte est relue en fin de tour, et les
                 # non-lus ouvrent un tour neuf — éteint par défaut en service.
                 self._courrier_apres_tour(session)
 
-        threading.Thread(target=travailler_puis_boucle, daemon=True).start()
+        threading.Thread(target=travailler_puis_courrier, daemon=True).start()
+
+    def _rattacher_apres_tour(self, session, tour, fenetre) -> None:
+        """M4 : la fenêtre du tour se ferme ; un carnet en cours apparu pendant
+        le tour, attribué à l'agent de la conversation et sans conversation,
+        devient le sien — sauf si l'on ne sait pas lequel (`rattachement`)."""
+        voisine = module_rattachement.FENETRES.fermer(fenetre)
+        if session.chantier:
+            return
+        pris = {s.chantier for s in self.deps.magasin.lister() if s.chantier}
+        decision = module_rattachement.decider(
+            self.deps.config.chemin_coffre, fenetre, voisine, pris)
+        if decision is not None:
+            self.deps.magasin.rattacher(session, tour, decision)
 
     def _propositions_de_sous_agent(self) -> list[dict]:
         """Les versions qu'un sous-agent peut **réellement** lancer, et leur rôle.
@@ -1766,7 +1266,7 @@ class SessionsMixin:
                 role = vault.lire_agent(self.deps.config.chemin_coffre, version["agent"]).description
             except Exception:  # fiche absente ou illisible : la version part sans rôle
                 role = ""
-            propositions.append({"nom": version["nom"], "role": role})
+            propositions.append({"nom": version["nom"], "agent": version["agent"], "role": role})
         return propositions
 
     def _arreter_tour(self, id_session: str) -> None:
@@ -1946,7 +1446,9 @@ class SessionsMixin:
                 try:
                     tour = self.deps.magasin.demarrer_tour(
                         session,
-                        sous_agents.message_de_reveil(etat),
+                        sous_agents.message_de_reveil(
+                            etat, carnet=self._carnet_a_tenir(session),
+                            lecture_seule=agent.read_only),
                         seul=True,
                         reveil={
                             "carte": etat.get("id"),
@@ -1971,6 +1473,12 @@ class SessionsMixin:
         # retournent pas sur la carte, qui est publiée et relue telle quelle.
         publier({**{k: v for k, v in etat.items() if not k.startswith("_")},
                  "reveil": f"compte rendu non remis : {raison}"})
+
+    def _carnet_a_tenir(self, session) -> str:
+        """O2 — le carnet où consigner, ou `""` s'il n'est plus là (clos et rangé,
+        renommé) : le réveil n'envoie pas écrire dans un fichier disparu."""
+        chemin = os.path.join(self.deps.config.chemin_coffre, session.chantier)
+        return session.chantier if session.chantier and os.path.isfile(chemin) else ""
 
     def _personne_a_agi(self, id_session: str, carte: str | None = None) -> None:
         """La personne vient d'agir dans cette conversation.
@@ -2097,10 +1605,6 @@ class SessionsMixin:
         parallèle sur une même session (Phase 3), et le dernier de la
         liste au moment de l'appel n'est pas forcément celui qui délègue.
         """
-        # Tranche 3 (équipe par tickets), décision de Kev : inclusion nommée,
-        # pas de refus — une délégation hors équipe s'exécute normalement et son
-        # tour apparaît, nommé par l'agent réel, dans le contexte des membres
-        # suivants (même mécanisme que pour un membre, tranches 1 et 2).
         try:
             agent_delegue = vault.lire_agent(self.deps.config.chemin_coffre, delegation_brute["agent"])
         except vault.AgentIntrouvable:
@@ -2118,16 +1622,11 @@ class SessionsMixin:
         if isinstance(attente, str) and attente.strip():
             instruction = f"{instruction}\n\nCompte rendu attendu : {attente.strip()}"
         # Tranche 4b-b : `skills` et `mcp`, facultatifs, ne font que
-        # restreindre ce que le membre charge déjà ; `budget` n'est lu nulle
+        # restreindre ce que le délégué charge déjà ; `budget` n'est lu nulle
         # part (indicatif, non appliqué).
         skills = _liste_de_noms(delegation_brute.get("skills"))
-        # Tranche 3, Q1 : un membre dont la ligne nomme sa version tourne sur
-        # l'outil et le modèle de celle-ci, quoi que le ticket écrive ; hors
-        # équipe, le ticket décide.
+        # Le ticket décide de l'outil et du modèle du délégué.
         fournisseur, modele, modele_outil = (delegation_brute["fournisseur"], delegation_brute["modele"], "")
-        version = self._version_du_membre(session, delegation_brute["agent"])
-        if version is not None:
-            fournisseur, modele, modele_outil = module_versions.vers_session(version)
         direct = memoire.est_direct(fournisseur)
         if skills is not None and direct:
             agent_delegue = dataclasses.replace(
@@ -2196,48 +1695,6 @@ class SessionsMixin:
         # US-83 : la jauge compte ce qui part — depuis un contexte vierge.
         return contexte.usage(corps, session.tours[session.debut_contexte:], session.version_id or "")
 
-    def _presence_des_agents(self, session: Session) -> dict:
-        """Ce que le coffre dit **maintenant** de chaque agent que la session
-        utilise : le sien d'abord, puis ceux de son équipe, dans l'ordre où ils
-        travaillent.
-
-        « present » ou « manquant », jamais rien d'autre : ce n'est pas un avis
-        sur l'agent, c'est une réponse à une question qu'on peut reposer — le
-        fichier de l'agent est-il là, oui ou non. Une équipe dont un agent n'est
-        plus dans le coffre se voit donc **nommée**, au lieu de démarrer
-        tronquée en silence.
-
-        « manquant » veut dire « on ne peut pas compter sur lui », pas
-        seulement « son fichier est absent ». `lire_agent` passe par
-        `lister_agents`, qui lit **tout** le dossier : un seul fichier mal formé
-        — frontmatter jamais refermé, champ `name` ou `description` absent —
-        fait lever pour **tous** les noms, y compris ceux dont la fiche est
-        intacte. C'est le bon verdict : aucun de ces agents ne recevrait un tour
-        (`_demarrer_tour` refuse pareil), et une équipe ne doit pas se croire
-        complète quand le coffre ne se lit plus.
-
-        Et si le dossier des agents a disparu, c'est encore « manquant » : on ne
-        peut pas compter sur eux davantage. Les trois pannes du coffre —
-        `AgentIntrouvable`, `FicheIllisible`, `CoffreIntrouvable` — se lisent
-        donc ici de la même façon, parce qu'elles veulent dire la même chose
-        **pour l'écran**. Les autres chemins, eux, les distinguent : ils
-        répondent 400 quand l'agent manque, 500 quand le coffre ne se lit pas,
-        et les nomment quand ils savent quoi nommer.
-        """
-        noms = [session.agent]
-        for a in (session.equipe or {}).get("agents", []):
-            if a["agent"] not in noms:
-                noms.append(a["agent"])
-        presence = {}
-        for nom in noms:
-            try:
-                vault.lire_agent(self.deps.config.chemin_coffre, nom)
-                presence[nom] = "present"
-            except (vault.AgentIntrouvable, vault.FicheIllisible,
-                    vault.CoffreIntrouvable):
-                presence[nom] = "manquant"
-        return presence
-
     def _post_permission(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._decider_permission(morceaux[1], corps=corps)
 
@@ -2297,6 +1754,11 @@ class SessionsMixin:
         for nom, raison in a_regler.items():
             self.deps.magasin.ajouter_avis(session, tour, f"MCP « {nom} » non envoyé : {raison}.")
         ouverts = {}
+        try:
+            murs = commun.murs_direct(self.deps.config, tour.agent or session.agent, fournisseur)
+        except acces.AccesIllisibles as exc:
+            self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouverts — {exc}")
+            murs, valides = None, []
         for serveur in valides:
             if serveur.nom == sous_agents.NOM_OUTIL_MCP:
                 continue  # l'outil de l'interface se joint par son entrée réelle, ci-dessous
@@ -2307,6 +1769,7 @@ class SessionsMixin:
                         module_relais.chemin_socket(self.deps.config.dossier_donnees),
                         identite=arbitre_reseau.identite(session.id, tour.agent or session.agent),
                         coffre=self.deps.config.chemin_coffre,
+                        murs=murs,
                         # Le dépôt produit porte le gabarit des déclarations :
                         # jamais en écriture, même sous un coffre déclaré.
                         proteges=(os.path.join(self.deps.config.chemin_coffre, "OBSIA"),
@@ -2351,10 +1814,18 @@ class SessionsMixin:
         def decider(demande: dict, categorie: str) -> bool | None:
             if arretable["arret"].is_set():
                 return False
-            return self._demander_permission(session, tour, demande, categorie_imposee=categorie,
-                                             fournisseur=fournisseur)
+            return self._demander_permission(session, tour, demande, categorie_imposee=categorie)
 
-        boite = harnais.OutilsMcp.ouvrir_avec(ouverts, decider)
+        def perime() -> str:
+            try:
+                actuels = commun.murs_direct(self.deps.config, tour.agent or session.agent, fournisseur)
+            except acces.AccesIllisibles as exc:
+                return str(exc)
+            return "" if murs is None or actuels.niveaux == murs.niveaux else (
+                "les accès aux dossiers ont changé depuis l'ouverture des serveurs MCP : "
+                "ils se rouvriront au prochain message.")
+
+        boite = harnais.OutilsMcp.ouvrir_avec(ouverts, decider, perime)
         for echec in boite.echecs:
             self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {echec}")
         if not boite.clients:
@@ -2364,9 +1835,7 @@ class SessionsMixin:
         return boite
 
     def _demander_permission(self, session, tour, demande: dict,
-                             categorie_imposee: str | None = None,
-                             fournisseur: str | None = None,
-                             acces_admin: bool = False) -> bool | None:
+                             categorie_imposee: str | None = None) -> bool | None:
         """Une demande d'agir d'un agent : le serveur la juge, l'écran la tranche.
 
         Trois responsabilités, dans cet ordre, et pas une de plus :
@@ -2377,11 +1846,12 @@ class SessionsMixin:
            demandé pour `tour.agent` — **son** agent, jamais celui de la
            session : un délégataire n'écrit que chez lui (phase 4).
            `permissions.classer` range la demande (lecture du coffre ou
-           hors, écriture en zone ou hors, secret, commande), puis le
-           **niveau de la session** (`niveaux.decider`) l'accorde d'office,
-           la pose à l'écran ou la refuse. Au niveau Prudent, une écriture
-           hors zone est refusée d'office ; en Autonome elle se demande, en
-           Dangereux elle s'accorde. Un secret ne s'accorde jamais d'office.
+           hors, écriture en zone ou hors, secret, commande),
+           `actions_importantes` lit la commande, puis le **niveau de la
+           session** (`niveaux.decider`) l'accorde d'office, la pose à
+           l'écran ou la refuse. Au niveau Prudent, une écriture
+           hors zone est refusée d'office ; en Autonome elle se demande. Un
+           secret est refusé à tous les niveaux.
         2. **Montrer sans exécuter.** On publie de quoi juger sur pièces —
            titre, genre, chemins, et le texte que l'agent se propose
            d'écrire — puis on attend la décision, jusqu'à `DELAI_PERMISSION`.
@@ -2413,10 +1883,8 @@ class SessionsMixin:
             lecture_seule = vault.lire_agent(self.deps.config.chemin_coffre, tour.agent).read_only
         except Exception:
             lecture_seule = True
-        try:
-            noms_agents = [a.nom for a in vault.lister_agents(self.deps.config.chemin_coffre)]
-        except Exception:
-            noms_agents = None  # inconnus : aucun worktree accordé
+        noms_agents = commun.noms_des_agents(self.deps.config)
+        projet = commun.projet_de(session)
         try:
             if categorie_imposee is not None:
                 # Outil MCP d'un modèle direct (T4) : la classe vient de la
@@ -2431,32 +1899,48 @@ class SessionsMixin:
                     ecrit=permissions.porte_une_ecriture(demande),
                     noms_agents=noms_agents,
                     interdits=[self.deps.config.dossier_donnees],
+                    projet=projet,
                 )
-            # Le modèle local (niveau Dangereux, secrets) : tranche D.
+            # P1 (2026-12-27) : la commande entière se juge, pas l'extrait que
+            # l'écran montre, et même quand la demande nomme un fichier.
+            commande = permissions.commande_entiere(demande)
+            importante, a_ouvrir, consequences = None, {}, []
+            if commande and niveau == "autonome" and categorie_imposee is None:
+                jugement = actions_importantes.examiner(
+                    commande,
+                    # Où elle part : le dossier du harnais, ou la racine du
+                    # coffre pour un agent en ligne de commande.
+                    dossier=(harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier)
+                             if demande.get("harnais") is True else self.deps.config.chemin_coffre),
+                    zones=permissions.zones_autorisees(
+                        self.deps.config.chemin_coffre, tour.agent, self.deps.config.dossier_worktrees,
+                        noms_agents, projet),
+                    worktrees=permissions.worktrees_de(
+                        self.deps.config.chemin_coffre, tour.agent, self.deps.config.dossier_worktrees,
+                        noms_agents, projet))
+                importante = jugement.importante
+                consequences = actions_importantes.consequences(jugement)
+                if importante is None and not lecture_seule:
+                    # P2 : une machine jamais consultée dans cette conversation. Une
+                    # carte qui porte aussi une modification n'ouvre rien.
+                    a_ouvrir = {m: nom for m, nom in jugement.machines.items()
+                                if m not in session.machines_consultees}
             verdict = module_niveaux.decider(
                 niveau, categorie, lecture_seule=lecture_seule,
-                # Le cran « sorties assumées » de la session (2026-11-22), lu à
-                # chaque demande : celui qui expire pendant un tour fait
-                # repousser les cartes du même tour, à l'heure et pas au tour.
-                sorties_assumees=module_niveaux.sorties_assumees_en_vigueur(
-                    getattr(session, "sorties_assumees", "")),
-                # Local ou distant se juge sur le modèle **du tour** : en
-                # équipe, un membre sur pont ACP d'une session au gestionnaire
-                # local reste distant (vision, Q9 ; relecture de cap, PR #268).
-                modele_local=modele_local(self.deps.config, fournisseur or session.fournisseur),
-                harnais=demande.get("harnais") is True,
-                commande=str(((demande.get("toolCall") or {}).get("rawInput") or {}).get("command") or ""),
-                # Un dépôt qui déclare un filtre git exécutant : pas de liste blanche.
-                git_executant=demande.get("git_executant") is True,
-                zones=zones_de_lecture(self.deps.config),
-                acces_admin=acces_admin,
-                destinations=(module_ssh_admin.agent().destinations
-                              if acces_admin and module_ssh_admin.agent() else ()),
+                important=importante is not None or bool(a_ouvrir),
             )
+            if verdict == module_niveaux.DEMANDER and sous_agents.est_la_proposition(
+                    demande, categorie, categorie_imposee is not None):
+                # La carte du sous-agent est la validation : pas deux clics.
+                verdict = module_niveaux.ACCORDER
+            if importante is not None:
+                raison = raison or importante[1].replace("elle ", "la commande ", 1)
+            elif a_ouvrir:
+                raison = raison or f"{actions_importantes.raison_d_acces(a_ouvrir.values())}"
         except Exception:
             # Une demande qui ne se juge pas est refusée, jamais laissée
             # sans réponse ni accordée.
-            categorie, verdict = "refus", module_niveaux.REFUSER
+            categorie, verdict, a_ouvrir, consequences = "refus", module_niveaux.REFUSER, {}, []
             raison = "la demande n'a pas pu être jugée : refusée par précaution."
         # Le motif d'une demande qui se pose (écriture hors zone en
         # autonome…) reste à l'écran : c'est ce qui la distingue d'une autre.
@@ -2478,7 +1962,8 @@ class SessionsMixin:
             "genre": genre,
             "chemins": chemins,
             "apercu": permissions.apercu_de_la_demande(demande),
-            "commande": permissions.commande_de(demande),
+            # Ce que l'agent dit faire : montré comme sa parole, jamais jugé.
+            "explication": permissions.explication_de(demande),
             "options": options,
             "raison": raison,
         }
@@ -2496,8 +1981,19 @@ class SessionsMixin:
         else:
             statut = "en_attente"
         permission["categorie"] = categorie
+        # Ce qui se décide se montre en entier ; ce qui est déjà accordé reste court.
+        entiere = permissions.commande_entiere(demande)
+        permission["commande"] = permissions.commande_de(
+            demande, permissions.COMMANDE_MONTREE if statut == "en_attente" else 2000)
+        if len(entiere) > len(permission["commande"]):
+            permission["commande_longueur"] = len(entiere)
+        permission["consequences"] = consequences if statut == "en_attente" else []
         permission["motif"] = motif if statut == "en_attente" else ""
         permission["niveau"] = niveau
+        empreinte = ""
+        if categorie_imposee is not None and statut == "en_attente":
+            empreinte = carte_mcp.empreinte(demande)
+            permission.update(carte_mcp.decrire(demande, categorie, empreinte in session.demandes_acceptees))
         if statut == "en_attente":
             # T4-3 : le tour va attendre un accord — le téléphone sonne
             # maintenant, car `demander_permission` ne rend la main qu'une fois
@@ -2506,6 +2002,12 @@ class SessionsMixin:
                           tour.instruction or permission["commande"] or permission["titre"],
                           session.agent, niveau, titre="accord attendu",
                           journal=self.deps.journal_demandes)
-        return self.deps.magasin.demander_permission(session, tour, permission, statut,
-                                                      delai=self.deps.config.delai_permission)
+        accord = self.deps.magasin.demander_permission(session, tour, permission, statut,
+                                                       delai=self.deps.config.delai_permission)
+        # Seul un « oui » de la personne ouvre, jamais un accord d'office.
+        if accord is True and statut == "en_attente" and a_ouvrir:
+            self.deps.magasin.ouvrir_machines(session, a_ouvrir)
+        if accord is True and empreinte:
+            self.deps.magasin.retenir_demande(session, empreinte)
+        return accord
 

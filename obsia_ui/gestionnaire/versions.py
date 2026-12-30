@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlparse
 
-from .. import boucle as module_boucle, favoris as module_favoris, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
-from ..session import FilOccupe
+from .. import chantiers, etats, memoire
+from .. import favoris as module_favoris, mcp, mcp_propres, efforts as module_efforts, sous_agents, versions as module_versions, vault
+from ..session import FilOccupe, TourNonRelayable
 from .commun import MCP_GRISE_DIRECT, _mcp_de_version_detail, _outils_connus
 
 class VersionsMixin:
@@ -48,7 +49,7 @@ class VersionsMixin:
         self._changer_version(morceaux[1], corps)
 
     def _post_reinitialisation(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        self._reinitialiser(morceaux[1], corps)
+        self._reinitialiser(morceaux[1])
 
     def _post_nom(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._renommer(morceaux[1], corps)
@@ -79,11 +80,9 @@ class VersionsMixin:
                 return
             try:
                 # Décision 2026-11-14 : plus de case « peut écrire » — le
-                # niveau est le seul réglage de permission, et Dangereux son
-                # mot écrit (le même que les sessions).
+                # niveau est le seul réglage de permission.
                 cree = self.deps.registre_versions.creer(corps.get("nom"), agent, outil, corps.get("modele"),
                                                corps.get("niveau"), corps.get("catalogue"),
-                                               confirmation=corps.get("confirmation"),
                                                outils_harnais=corps.get("outils_harnais"),
                                                acces_distant=corps.get("acces_distant"))
             except module_versions.VersionInvalide as exc:
@@ -185,7 +184,6 @@ class VersionsMixin:
                 editee = self.deps.registre_versions.editer(identifiant, corps.get("nom"), agent, outil,
                                                   corps.get("modele"), corps.get("niveau"),
                                                   corps.get("catalogue"),
-                                                  confirmation=corps.get("confirmation"),
                                                   outils_harnais=corps.get("outils_harnais"),
                                                acces_distant=corps.get("acces_distant"))
             except module_versions.VersionInvalide as exc:
@@ -342,15 +340,6 @@ class VersionsMixin:
                 or next((v for v in candidates if v["id"] == defaut), None)
                 or (candidates[0] if candidates else None))
 
-    def _version_du_membre(self, session, agent: str) -> dict | None:
-        """La version que la ligne d'équipe `version:<nom>` de `agent` nomme,
-        ou None (hors équipe, ligne de l'ancienne forme, version disparue
-        depuis le rappel). En équipe, la ligne l'emporte sur la version
-        devinée et sur l'outil d'un ticket (Q1, tranche 3)."""
-        ligne = next((a for a in (session.equipe or {}).get("agents", [])
-                      if a.get("agent") == agent and a.get("version_id")), None)
-        return self.deps.registre_versions.obtenir(ligne["version_id"]) if ligne else None
-
     def _changer_version(self, id_session: str, corps: dict) -> None:
         """Change la version d'une conversation ouverte (US-78, phase 27),
         parmi celles **du même agent**, tous outils confondus (US-82 : la
@@ -361,28 +350,8 @@ class VersionsMixin:
         if session is None:
             self._json(404, {"erreur": "session introuvable"})
             return
-        if session.equipe:
-            self._json(400, {"erreur": "Une équipe rappelée garde sa composition : sa version ne se change pas ici."})
-            return
-        identifiant = (corps or {}).get("version")
-        version = self.deps.registre_versions.obtenir(identifiant) if isinstance(identifiant, str) else None
+        version = self._version_pour(session, corps)
         if version is None:
-            self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
-            return
-        if version.get("catalogue") == "sous-agent":
-            self._json(400, {"erreur": (
-                f"La version « {version['nom']} » est une version de sous-agent : elle ne peut pas "
-                "ouvrir de conversation. Choisissez une version d'agent.")})
-            return
-        if version["agent"] != session.agent:
-            self._json(400, {"erreur": (
-                f"La version « {version['nom']} » est celle de l'agent « {version['agent']} », pas de "
-                f"« {session.agent} » : ouvrez une nouvelle conversation pour changer d'agent.")})
-            return
-        if not self._outil_valide(version["outil"]):
-            self._json(400, {"erreur": (
-                f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
-                f"cette machine (« {version['outil']} »).")})
             return
         reprise = (corps or {}).get("reprise", "vierge")
         if reprise not in ("vierge", "continuer"):
@@ -395,6 +364,77 @@ class VersionsMixin:
             self._json(409, {"erreur": str(exc)})
             return
         self._apres_changement_de_moteur(id_session, session, fournisseur, reprise, "changement de version")
+
+    def _version_pour(self, session, corps: dict) -> dict | None:
+        """La version d'agent que `corps` désigne pour cette conversation, ou
+        None, le refus déjà rendu : version inconnue, de sous-agent,
+        d'un autre agent ou dont l'outil a disparu (US-78, US-82)."""
+        identifiant = (corps or {}).get("version")
+        version = self.deps.registre_versions.obtenir(identifiant) if isinstance(identifiant, str) else None
+        if version is None:
+            self._json(400, {"erreur": "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."})
+            return None
+        if version.get("catalogue") == "sous-agent":
+            self._json(400, {"erreur": (
+                f"La version « {version['nom']} » est une version de sous-agent : elle ne peut pas "
+                "ouvrir de conversation. Choisissez une version d'agent.")})
+            return None
+        if version["agent"] != session.agent:
+            self._json(400, {"erreur": (
+                f"La version « {version['nom']} » est celle de l'agent « {version['agent']} », pas de "
+                f"« {session.agent} » : ouvrez une nouvelle conversation pour changer d'agent.")})
+            return None
+        if not self._outil_valide(version["outil"]):
+            self._json(400, {"erreur": (
+                f"La version « {version['nom']} » vise un outil qui n'est plus disponible sur "
+                f"cette machine (« {version['outil']} »).")})
+            return None
+        return version
+
+    def _post_relais(self, chemin: str, morceaux: list[str], corps: dict) -> None:
+        self._relayer(morceaux[1], corps)
+
+    def _relayer(self, id_session: str, corps: dict) -> None:
+        """Relaie une conversation après un tour en erreur (quotas et relais,
+        R1, US-95, US-96) : vers une version du même agent — la même comprise —,
+        dans une session d'agent neuve. La reprise s'écrit maintenant, au clic :
+        transcription du fil et carnet lié relus à ce moment ; elle part avec
+        le message suivant. Rien ne part d'ici : le geste est celui de la
+        personne, le tour aussi."""
+        session = self.deps.magasin.obtenir(id_session)
+        if session is None:
+            self._json(404, {"erreur": "session introuvable"})
+            return
+        version = self._version_pour(session, corps)
+        if version is None:
+            return
+        tour_vise = (corps or {}).get("tour")
+        if not isinstance(tour_vise, str) or not tour_vise:
+            self._json(400, {"erreur": "Le tour coupé manque : envoyez {\"version\", \"tour\"}."})
+            return
+        # Un relais en attente (son tour a échoué à son tour) se remplace : la
+        # transcription repart du même point, le carnet est relu maintenant.
+        depuis = session.relais_depuis if session.relais_en_attente else session.debut_contexte
+        bloc, avec_carnet = chantiers.carnet_de_relais(self.deps.config.chemin_coffre, session.chantier)
+        texte, transmis, total = memoire.reprise_de_relais(session.tours[depuis:], session.agent, bloc)
+        avis = (f"Relais vers « {version['nom']} » : {transmis} échange{'s' if transmis > 1 else ''} sur {total} "
+                "transmis (transcription, sans le raisonnement), "
+                + (f"avec le carnet `{session.chantier}`." if avec_carnet
+                   else "sans carnet en cours lié."))
+        fournisseur, modele, modele_outil = module_versions.vers_session(version)
+        try:
+            self.deps.magasin.relayer(session, version, fournisseur, modele, modele_outil,
+                                      tour_vise, depuis, texte, avis)
+        except FilOccupe as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        except TourNonRelayable as exc:
+            self._json(409, {"erreur": str(exc)})
+            return
+        # Session d'agent neuve, même sur la même version : l'avis du relais
+        # tient lieu d'avis de session neuve.
+        self.deps.reserve.oublier(id_session)
+        self._json(200, self._session_json(session))
 
     def _post_modele(self, chemin: str, morceaux: list[str], corps: dict) -> None:
         self._changer_modele(morceaux[1], corps)
@@ -409,9 +449,6 @@ class VersionsMixin:
         session = self.deps.magasin.obtenir(id_session)
         if session is None:
             self._json(404, {"erreur": "session introuvable"})
-            return
-        if session.equipe:
-            self._json(400, {"erreur": "Une équipe rappelée garde sa composition : son modèle ne se change pas ici."})
             return
         outil = self._outil_valide(corps.get("outil"))
         if not outil:
@@ -494,11 +531,13 @@ class VersionsMixin:
             self._json(404, {"erreur": "session introuvable"})
             return
         self.deps.reserve.oublier(id_session)  # phase 23 : son pont ne lui survit pas
-        module_boucle.bilans(self.deps.config.dossier_donnees).purger(id_session)  # M1b-4
-        module_boucle.REGISTRE.oublier(id_session)
+        try:  # M2 : un « lu » orphelin ne gêne personne, une suppression faite ne répond pas 500
+            etats.lus(self.deps.config.dossier_donnees).oublier(id_session)
+        except OSError:
+            pass
         self._json(200, {"supprimee": id_session})
 
-    def _reinitialiser(self, id_session: str, corps: dict | None = None) -> None:
+    def _reinitialiser(self, id_session: str) -> None:
         """Vide le fil **sans** fermer la session (US-27, phase 12, critère 11).
 
         Ce que ça ne touche pas compte autant que ce que ça touche : la session,
@@ -514,28 +553,6 @@ class VersionsMixin:
         if session is None:
             self._json(404, {"erreur": "session introuvable"})
             return
-        # M1b-4 : la remise à zéro clôt la boucle ouverte. Avec `{accord,
-        # empreinte}`, le bilan en attente s'écrit au carnet (accord vrai,
-        # preview vu) ou se purge (accord faux) **avant** la remise à zéro ;
-        # sans `accord`, il reste en attente. Rien de tout cela sous un tour vivant.
-        corps = corps or {}
-        if self.deps.magasin.tours_en_vol(session.id):
-            try:
-                self.deps.magasin.reinitialiser(session)  # lève FilOccupe : le refus garde sa raison
-            except FilOccupe as exc:
-                self._json(409, {"erreur": str(exc)})
-                return
-        self._clore_pour_reinitialiser(session)
-        bilan_issue = None
-        if "accord" in corps:
-            bilan = module_boucle.bilans(self.deps.config.dossier_donnees).obtenir(session.id)
-            if bilan is not None:
-                code, rendu = self._appliquer_bilan(session, bilan, "ecrire" if corps.get("accord") is True else "refuser",
-                                                    corps.get("empreinte"), corps.get("empreinte_texte"))
-                if code != 200:
-                    self._json(code, rendu)
-                    return
-                bilan_issue = rendu["bilan"]
         try:
             retires = self.deps.magasin.reinitialiser(session)
         except FilOccupe as exc:
@@ -544,4 +561,4 @@ class VersionsMixin:
         # Phase 23 : repartir à zéro vide aussi la session de l'agent —
         # sinon il garderait en tête ce que l'écran vient d'effacer.
         self.deps.reserve.oublier(id_session, raison="la conversation a été remise à zéro")
-        self._json(200, {"tours_retires": retires, "bilan": bilan_issue})
+        self._json(200, {"tours_retires": retires})

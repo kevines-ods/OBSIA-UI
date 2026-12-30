@@ -38,7 +38,7 @@ let agentsConnus = null;
 async function afficherChoixVersion(s) {
   const menu = document.getElementById("menu-versions-session");
   if (!menu) return;
-  if (!s || s.equipe) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
+  if (!s) { menu.hidden = true; menu.innerHTML = ""; menu.dataset.signature = ""; return; }
   if (versionsConnues === null) {
     // Une lecture en échec laisse le cache vide (null) : elle sera retentée au
     // rendu suivant, au lieu de figer « aucune version » (relecture PR #99).
@@ -255,7 +255,7 @@ async function afficherChoixModele() {
   // Relu après l'attente : une réponse arrivée tard dessine l'état d'alors,
   // jamais celui capturé à l'appel.
   const s = etatCompletCourant();
-  if (!s || s.equipe) { cacher(); return; }
+  if (!s) { cacher(); return; }
   const version = (versionsConnues || []).find((v) => v.id === s.version_id) || null;
   const courant = moteurDeSession(s);
   // Relecture de M1 (n° 6) : le menu se redessine quand le moteur change.
@@ -398,6 +398,14 @@ function dossierDeCarnet(carnet) {
   return parties.length >= 3 ? parties.slice(0, -2).join("/") : "";
 }
 
+// O1 : le projet d'un carnet, par le **dossier** de premier niveau de
+// `PROJETS/` — la clé de sa configuration. Le champ `projet:` du carnet peut
+// s'écrire autrement.
+function projetDeCarnet(carnet) {
+  const parties = (carnet || "").split("/");
+  return parties.length > 2 && parties[0] === "PROJETS" ? parties[1] : "";
+}
+
 // US-68 (phase 24, tranche E3) : la section « Sessions » liste les sessions
 // **sans chantier**, plus — depuis la correction de la relecture PR #93 —
 // les sessions dont le chantier n'est **plus en cours** (carnet passé à
@@ -405,120 +413,221 @@ function dossierDeCarnet(carnet) {
 // sinon, et une session ouverte ne doit pas disparaître du panneau.
 // Les sessions sous chantier en cours sont regroupées dans
 // « Chantiers en cours » — une ligne par chantier, la dernière session ouverte.
+// La date et l'heure, au format local « jj/mm/aaaa hh:mm » — formaté à la
+// main, pour ne pas dépendre des réglages régionaux du navigateur. Commun aux
+// sessions (US-109) et aux chantiers.
+function formaterDate(instant) {
+  const d = new Date(instant * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// M2 (US-101) : un symbole, le plus urgent, à gauche du nom — sa forme dit
+// l'état autant que sa couleur (DESIGN, « Un symbole d'état, une forme »). Au
+// repos, la place reste réservée : les noms restent alignés.
+const ORDRE_DES_ETATS = ["attend", "echec", "travaille", "nouvelle", "repos"];
+const SYMBOLES = {
+  attend: ["t'attend", '<circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 4v5M8 11.2v.6" stroke="var(--surface)" stroke-width="2" stroke-linecap="round"/>'],
+  echec: ["a échoué", '<path d="M8 1.5L15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.5M8 11.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'],
+  travaille: ["travaille", '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'],
+  nouvelle: ["nouvelle réponse", '<circle cx="8" cy="8" r="4" fill="currentColor"/>'],
+};
+function symboleEtat(etat) {
+  const s = SYMBOLES[etat];
+  if (!s) return '<span class="etat" aria-hidden="true"></span>';
+  return `<span class="etat ${etat}" role="img" aria-label="${s[0]}" title="${s[0]}"><svg data-etat="${etat}" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">${s[1]}</svg></span>`;
+}
+// US-103 : la ligne d'un chantier montre le plus urgent de ses conversations.
+function plusUrgent(sessions) {
+  return sessions.reduce((meilleur, s) => {
+    const e = ORDRE_DES_ETATS.includes(s.etat) ? s.etat : "repos";
+    return ORDRE_DES_ETATS.indexOf(e) < ORDRE_DES_ETATS.indexOf(meilleur) ? e : meilleur;
+  }, "repos");
+}
+
 function rendreConversations() {
   afficherVersionCourante();
   afficherChoixVersionCourante();
   const liste = document.getElementById("liste-sessions");
-  const dossiersEnCours = new Set(derniereListeChantiers.map((c) => c.dossier));
-  const sansChantier = derniereListeSessions.filter((s) => {
-    if (!s.chantier) return true;
-    return !dossiersEnCours.has(dossierDeCarnet(s.chantier));
-  });
+  // M3 (US-104) : une conversation vit sous son carnet s'il est ouvert ; sans
+  // carnet, ou carnet introuvable, elle reste dans « Sessions » — carnet clos,
+  // elle va dans « Conversations closes » (M6, US-107).
+  const carnetsOuverts = carnetsEnCours();
+  const sansChantier = derniereListeSessions.filter((s) => (!s.chantier || !carnetsOuverts.has(s.chantier)) && !s.carnet_clos);
   const avecChantier = derniereListeSessions.some((s) => s.chantier);
   liste.innerHTML = sansChantier.length
-    ? sansChantier.map((s) => `
-      <li>
-        <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
-        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-      </li>`).join("")
+    ? sansChantier.map(ligneDeSession).join("")
     // US-68 (relecture PR #89, FAIBLE 1) : quand toutes les sessions sont sous
     // chantier, « Sessions » est vide mais « Chantiers en cours » ne l'est pas —
     // le message ne doit pas dire « aucune session » (ce serait contradictoire).
     : `<li><span class="aide">${avecChantier ? "Aucune session simple — les sessions de chantier sont en dessous." : "Aucune session — « + » pour en ouvrir une."}</span></li>`;
 }
 
-// US-73 (phase 25, tranche F1, amende US-68) : « Chantiers en cours » liste
-// les **chantiers du coffre** — le nom du chantier en premier, la date et
-// l'heure de la dernière session en dessous — même quand le chantier n'a
-// aucune session ouverte. Un clic rouvre la dernière session du chantier si
-// elle existe, ouvre une session neuve sur ce chantier sinon. Les gestes
-// renommer/supprimer ne s'appliquent qu'aux sessions : présents sur une ligne
-// avec session (ils visent la dernière), absents sans session.
-// Tri : le chantier avec la session la plus récente en premier ; les chantiers
-// sans session à la fin, triés par `modifie_le` du carnet (le plus récent
-// d'abord — c'est aussi l'ordre de `GET /chantiers`).
-// Le chantier est le **dossier** : une session porte le carnet de sa naissance,
-// mais `GET /chantiers` rend une entrée par dossier (le carnet le plus récent
-// le représente). La dernière session se cherche donc par **dossier** — un
-// chantier peut avoir plusieurs carnets, la session est sur l'un d'eux.
-// US-86 : les chantiers dont la liste des carnets est dépliée (par dossier).
-const carnetsDeplies = new Set();
+// Une conversation hors chantier : son symbole, son nom, sa date, renommer et
+// supprimer — dans « Sessions » comme dans « Conversations closes ».
+function ligneDeSession(s) {
+  return `
+      <li>
+        ${symboleEtat(s.etat)}
+        <div class="bloc-nom">
+          <button type="button" class="nom-conv" data-ouvrir-session="${attribut(s.id)}"${s.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(s.nom || `${s.agent} · ${s.modele}`)}</button>
+          <span class="sous">${formaterDate(s.cree || 0)}</span>
+        </div>
+        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer">${ICONE_RENOMMER}</button>
+        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer">${ICONE_SUPPRIMER}</button>
+      </li>`;
+}
 
+// US-107 (M6) : « Conversations closes » — les conversations dont le carnet
+// est clos, à sa place ou gelé sous `MEMOIRES/` (le serveur le dit), la plus
+// récente d'abord ; la section est repliée par défaut et absente quand il n'y
+// en a aucune. On y relit, renomme, supprime, et l'on peut y écrire : la
+// conversation garde son carnet (M4) et reste ici. Un carnet rouvert la rend
+// à « Chantiers en cours ».
+let conversationsClosesOuvertes = false;
+function rendreConversationsCloses() {
+  const titre = document.getElementById("titre-conversations-closes");
+  const bouton = document.getElementById("bouton-conversations-closes");
+  const liste = document.getElementById("liste-conversations-closes");
+  if (!titre || !bouton || !liste) return;
+  const ouverts = carnetsEnCours();
+  const closes = derniereListeSessions.filter((s) => s.carnet_clos && !ouverts.has(s.chantier))
+    .sort((a, b) => (b.cree || 0) - (a.cree || 0));
+  titre.hidden = !closes.length;
+  bouton.setAttribute("aria-expanded", conversationsClosesOuvertes ? "true" : "false");
+  bouton.innerHTML = `<span class="chevron" aria-hidden="true">${conversationsClosesOuvertes ? "▾" : "▸"}</span>Conversations closes <span class="compte">${closes.length}</span>`;
+  liste.hidden = !closes.length || !conversationsClosesOuvertes;
+  liste.innerHTML = closes.map(ligneDeSession).join("");
+}
+document.getElementById("bouton-conversations-closes").onclick = () => {
+  conversationsClosesOuvertes = !conversationsClosesOuvertes;
+  rendreConversationsCloses();
+};
+
+// Les carnets ouverts de tous les projets de « Chantiers en cours ».
+function carnetsEnCours() {
+  const ouverts = new Set();
+  for (const c of derniereListeChantiers) for (const k of c.carnets || []) ouverts.add(k.carnet);
+  return ouverts;
+}
+
+const ICONE_RENOMMER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const ICONE_SUPPRIMER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+// O1 (US-111) : deux curseurs — régler un projet, sans l'engrenage de Configuration.
+const ICONE_REGLER = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1.5 5h7M12.5 5h2M1.5 11h2M7.5 11h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10.5" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5.5" cy="11" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+const ICONE_CARNET = '<svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 1.5h5.5L13 5v9.5H4z M9.5 1.5V5H13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+
+// M3 (US-104) : « Chantiers en cours » range **une ligne par carnet ouvert**
+// sous le nom de son projet — une conversation par carnet, le dossier n'étant
+// que son contexte (cadrage, « Le menu Conversations »). La ligne du projet :
+// son nom, le nombre de carnets ouverts, le symbole le plus urgent de ses
+// conversations (US-103) ; elle n'ouvre aucune conversation, elle replie ou
+// déplie ses carnets (US-110) — replié par défaut, l'état venant du serveur
+// pour tous les appareils. Chaque carnet :
+// le symbole de sa conversation, son titre, « agent · date » de la
+// conversation ou « agent · aucune session ». Un clic sur le titre rouvre sa
+// conversation, ou en ouvre une neuve sur ce carnet ; l'icône du carnet ouvre
+// sa lecture (US-87) ; renommer et supprimer visent sa conversation, s'il en a
+// une.
+// Tri : le projet dont une conversation est la plus récente en premier ; les
+// projets sans conversation ensuite, par `modifie_le` (l'ordre de
+// `GET /chantiers`). Sous un projet, même règle pour ses carnets.
 function rendreChantiersEnCours() {
   const liste = document.getElementById("liste-chantiers-gauche");
-  // Dernière session par chantier (dossier) : pour chaque session avec un
-  // chantier, celle dont `cree` est le plus grand.
-  const dernieres = new Map();
+  // La conversation de chaque carnet — la plus récente, s'il en restait deux
+  // d'avant M3.
+  const parCarnet = new Map();
   for (const s of derniereListeSessions) {
     if (!s.chantier) continue;
-    const dossier = dossierDeCarnet(s.chantier);
-    if (!dossier) continue;
-    const courant = dernieres.get(dossier);
-    if (!courant || (s.cree || 0) > (courant.cree || 0)) dernieres.set(dossier, s);
+    const courant = parCarnet.get(s.chantier);
+    if (!courant || (s.cree || 0) > (courant.cree || 0)) parCarnet.set(s.chantier, s);
   }
-  const lignes = [...derniereListeChantiers].sort((a, b) => {
-    const sa = dernieres.get(a.dossier), sb = dernieres.get(b.dossier);
-    // Un chantier avec session passe devant un chantier sans session ; entre
-    // deux chantiers avec session, la session la plus récente gagne ; entre
-    // deux sans session, `modifie_le` départage (le carnet touché en dernier
-    // en premier — `GET /chantiers` les rend déjà dans cet ordre).
+  const ordre = (a, b) => {
+    const sa = parCarnet.get(a.carnet), sb = parCarnet.get(b.carnet);
     if (sa && !sb) return -1;
     if (!sa && sb) return 1;
     if (sa && sb) return (sb.cree || 0) - (sa.cree || 0);
     return (b.modifie_le || 0) - (a.modifie_le || 0);
-  });
-  // La date et l'heure, au format local « jj/mm/aaaa hh:mm » — formaté à la
-  // main, pour ne pas dépendre des réglages régionaux du navigateur.
-  const formaterDate = (instant) => {
-    const d = new Date(instant * 1000);
-    const p = (n) => String(n).padStart(2, "0");
-    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
   };
-  liste.innerHTML = lignes.length
-    ? lignes.map((c) => {
-      const s = dernieres.get(c.dossier);
-      // Le bouton porte toujours `data-chantier` (le carnet, l'identité que le
-      // serveur attend pour ouvrir) ; avec une session, il porte aussi
-      // `data-ouvrir-session` — l'écouteur du panneau teste `ouvrirSession`
-      // en premier, le clic rouvre alors la dernière session au lieu d'en
-      // créer une neuve.
-      const courant = s && s.id === idSessionCourante;
-      // US-85 : un projet qui a plusieurs conversations les montre dépliées
-      // sous lui, la plus récente en tête ; chacune s'ouvre d'un clic.
-      const siennes = derniereListeSessions.filter((x) => x.chantier && dossierDeCarnet(x.chantier) === c.dossier)
-        .sort((a, b) => (b.cree || 0) - (a.cree || 0));
-      const depliees = siennes.length > 1 ? `
-        <ul class="sous-conversations" aria-label="Conversations de ${attribut(c.nom)}">${siennes.map((x) => `
-          <li><button type="button" class="nom-conv" data-ouvrir-session="${attribut(x.id)}"${x.id === idSessionCourante ? ' aria-current="true"' : ""}>${echapper(x.nom || x.agent)}</button>
-          <span class="sous">${formaterDate(x.cree || 0)}</span>
-          <button type="button" class="geste" data-renommer-session="${attribut(x.id)}" aria-label="Renommer « ${attribut(x.nom || x.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-          <button type="button" class="geste" data-supprimer-session="${attribut(x.id)}" aria-label="Supprimer « ${attribut(x.nom || x.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></li>`).join("")}
-        </ul>` : "";
-      const carnets = c.carnets || [];
-      const deplie = carnetsDeplies.has(c.dossier);
-      const boutonCarnets = carnets.length ? `
-        <button type="button" class="geste bouton-carnets" data-carnets="${attribut(c.dossier)}" aria-expanded="${deplie ? "true" : "false"}"
-          aria-label="Carnets en cours de « ${attribut(c.nom)} » (${carnets.length})" title="Carnets en cours (${carnets.length})"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 1.5h5.5L13 5v9.5H4z M9.5 1.5V5H13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="compte">${carnets.length}</span></button>` : "";
-      const listeCarnets = deplie ? `
-        <ul class="sous-carnets" aria-label="Carnets en cours de ${attribut(c.nom)}">${carnets.map((k) => `
-          <li><button type="button" class="nom-carnet" data-lire-carnet="${attribut(k.carnet)}"${k.carnet === carnetAffiche ? ' aria-current="true"' : ""}>${echapper(k.titre || k.carnet.split("/").pop())}</button>
-          <span class="sous">${echapper(k.agent)} · ${formaterDate(k.modifie_le || 0)}</span></li>`).join("")}
-        </ul>` : "";
+  const projets = derniereListeChantiers.map((c) => {
+    const carnets = [...(c.carnets && c.carnets.length ? c.carnets : [{ carnet: c.carnet, titre: c.nom, agent: c.agent, modifie_le: c.modifie_le }])].sort(ordre);
+    return { c, carnets, tete: carnets[0] };
+  }).sort((a, b) => ordre(a.tete, b.tete));
+  liste.innerHTML = projets.length
+    ? projets.map(({ c, carnets }, rang) => {
+      const siennes = carnets.map((k) => parCarnet.get(k.carnet)).filter(Boolean);
+      const lignes = carnets.map((k) => {
+        const s = parCarnet.get(k.carnet);
+        const titre = k.titre || k.carnet.split("/").pop();
+        return `
+          <li>${symboleEtat(s ? s.etat : "repos")}<div class="bloc-nom"><button type="button" class="nom-conv" data-chantier="${attribut(k.carnet)}"${s ? ` data-ouvrir-session="${attribut(s.id)}"` : ""}${s && s.id === idSessionCourante ? ' aria-current="true"' : ""} title="${attribut(k.carnet)}">${echapper(titre)}</button>
+          <span class="sous">${echapper(k.agent || "")} · ${s ? formaterDate(s.cree || 0) : "aucune session"}</span></div>
+          <button type="button" class="geste" data-lire-carnet="${attribut(k.carnet)}"${k.carnet === carnetAffiche ? ' aria-current="true"' : ""} aria-label="Lire le carnet « ${attribut(titre)} »" title="Lire le carnet">${ICONE_CARNET}</button>${s ? `
+          <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer">${ICONE_RENOMMER}</button>
+          <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer">${ICONE_SUPPRIMER}</button>` : ""}</li>`;
+      }).join("");
+      const id = `carnets-du-projet-${rang}`;
       return `
-      <li>
-        <div class="bloc-nom">
-          <button type="button" class="nom-conv" data-chantier="${attribut(c.carnet)}"${s ? ` data-ouvrir-session="${attribut(s.id)}"` : ""}${courant ? ' aria-current="true"' : ""} title="${attribut(c.dossier)}">${echapper(c.nom)}</button>
-          <span class="sous">${s ? formaterDate(s.cree || 0) : "aucune session"}</span>
-        </div>
-        ${s ? `
-        <button type="button" class="geste" data-renommer-session="${attribut(s.id)}" aria-label="Renommer « ${attribut(s.nom || s.agent)} »" title="Renommer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M11.5 1.5l3 3L5 14H2v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="geste" data-supprimer-session="${attribut(s.id)}" aria-label="Supprimer « ${attribut(s.nom || s.agent)} »" title="Supprimer"><svg class="icone-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>` : ""}${boutonCarnets}${listeCarnets}${depliees}
+      <li class="projet">
+        <div class="tete-projet"><button type="button" class="ligne-projet" data-deplier-projet="${attribut(c.carnet)}" aria-expanded="${c.deplie ? "true" : "false"}" aria-controls="${id}"><span class="chevron" aria-hidden="true">${c.deplie ? "▾" : "▸"}</span>${symboleEtat(plusUrgent(siennes))}<span class="bloc-projet"><span class="nom-projet" title="${attribut(c.dossier)}">${echapper(c.nom)}</span>
+          <span class="sous">${carnets.length} carnet${carnets.length > 1 ? "s" : ""} ouvert${carnets.length > 1 ? "s" : ""}</span></span></button>
+          <button type="button" class="geste" data-regler-projet="${attribut(projetDeCarnet(c.carnet))}" aria-label="Régler le projet « ${attribut(projetDeCarnet(c.carnet))} »" title="Régler le projet">${ICONE_REGLER}</button></div>
+        <ul class="carnets-du-projet" id="${id}" aria-label="Carnets ouverts de ${attribut(c.nom)}"${c.deplie ? "" : " hidden"}>${lignes}
+        </ul>
       </li>`;
     }).join("")
     : `<li><span class="aide">Aucun chantier en cours.</span></li>`;
 }
 
+// US-110 : replier ou déplier un projet. L'écran suit tout de suite ; le
+// serveur le retient pour les autres appareils, et un refus remet l'écran
+// comme il était. Le projet se désigne par son carnet, comme partout.
+function basculerProjet(carnet) {
+  const c = derniereListeChantiers.find((x) => x.carnet === carnet);
+  if (!c) return undefined;
+  const voulu = !c.deplie;
+  const remettre = (etat) => {
+    c.deplie = etat;
+    rendreChantiersEnCours();
+    const b = [...document.querySelectorAll("#liste-chantiers-gauche button[data-deplier-projet]")].find((x) => x.dataset.deplierProjet === carnet);
+    if (b && document.activeElement === document.body) b.focus();
+  };
+  remettre(voulu);
+  return appel("POST", "/chantiers/deplie", { carnet, deplie: voulu }).catch(() => remettre(!voulu));
+}
+
+// US-106 (M5) : « Projets en attente » — les projets du coffre sans carnet
+// ouvert, par leur nom seul, la section repliée par défaut et absente quand il
+// n'y en a aucun. Un projet ouvre sa page (M7, `projet.js`).
+let derniersProjetsEnAttente = [];
+let projetsAttenteOuverts = false;
+async function chargerVersionsEtAgents() {
+  if (versionsConnues === null) {
+    const r = await appel("GET", "/versions");
+    versionsConnues = (Array.isArray(r && r.versions) ? r.versions : []).filter((v) => (v.catalogue || "agent") !== "sous-agent");
+  }
+  if (agentsConnus === null) {
+    try { const r = await appel("GET", "/agents"); agentsConnus = (Array.isArray(r && r.agents) ? r.agents : []).map((a) => a.nom); } catch (e) { agentsConnus = agentsConnus || []; }
+  }
+}
+function rendreProjetsEnAttente() {
+  const titre = document.getElementById("titre-projets-attente");
+  const bouton = document.getElementById("bouton-projets-attente");
+  const liste = document.getElementById("liste-projets-attente");
+  if (!titre || !bouton || !liste) return;
+  const projets = derniersProjetsEnAttente || [];
+  titre.hidden = !projets.length;
+  bouton.setAttribute("aria-expanded", projetsAttenteOuverts ? "true" : "false");
+  // Le bouton se réécrit entier : chevron, libellé, compte.
+  bouton.innerHTML = `<span class="chevron" aria-hidden="true">${projetsAttenteOuverts ? "▾" : "▸"}</span>Projets en attente <span class="compte">${projets.length}</span>`;
+  liste.hidden = !projets.length || !projetsAttenteOuverts;
+  liste.innerHTML = projets.map((nom) => `
+      <li><button type="button" class="nom-projet-attente" data-projet-attente="${attribut(nom)}">${echapper(nom)}</button></li>`).join("");
+}
+document.getElementById("bouton-projets-attente").onclick = () => {
+  projetsAttenteOuverts = !projetsAttenteOuverts;
+  rendreProjetsEnAttente();
+};
 function chargerChantiersGauche() {
   // US-73 : la liste des chantiers est relue par chargerSessions() (qui met à
   // jour `derniereListeChantiers`) — le rendu se fait à partir de ce cache.
@@ -543,7 +652,15 @@ function fermerTiroir() {
   }
   return ferme;
 }
-document.getElementById("fermer-tiroir").onclick = () => fermerTiroir();
+document.getElementById("fermer-tiroir").onclick = (e) => {
+  // M7 : au téléphone, ‹ depuis la page d'un projet rend la liste d'où l'on
+  // vient. Le clic s'arrête ici : au document, il la refermerait (« à côté »).
+  const versLaListe = document.getElementById("page-projet").style.display === "block" && !pageProjetDepuisLeFil && matchMedia("(max-width: 899px)").matches;
+  fermerTiroir();
+  if (!versLaListe) return;
+  if (e && e.stopPropagation) e.stopPropagation();
+  tiroirConversations(true);
+};
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   // Le menu Configuration et le tiroir des conversations gèrent leur propre Échap.
@@ -578,9 +695,15 @@ document.addEventListener("keydown", (e) => {
     boutonVisible("bouton-conversations", "onglet-conversations").focus();
   }
 });
+// « À côté » se juge sur le chemin du clic à son départ : un geste du tiroir
+// qui redessine sa liste (le repli d'un projet, US-110) laisse une cible
+// détachée, sans ancêtre — elle n'est pas pour autant à côté.
 document.addEventListener("click", (e) => {
   const gauche = document.getElementById("panneau-gauche");
-  if (gauche.classList.contains("ouvert-mobile") && e.target && e.target.closest && !e.target.closest("#panneau-gauche")) tiroirConversations(false);
+  if (!gauche.classList.contains("ouvert-mobile")) return;
+  const chemin = typeof e.composedPath === "function" ? e.composedPath() : [];
+  const dedans = chemin.length ? chemin.includes(gauche) : !!(e.target && e.target.closest && e.target.closest("#panneau-gauche"));
+  if (!dedans) tiroirConversations(false);
 });
 
 document.getElementById("bouton-plus-session").onclick = () => {
@@ -596,35 +719,32 @@ document.getElementById("bouton-retracter-conversations").onclick = () => bascul
 document.getElementById("panneau-gauche").addEventListener("click", (e) => {
   // US-73 : les gestes renommer/supprimer sont des boutons — traités en
   // premier, ils ne doivent pas déclencher l'ouverture du chantier.
-  // US-86/87 : déplier les carnets d'un chantier, puis en lire un.
-  const deplier = e.target.closest ? e.target.closest("button[data-carnets]") : null;
-  if (deplier) {
-    // Le rendu remplace le bouton cliqué : détaché du DOM, il ferait croire au
-    // « clic à côté » du document que le clic est sorti du panneau, qui se
-    // refermerait sur téléphone. Le geste s'arrête donc ici.
-    e.stopPropagation();
-    const dossier = deplier.dataset.carnets;
-    if (carnetsDeplies.has(dossier)) carnetsDeplies.delete(dossier); else carnetsDeplies.add(dossier);
-    rendreChantiersEnCours();
-    const meme = document.querySelector(`button[data-carnets="${CSS.escape(dossier)}"]`);
-    if (meme) meme.focus();
-    return undefined;
-  }
+  // US-87, M3 : l'icône d'un carnet ouvre sa lecture.
   const lire = e.target.closest ? e.target.closest("button[data-lire-carnet]") : null;
   if (lire) return lireCarnet(lire.dataset.lireCarnet);
+  // US-106, M7 : un projet en attente ouvre sa page.
+  const attente = e.target.closest ? e.target.closest("button[data-projet-attente]") : null;
+  if (attente) return ouvrirPageProjet(attente.dataset.projetAttente);
+  // O1 (US-111) : le réglage d'un projet en cours, sans déplier ses carnets.
+  const regler = e.target.closest ? e.target.closest("button[data-regler-projet]") : null;
+  if (regler) return ouvrirPageProjet(regler.dataset.reglerProjet, { equipe: true });
+  const projet = e.target.closest ? e.target.closest("button[data-deplier-projet]") : null;
+  if (projet) return basculerProjet(projet.dataset.deplierProjet);
   const geste = e.target.closest ? e.target.closest("button[data-renommer-session], button[data-supprimer-session]") : null;
   if (geste) {
     if (geste.dataset.renommerSession) return renommerSession(geste.dataset.renommerSession);
     return supprimerSession(geste.dataset.supprimerSession);
   }
   // US-73 : tout le bloc-nom est cliquable (titre, date, zone à droite) —
-  // le clic est transmis au bouton principal du chantier.
+  // le clic est transmis au bouton principal, d'un chantier ou, depuis US-109,
+  // d'une session.
   const bloc = e.target.closest ? e.target.closest(".bloc-nom") : null;
   if (bloc) {
-    const b = bloc.querySelector("button[data-chantier]");
+    const b = bloc.querySelector("button.nom-conv");
     if (b) {
-      if (b.dataset.ouvrirSession) { tiroirConversations(false); return choisirSession(b.dataset.ouvrirSession); }
-      tiroirConversations(false); return ouvrirChantier(b.dataset.chantier);
+      tiroirConversations(false);
+      if (b.dataset.ouvrirSession) return choisirSession(b.dataset.ouvrirSession);
+      return ouvrirChantier(b.dataset.chantier);
     }
     return undefined;
   }
@@ -646,6 +766,9 @@ document.getElementById("panneau-gauche").addEventListener("click", (e) => {
 // autre disposition n'a parlé depuis (l'identité — pas le contenu — distingue
 // l'amorçage d'un retour au défaut qui, lui, passe par le serveur).
 if (dispositionCourante === DISPOSITION_PAR_DEFAUT) appliquerDisposition(DISPOSITION_PAR_DEFAUT);
+// Une disposition reçue avant `equipes.js` s'est interrompue à mi-chemin (réseau
+// lent, CI de la #385) : tous les scripts sont là, elle se reprend.
+if (dispositionCourante !== DISPOSITION_PAR_DEFAUT && dispositionPosee !== dispositionCourante) appliquerDisposition(dispositionCourante);
 chargerChantiersGauche();
 
 chargerSessions();
@@ -666,7 +789,7 @@ chargerSessions();
   const menu = document.getElementById("menu-configuration");
   // Les écrans qu'on atteint depuis Conversations, et non depuis Réglages :
   // « Nouvelle session » s'ouvre du « + » de la liste (vu le 2026-12-10).
-  const depuisConversations = ["chantiers", "carnet", "nouvelle-session"];
+  const depuisConversations = ["chantiers", "carnet", "page-projet", "nouvelle-session"];
   const enTelephone = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
     && window.matchMedia("(max-width: 899px)").matches;
 
@@ -778,28 +901,34 @@ chargerSessions();
   }
   // Le titre de la conversation (et « OBSIA » quand il n'y en a pas) ouvre la
   // liste d'un toucher, au téléphone seulement : au bureau, la liste est déjà là.
+  // O1 (US-111) : quand la conversation a un projet, son nom ouvre la page du
+  // projet, au téléphone comme au bureau ; l'onglet Conversations garde la liste.
+  const etiquette = document.getElementById("projet-courant");
+  const projetDuTitre = (el) => (el === etiquette && el.dataset && el.dataset.projet) || "";
   const parTitre = (e) => {
-    if (!enTelephone()) return;
+    const projet = projetDuTitre(e.currentTarget);
+    if (!projet && !enTelephone()) return;
     if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
     if (e.preventDefault) e.preventDefault();
     if (e.stopPropagation) e.stopPropagation();
+    if (projet) { fermerMenus(); ouvrirPageProjet(projet, { equipe: true, depuisLeFil: true }); return; }
     gestes.conversations();
   };
-  const titres = [document.getElementById("titre-app"), document.getElementById("projet-courant")].filter(Boolean);
+  const titres = [document.getElementById("titre-app"), etiquette].filter(Boolean);
   for (const el of titres) {
     el.addEventListener("click", parTitre);
     el.addEventListener("keydown", parTitre);
   }
   // Au téléphone, le titre est un bouton : on l'atteint au clavier et un
-  // lecteur d'écran le dit. Au bureau, il redevient un simple titre.
+  // lecteur d'écran le dit. Au bureau, seul le nom d'un projet en est un.
   const roleDesTitres = () => {
     for (const el of titres) {
-      if (enTelephone()) {
+      if (enTelephone() || projetDuTitre(el)) {
         el.setAttribute("role", "button");
         el.setAttribute("tabindex", "0");
         // L'étiquette reste celle de la page (« Projet : … ») : on dit le
         // geste à côté, sans la remplacer.
-        el.setAttribute("aria-description", "Ouvre les conversations");
+        el.setAttribute("aria-description", projetDuTitre(el) ? "Règle le projet" : "Ouvre les conversations");
       } else {
         el.removeAttribute("role");
         el.removeAttribute("tabindex");
@@ -812,6 +941,8 @@ chargerSessions();
     const telephone = window.matchMedia("(max-width: 899px)");
     if (telephone.addEventListener) telephone.addEventListener("change", roleDesTitres);
   }
+  // Le projet change avec la conversation (`afficherProjet`).
+  if (etiquette) new MutationObserver(roleDesTitres).observe(etiquette, { attributes: true, attributeFilter: ["data-projet"] });
   const observateur = new MutationObserver(accorder);
   observateur.observe(gauche, { attributes: true, attributeFilter: ["class"] });
   // La liste des Réglages et Apparence vivent toutes deux dans cette zone.

@@ -103,8 +103,8 @@ try:
         c0 = {l["id"]: l for l in m.get("telephone-ouvert", {}).get("lignes", [])}
         verifier("contexte : la valeur ne répète pas « contexte » et commence à « ≈ »",
                  (c0.get("ligne-contexte", {}).get("valeur") or "").startswith("≈"), str(c0.get("ligne-contexte")))
-        verifier("niveau : ses cinq choix se déplient, le courant coché",
-                 [c["niveau"] for c in d.get("choixNiveau", [])] == ["prudent", "confiance", "autonome", "sorties assumées", "dangereux"]
+        verifier("niveau : ses trois choix se déplient, le courant coché",
+                 [c["niveau"] for c in d.get("choixNiveau", [])] == ["prudent", "confiance", "autonome"]
                  and [c["niveau"] for c in d.get("choixNiveau", []) if c["presse"] == "true"] == ["prudent"], str(d.get("choixNiveau")))
         c = m.get("niveau-choisi", {})
         lignes_c = {l["id"]: l for l in c.get("lignes", [])}

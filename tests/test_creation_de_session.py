@@ -6,11 +6,16 @@ T4-2 (`POST /demandes`) doit créer une session **par le même chemin** que
 la route en une méthode réutilisable. Cette suite fige, **avant** de toucher
 une ligne, ce que chaque branche rend aujourd'hui : le statut, le message
 d'erreur exact, et ce que porte la session créée (agent, fournisseur,
-modèle, chantier, projet, version, niveau, équipe).
+modèle, chantier, projet, version, niveau).
 
 Elle ne juge pas que ces réponses soient bonnes : elle dit qu'elles ne
 changent pas. Une réponse qui doit changer se change ici, à part, en le
 disant.
+
+*Changé le 2026-12-22 (O0)* : le rappel d'équipe est retiré. Toute requête qui
+porte `equipe` — inconnue, sur Ollama, ambiguë, à agent absent ou valide —
+reçoit le même 400, qui dit le retrait ; la session créée ne porte plus
+d'équipe.
 
 Usage : python3 tests/test_creation_de_session.py
 """
@@ -44,6 +49,8 @@ agents:
 Une équipe de test.
 """
 DOSSIER_EQUIPES = os.path.join("PROJETS", "OBSIA-UI", "documents", "équipes")
+RAPPEL_RETIRE = ("Le rappel d'équipe est retiré : une conversation s'ouvre sur un agent, "
+                 "une version ou un chantier.")
 CHAMPS = ("agent", "fournisseur", "modele", "chantier", "projet", "version", "niveau")
 
 
@@ -72,6 +79,17 @@ def poster(base, corps):
         return exc.code, json.loads(exc.read().decode())
 
 
+def liberer(base, rendu):
+    """M3 (US-104) : une conversation par carnet — la création suivante sur le
+    même carnet serait redirigée ; celle-ci est donc supprimée."""
+    if rendu.get("chantier") and rendu.get("id"):
+        req = urllib.request.Request(
+            f"{base}/sessions/{rendu['id']}/suppression", data=b"{}", method="POST",
+            headers={"Authorization": "Bearer j", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10):
+            pass
+
+
 def poster_tour(base, id_session, corps):
     req = urllib.request.Request(
         f"{base}/sessions/{id_session}/tours", data=json.dumps(corps).encode(), method="POST",
@@ -85,8 +103,7 @@ def poster_tour(base, id_session, corps):
 
 def projection(corps):
     vue = {k: corps.get(k) for k in CHAMPS}
-    equipe = corps.get("equipe")
-    vue["equipe"] = equipe and {"nom": equipe["nom"], "agents": [a["agent"] for a in equipe["agents"]]}
+    vue["equipe"] = corps.get("equipe")
     return vue
 
 
@@ -136,11 +153,10 @@ def main():
         time.sleep(0.2)
         try:
             refus = [
-                ("équipe inconnue", {"equipe": "Personne"}, 400,
-                 "Équipe inconnue : 'Personne'. L'interface ne propose que les équipes du coffre."),
-                ("équipe sur Ollama", {"equipe": "Vieille"}, 400,
-                 "Équipe « Vieille » : la ligne de « batisseur » vise Ollama, qui n'est plus pris en charge. "
-                 "Corrigez son fournisseur dans le fichier de l'équipe (openai_compat ou acp)."),
+                # O0 : le rappel d'équipe est retiré — une seule réponse, qui le dit.
+                *[(f"équipe {quoi}", {"equipe": nom}, 400, RAPPEL_RETIRE) for quoi, nom in (
+                    ("inconnue", "Personne"), ("sur Ollama", "Vieille"), ("ambiguë", "Double"),
+                    ("à agent absent", "Fantome"), ("valide", "Revue"))],
                 ("version inconnue", {"version": "nimporte"}, 400,
                  "Version d'agent inconnue : elle a peut-être été supprimée du panneau Agents."),
                 ("version non textuelle", {"version": 3}, 400,
@@ -174,8 +190,6 @@ def main():
                          f"{statut} {rendu!r}")
 
             for nom, corps, statut_attendu, mot in [
-                ("équipe ambiguë", {"equipe": "Double"}, 400, "Double"),
-                ("équipe à agent absent", {"equipe": "Fantome"}, 400, "Équipe « Fantome » : "),
                 ("agent absent", {"agent": "absent"}, 400, "absent"),
             ]:
                 statut, rendu = poster(base, corps)
@@ -185,10 +199,6 @@ def main():
 
             vide = {"chantier": "", "projet": "", "version": "", "equipe": None}
             creations = [
-                ("équipe", {"equipe": "Revue"}, {
-                    "agent": "contradicteur", "fournisseur": "acp", "modele": "claude", "chantier": carnet,
-                    "projet": "Alpha", "version": "", "niveau": "prudent",
-                    "equipe": {"nom": "Revue", "agents": ["contradicteur", "batisseur"]}}),
                 ("version", {"version": v_ok["id"], "agent": "ignoré"}, {
                     **vide, "agent": "batisseur", "fournisseur": "openai_compat", "modele": "qwen3",
                     "version": "Bâtisseur local", "niveau": "confiance"}),
@@ -224,6 +234,8 @@ def main():
                 statut, rendu = poster(base, corps)
                 vue = projection(rendu) if statut == 201 else rendu
                 verifier(f"création inchangée : {nom}", statut == 201 and vue == attendu, f"{statut} {vue!r}")
+                if statut == 201:
+                    liberer(base, rendu)
 
             registre.fixer_defaut(v_ok["id"])
             statut, rendu = poster(base, {})

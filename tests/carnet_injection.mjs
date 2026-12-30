@@ -32,9 +32,19 @@ async function main() {
     return rep.json();
   }`;
   const avant = await evaluer(`(async () => (await (${appel})("GET", "/sessions")).sessions.length)()`);
+  // M3 (US-104) : une conversation par carnet — chaque scénario qui veut une
+  // conversation **neuve** sur le carnet supprime d'abord celle du précédent.
+  const liberer = async () => {
+    await evaluer(`(async () => {
+      const a = ${appel};
+      for (const x of (await a("GET", "/sessions")).sessions.filter((x) => x.chantier === ${JSON.stringify(carnet)})) {
+        await a("POST", "/sessions/" + x.id + "/suppression", {});
+      }
+      await chargerSessions();
+    })()`);
+    await attendre(300);
+  };
 
-  await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
-  await attendre(200);
   await evaluer(`document.querySelector('button[data-lire-carnet="${carnet}"]').click()`);
   await attendre(600);
   const affichee = await evaluer(`(document.querySelector("#carnet .etape-en-cours") || {}).textContent || ""`);
@@ -66,13 +76,12 @@ async function main() {
   })()`)), avant });
   // 2026-11-25 : un autre agent choisi dans le panneau du carnet est celui
   // de la conversation (un chantier repris ne relance plus son premier agent).
+  await liberer();
   await evaluer(`(() => {
     const bloc = document.getElementById("chantiers");
     if (bloc.style.display !== "block") document.getElementById("bouton-chantiers").click();
   })()`);
   await attendre(300);
-  await evaluer(`(document.querySelector('button[data-carnets="PROJETS/alpha"]') || {click(){}}).click()`);
-  await attendre(200);
   await evaluer(`(document.querySelector('button[data-lire-carnet="${carnet}"]') || {click(){}}).click()`);
   await attendre(800);
   const autre = await evaluer(`(() => {
@@ -91,6 +100,7 @@ async function main() {
   })()`)) });
   // 2026-11-18 : « Ouvrir » dans la liste des chantiers envoie la même
   // amorce — l'agent sait sur quoi il travaille sans qu'on le lui dise.
+  await liberer();
   const avantOuvrir = await evaluer(`(async () => (await (${appel})("GET", "/sessions")).sessions.length)()`);
   await evaluer(`(() => {
     const bloc = document.getElementById("chantiers");
@@ -109,8 +119,7 @@ async function main() {
   })()`)) });
   // Relecture PR #199 : le premier tour refusé laisse l'amorce dans la saisie
   // de la conversation créée, sans en créer une seconde.
-  await evaluer(`document.querySelector('button[data-carnets="PROJETS/alpha"]').getAttribute("aria-expanded") === "true" || document.querySelector('button[data-carnets="PROJETS/alpha"]').click()`);
-  await attendre(200);
+  await liberer();
   await evaluer(`document.querySelector('button[data-lire-carnet="${carnet}"]').click()`);
   await attendre(600);
   await evaluer(`(() => {

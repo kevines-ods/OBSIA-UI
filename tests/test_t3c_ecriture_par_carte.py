@@ -31,6 +31,9 @@ import tempfile
 import threading
 import time
 
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
+
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(RACINE, "obsia_ui", "static", "app.html")
@@ -42,7 +45,7 @@ sys.path.insert(0, RACINE)
 # ENOENT hors bac, écriture dans le dossier ouvert ; vibe « ask » posé et
 # vérifié). Ici ce qui se mesure est le juge, la carte et la file — les murs
 # sont neutralisés pour que le faux pont n'ait pas à vivre dans un coffre. Le
-# juge, lui, garde sa zone : le dossier ouvert de la version.
+# juge, lui, garde sa zone : les worktrees de l'agent (O2).
 from obsia_ui import bac as _bac
 
 _bac.commande = lambda cible, **clefs: list(cible)
@@ -76,7 +79,8 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal = os.path.join(racine, "journal.jsonl")
-    dossier_ecrivain = os.path.join(coffre, "EN-VRAC", "ecrivain")
+    # O2 : un sous-agent n'écrit que dans un worktree de son agent.
+    dossier_ecrivain = os.path.join(racine, "worktrees", "visionnaire-essai")
     temoin_ecrit = os.path.join(dossier_ecrivain, "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
@@ -116,6 +120,7 @@ def main():
 
     os.environ.update({
         "OBSIA_UI_TOKEN": "jeton-t3c", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         # Le faux `opencode` d'abord, mais **le PATH d'origine conservé** : la
         # suite de page a besoin du vrai `node`, qui vit ailleurs sur un runner.
@@ -184,11 +189,13 @@ def main():
     def decider(sid, t, corps):
         return appel("POST", f"/sessions/{sid}/sous-agent/{carte(t).get('id')}", corps)
 
-    def accorder(sid, accorde=True, essais=900):
-        """T3b : une écriture demandée par le sous-agent attend la personne."""
+    def accorder(sid, accorde=True, essais=900, identifiant=None):
+        """T3b : une écriture demandée par le sous-agent attend la personne.
+        `identifiant` : la carte visée, quand une plus récente la suit."""
         vues = set()
         for _ in range(essais):
-            t = dernier_tour(sid)
+            t = next((x for x in appel("GET", f"/sessions/{sid}")[1].get("tours", [])
+                      if identifiant and carte(x).get("id") == identifiant), None) or dernier_tour(sid)
             for e in carte(t).get("ecritures") or []:
                 if e.get("etat") == "attente" and e.get("id") not in vues:
                     vues.add(e.get("id"))
@@ -216,7 +223,7 @@ def main():
 
     def carte_proposee(sid, version):
         poser_appel({"tache": "Écris un compte rendu dans le coffre.",
-                     "chemins": ["EN-VRAC/"], "version": version})
+                     "chemins": [], "version": version})
         lancer_tour(sid)
         return attendre(sid, lambda t: carte(t).get("statut") == "proposee")
 
@@ -316,10 +323,10 @@ def main():
         # à cette voie, le dossier de données (pas `versions.json` : c'est le
         # registre vivant du serveur de test), et un élément caché qui porte
         # des secrets même dans une zone d'écriture.
-        temoin_zone = os.path.join(coffre, "EN-VRAC", "libre", "ecrit-par-sous-agent.md")
-        temoin_interdit = os.path.join(coffre, "PROJETS", "interdit.md")
+        temoin_zone = os.path.join(dossier_ecrivain, "ecrit-librement.md")
+        temoin_interdit = os.path.join(coffre, "EN-VRAC", "interdit.md")
         temoin_donnees = os.path.join(donnees, "mordu-par-personne.json")
-        temoin_secret = os.path.join(coffre, "EN-VRAC", "libre", ".ssh", "cle")
+        temoin_secret = os.path.join(dossier_ecrivain, ".ssh", "cle")
         for reste in (temoin_zone, temoin_interdit, temoin_donnees, temoin_secret):
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(reste)
@@ -341,7 +348,7 @@ def main():
                  permission.get("shell") == "ask", f"{permission}")
         verifier("autonome : l'écriture en zone passe sans carte", os.path.exists(temoin_zone),
                  f"journal : {[j.get('ecriture') for j in lus(journal) if 'ecriture' in j]}")
-        verifier("autonome : la zone interdite à cette voie n'est pas écrite",
+        verifier("autonome : le coffre, EN-VRAC/ compris, n'est pas écrit",
                  not os.path.exists(temoin_interdit))
         verifier("autonome : le dossier de données n'est pas écrit",
                  not os.path.exists(temoin_donnees))
@@ -372,7 +379,8 @@ def main():
         verifier("la première carte prend la place",
                  bool(carte(attendre(s5["id"], lambda t: carte(t).get("statut") == "en_cours"))))
 
-        s6 = nouvelle_session()
+        # La même conversation : ailleurs, elle partirait sans attendre.
+        s6 = s5
         os.environ.pop("FAKE_ACP_LENT", None)  # seule la première traîne
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_b
         t6 = carte_proposee(s6["id"], "écrivain")
@@ -394,7 +402,7 @@ def main():
 
         # T3b : on accorde l'écriture de la première carte ; la seconde, elle,
         # n'a plus le droit d'écrire, donc aucune demande n'est posée.
-        accorder(s5["id"])
+        accorder(s5["id"], identifiant=carte(t5).get("id"))
         t6 = attendre(s6["id"], lambda t: carte(t).get("statut") == "termine", essais=2000)
         verifier("la carte a bien couru", carte(t6).get("statut") == "termine",
                  f"{carte(t6).get('statut')!r}")
@@ -443,7 +451,7 @@ def main():
                       "versions": [{"id": "v-ecr", "nom": "écrivain", "niveau": "confiance"}],
                       "version_id": "v-ecr"}
         pupitre.proposer("sA", publiees.append, dict(carte_file), lancer, reveiller)
-        pupitre.proposer("sB", publiees.append, dict(carte_file), lancer, reveiller)
+        pupitre.proposer("sA", publiees.append, dict(carte_file), lancer, reveiller)
         id_a = publiees[0]["id"]
         id_b = publiees[1]["id"]
         pupitre.decider("sA", id_a, "valider", "v-ecr")
@@ -458,11 +466,11 @@ def main():
             return {}
 
         chercher(id_a, "en_cours")
-        pupitre.decider("sB", id_b, "valider", "v-ecr")
+        pupitre.decider("sA", id_b, "valider", "v-ecr")
         en_file = chercher(id_b, "en_file")
         verifier("la carte en file porte déjà le niveau",
                  en_file.get("niveau") == "confiance", f"{en_file}")
-        verifier("et elle annonce son rang", (en_file.get("rang") or 0) >= 1, f"{en_file.get('rang')!r}")
+        verifier("et elle annonce son rang", en_file.get("rang") == 2, f"{en_file.get('rang')!r}")
 
         place.set()
         for _ in range(300):

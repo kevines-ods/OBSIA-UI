@@ -44,8 +44,7 @@ _VAR_SOUS_AGENT = "OBSIA_UI_LIMITE_SOUS_AGENT"
 
 # --- le réglage depuis l'écran (tranche 2b du carnet bornes) ----------
 
-#: Le réglage vit dans le dossier de données (même dossier que
-#: ``bilans.json``), et vaut pour tout le service. L'environnement reste la
+#: Le réglage vit dans le dossier de données de l'interface, et vaut pour tout le service. L'environnement reste la
 #: valeur par défaut ; un fichier illisible retombe dessus, sans planter.
 FICHIER = "bornes.json"
 

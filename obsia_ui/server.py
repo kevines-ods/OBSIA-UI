@@ -13,9 +13,9 @@ import sys
 import threading
 from http.server import ThreadingHTTPServer
 
-from . import (efforts as module_efforts, disposition as module_disposition,
-               arbitre_reseau, fournisseurs as module_fournisseurs, relais as module_relais, ssh_admin as module_ssh_admin,
-               deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, reserve_acp, sous_agents, terminal,
+from . import (isolation, efforts as module_efforts, disposition as module_disposition,
+               arbitre_reseau, fournisseurs as module_fournisseurs, garde_memoire, ntfy, relais as module_relais, ssh_admin as module_ssh_admin,
+               deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, orchestrateur, reserve_acp, sous_agents, terminal,
                tests_suites as module_tests, versions as module_versions)
 from .config import Config
 from .session import MagasinDeSessions
@@ -34,11 +34,9 @@ from .gestionnaire.commun import (
     MCP_GRISE_DIRECT,
     NOTE_MCP,
     POLICES,
-    _agent_equipe_json,
     _mcp_de_version,
     _mcp_de_version_detail,
     _outils_connus,
-    _projet_du_carnet,
     modele_local,
 )
 from .gestionnaire.routage import ROUTES_GET, ROUTES_POST, SESSIONS_POST
@@ -67,6 +65,22 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     except ValueError:
         inactivite = reserve_acp.INACTIVITE_DEFAUT
     reserve = reserve_acp.Reserve(inactivite)
+    # Tranche 2 « mémoire du service » : un relevé par minute dans le dossier
+    # de données ; au-delà du seuil, les sessions inactives se ferment, puis
+    # les neuves sont refusées, et le téléphone est prévenu.
+    try:
+        seuil_mo = int(os.environ.get("OBSIA_UI_GARDE_MEMOIRE_MO", "") or garde_memoire.SEUIL_DEFAUT_MO)
+    except ValueError:
+        seuil_mo = garde_memoire.SEUIL_DEFAUT_MO
+    try:
+        pas_releve = float(os.environ.get("OBSIA_UI_RELEVE_PAS", "") or garde_memoire.PAS_DEFAUT)
+    except ValueError:
+        pas_releve = garde_memoire.PAS_DEFAUT
+    garde = garde_memoire.Garde(
+        reserve, config.dossier_donnees, seuil_mo=seuil_mo, pas=pas_releve,
+        prevenir=lambda texte: ntfy.prevenir(config, texte, "interface", "garde mémoire", titre="mémoire haute"))
+    reserve.garde = garde
+    garde.demarrer()
     # Le relais réseau des sous-agents (2026-11-15, mode journal) : un fil
     # de l'interface, sa socket vit sous `$XDG_RUNTIME_DIR`. Le bac des
     # sous-agents ferme le réseau — tout ce qui sort passe par là, tout ce
@@ -89,18 +103,18 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     relais.arbitre = arbitre_reseau.fabriquer(magasin)
     magasin.fermeture_reseau = relais.fermer_ponts
     # Le pont `admin` (2026-11-24) : l'agent ssh de l'interface, à côté de la
-    # socket du relais (même dossier 0700). Sans agent ou sans configuration
-    # ssh, il ne s'ouvre pas — et rien d'autre ne change.
+    # socket du relais (même dossier 0700). Il n'est lancé, clés chargées, qu'à la
+    # première commande d'une version « accès distant ».
     module_ssh_admin.demarrer(os.path.join(os.path.dirname(relais.chemin), "admin"))
     # Phase 22 : l'outil « proposer un sous-agent », servi par l'interface. Le
     # dossier de données porte le compte rendu intégral des sous-agents au-delà
-    # de la borne (dossier `comptes-rendus/`, même dossier que bilans.json).
+    # de la borne (dossier `comptes-rendus/`).
     pupitre = sous_agents.Pupitre(dossier_donnees=config.dossier_donnees)
     # Phase 29 (US-86) : les tours qu'on peut arrêter, par conversation — un
     # drapeau d'arrêt et, dès qu'il existe, le fournisseur qui porte le tour.
     arretables: dict[str, list[dict]] = {}
     verrou_arretables = threading.Lock()
-    pupitre.jeton, pupitre.hote = config.jeton, config.hote
+    pupitre.hote = config.hote
     pupitre.delai_decision = config.delai_permission
 
     #: Le terminal de l'interface (phase 15, US-16). **Un seul**, et c'est le
@@ -125,15 +139,25 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
 
     serveur = ThreadingHTTPServer((config.hote, config.port), Gestionnaire)
+    # Tout de suite : dès ici, une connexion au port attend d'être servie.
+    relais.ecoute_de_l_interface = serveur.server_address[:2]
+    # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
+    # qui ne sont pas ses enfants. Le port est à nous : aucune autre interface ne
+    # sert ces données, ce qui reste est bien un reste.
+    isolation.arreter_les_restants(config.dossier_donnees)
     # Le gestionnaire lit ce qu'il lui faut sur le serveur qui l'emploie ;
     # aucune requête n'est servie à ce moment.
     serveur.dependances = dependances
+    dependances.orchestrateur = orchestrateur.Guetteur(dependances)
+    dependances.orchestrateur.demarrer()
     # Phase 23 : arrêter l'interface referme les ponts gardés.
     fermer_serveur = serveur.server_close
 
     pupitre.port = serveur.server_address[1]
 
     def server_close():
+        garde.arreter()
+        dependances.orchestrateur.arreter()
         pupitre.tout_arreter()
         reserve.tout_fermer()
         relais.arreter()

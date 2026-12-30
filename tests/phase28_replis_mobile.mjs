@@ -2,7 +2,7 @@
 // sa conversation seulement ; une conversation réinitialisée oublie ses plis ;
 // la carte d'un sous-agent, en cours ou finie, tient dans un écran de téléphone.
 // Usage : node tests/phase28_replis_mobile.mjs <url> <id de conversation>
-import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
+import { attendre, attendreQue, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
 const [url, idSession] = process.argv.slice(2);
 const long = "un-chemin-tres-long-sans-espace-".repeat(4);
@@ -66,9 +66,11 @@ try {
     document.querySelector("#tache .reasoning-fold summary").click(); rendreTache(dernierEtat)`);
   emettre({ scenario: "rouvert", ...(await n.evaluer(MESURE)) });
   await n.evaluer(`window.confirm = () => true; document.getElementById("bouton-reinitialiser").click()`);
-  await attendre(1200);
-  await n.evaluer(rendre(idSession));
-  emettre({ scenario: "reinitialise", ...(await n.evaluer(MESURE)) });
+  // L'effet du bouton, pas une durée : sur une CI chargée, 1,2 s ne suffisait pas.
+  await attendreQue(n.evaluer, `![...plisOuverts.keys()].some((c) => c.startsWith(${JSON.stringify(idSession + ":")}))`);
+  // Rendu et mesure d'un seul trait : le bouton relit ensuite la conversation,
+  // et ce fil vide pouvait s'intercaler entre les deux.
+  emettre({ scenario: "reinitialise", ...(await n.evaluer(`${rendre(idSession)}; ${MESURE}`)) });
 } finally {
   n.fermer();
 }

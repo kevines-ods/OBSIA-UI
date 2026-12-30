@@ -35,6 +35,9 @@ import tempfile
 import threading
 import time
 
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
+
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
@@ -209,7 +212,7 @@ def ecouter_le_flux(port, sid, duree=4.0):
     def lire():
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=duree)
         try:
-            conn.request("GET", f"/sessions/{sid}/events?token={JETON}")
+            conn.request("GET", f"/sessions/{sid}/events", headers={"Authorization": f"Bearer {JETON}"})
             reponse = conn.getresponse()
             while True:
                 ligne = reponse.readline()

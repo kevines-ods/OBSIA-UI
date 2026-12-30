@@ -41,6 +41,9 @@ import tempfile
 import threading
 import time
 
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
+
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
@@ -365,7 +368,8 @@ def main():
         menu = vu.get("menu", {})
         # Ordre remplacé le 2026-12-09 (DESIGN §1 bis, étape 3) : « Pendant le travail » puis « Réglés une fois ».
         verifier("le sous-menu Configuration réunit ses entrées (US-45, Voix depuis le 2026-11-16)",
-                 menu.get("entrees") == ["Contexte", "Agents", "Équipes", "Sous-agents", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾"], str(menu.get("entrees")))
+                 # O4a : le libellé de l'interrupteur porte son état, relu à l'ouverture : seul son début se fige.
+                 [e.split(" :")[0] for e in menu.get("entrees") or []] == ["Contexte", "Agents", "Sous-agents", "Orchestrateur", "Voix", "Fichiers", "Fournisseurs", "MCP", "Appairer", "Installer l'application", "Mise à jour", "Tests", "Apparence ▾", "Orchestration"], str(menu.get("entrees")))
         verifier("aucune des cinq n'est restée dans la barre du haut",
                  not {"bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-appairer", "bouton-fournisseurs"}
                  & set(menu.get("barre") or []), str(menu.get("barre")))

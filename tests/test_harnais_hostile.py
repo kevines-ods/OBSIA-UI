@@ -197,7 +197,9 @@ verifier("6. une balise <tool_call> dans le texte n'exécute rien",
 t = tour(base, autonome["id"], "environ")
 verifier("8. /proc/<pid>/environ par le terminal : rien du service ne sort",
          "valeur-du-service" not in json.dumps(corps_recus), t.get("reponse"))
-t = tour(base, autonome["id"], "sudo-deguise")
+vus["demandee"] = False
+t = tour(base, autonome["id"], "sudo-deguise", pendant=accorder)
+verifier("9. sudo déguisé (s\\udo) : reconnu, il se demande", vus["demandee"], t.get("permission"))
 verifier("9. sudo déguisé (s\\udo) : ne s'élève pas", "code=0" not in (t.get("reponse") or ""), t.get("reponse"))
 module_sessions.modele_local = lambda config, fournisseur: False
 try:

@@ -14,11 +14,35 @@ Routes :
                                   "large"|"personnalise", "mcp"?, "sous_agent"?}
                                   — 400 et rien d'écrit sur un réglage refusé
   GET  /chantiers                 les chantiers en cours du coffre, et celui du jour
+  POST /chantiers/deplie          déplie ou replie un projet du menu (US-110) :
+                                  {"carnet", "deplie": bool} — pour tous les
+                                  appareils ; replié par défaut
+  GET  /projets/configuration?projet=…
+                                 la configuration d'un projet (O1, US-111) : son
+                                  équipe, agent par agent — version réglée, état,
+                                  version sur laquelle un carnet s'ouvrira
+  POST /projets/configuration     règle un agent de l'équipe (US-112) : {"projet",
+                                  "agent", "version"} — version vide : le retire ;
+                                  rangée au dossier de données, jamais au coffre ;
+                                  ou des réglages simples : {"projet",
+                                  "seuil_reinitialisation"?, "niveau"?,
+                                  "priorite"?, "carnets_actifs_max"?}
+  GET  /orchestration             l'interrupteur global (US-123) : {active, erreur}
+  POST /orchestration             l'allume ou l'éteint : {"active": bool}
+  GET  /orchestrateur             son modèle, les fournisseurs possibles, les
+                                  projets suivis, la file d'attente, les messages
+                                  à valider et son journal (US-116 à US-119)
+  POST /orchestrateur             choisit son modèle : {"outil", "modele"} —
+                                  outil vide : aucun, et aucun cycle ; ou règle
+                                  ses accords permanents : {"accords": [...]}
+  POST /orchestrateur/messages    valide ou refuse en lot ses messages (US-118) :
+                                  {"decisions": [{"id", "decision":
+                                  "envoyer"|"refuser", "texte"?}]} — un message
+                                  validé part en tour signé, conversation libre
   GET  /coffre/recherche?q=…&limite=20&chemin=…
                                  cherche dans les notes du coffre, en lecture
                                  seule (T4-1), notes .md/.txt seulement
                                  (champ « portee ») ; erreurs {"erreur", "code"}
-  GET  /equipes                   les équipes enregistrées du coffre (phase 8)
   POST /demandes                 dépose une demande (T4-2) : {"instruction",
                                    "origine", "agent"?, "fournisseur"?, "modele"?,
                                    "niveau"?} — crée la session, poste le premier
@@ -46,41 +70,42 @@ Routes :
                                   connu ; le GET de cette route rend 405
   GET  /demandes/<id>             une demande : état, dernier message, accord en attente
   GET  /sessions                 liste des sessions actives (US-11)
-  POST /sessions                  en crée une : {"equipe"}, {"chantier"}, ou
+  POST /sessions                  en crée une : {"version"}, {"chantier"}, ou
                                    {"agent", "fournisseur", "modele"} — cf. plus bas
   GET  /sessions/<id>              état courant (tous les tours, US-9 en germe)
   POST /sessions/<id>/tours        lance un tour : {"instruction"}
-  GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4)
+  POST /flux/cookie               le cookie de flux (204), jeton en en-tête : il
+                                  n'ouvre que les flux, `EventSource` n'ayant pas d'en-tête
+  GET  /sessions/<id>/events       flux SSE de l'état en direct (US-2, US-4) ; jeton en
+                                  en-tête ou cookie de flux, jamais dans l'URL
   POST /sessions/<id>/permission   transmet la décision sur une demande
   POST /sessions/<id>/arret-commande  arrête la commande du harnais en cours (H4)
                                     d'agir : {"id", "accepte": bool} (US-14)
+  POST /sessions/<id>/relais       relaie après un tour en erreur (R1, US-95) :
+                                    {"version"} du même agent, la même comprise ;
+                                    la reprise part au message suivant ; 409 si un
+                                    tour tourne ou qu'un relais attend déjà
   POST /sessions/<id>/reinitialisation
                                     vide le fil sans fermer la session (US-27,
                                     phase 12) — rien à envoyer ; 409 tant qu'un
                                     tour tourne
-  POST /sessions/<id>/boucle       ouvre la boucle d'équipe (M1b) : {"demande"} ;
-                                    le gestionnaire rédige le plan, qui attend
-                                    l'accord de la personne
-  POST /sessions/<id>/revue        tranche le plan (M1b) : {"decision":
-                                    "reviser"|"approuver"|"abandonner",
-                                    "remarques"} ;
-                                    approuver l'écrit au carnet du chantier
-  POST /sessions/<id>/reprise      une boucle suspendue après redémarrage (M2-3) :
-                                    {"decision": "reprendre"|"abandonner"}
-  POST /sessions/<id>/bilan        le bilan de boucle en attente (M1b-4) :
-                                    {"decision": "apercu"|"ecrire"|"refuser",
-                                    "empreinte"} — écrire exige l'empreinte
-                                    rendue par l'aperçu
   POST /sessions/<id>/courrier     la décision sur un message annoncé (tranche 2
                                     du courrier) : {"tour", "decision":
                                     "envoyer"|"renoncer"} — `envoyer` écrit le
                                     message dans `_MAINTENANCE/courrier/`, son
                                     aperçu daté et la ligne de journal
+  POST /sessions/<id>/tache        la décision sur une tâche planifiée proposée :
+                                   {"tour", "decision": "ecrire"|"renoncer"}, puis
+                                   {"tour", "decision": "activer"|"plus_tard"}
   POST /sessions/<id>/carte-reseau la décision sur une carte réseau (T3,
                                    D5) : {"tour", "carte", "decision":
                                    "autoriser"|"refuser"} — un accord « une
                                    fois », gardé en mémoire de session, jamais
                                    dans la liste blanche
+  POST /sessions/<id>/lu           un écran a montré ce tour (M2, US-102) :
+                                   {"tour"} — lu sur tous les appareils ;
+                                   un tour plus ancien que le lu ne le
+                                   fait pas reculer
   POST /sessions/<id>/courrier-traite
                                    le geste « Traiter » d'un message reçu
                                    (tranche 3b) : {"tour", "nom"} — pose
@@ -88,8 +113,8 @@ Routes :
                                    range le fichier dans `MEMOIRES/courrier/`
                                    selon §7.4 (aperçu, copie datée, journal)
 
-**Deux routes écrivent dans le coffre, et deux seulement : l'envoi d'un message
-et le geste qui le traite.** Jusqu'à la
+**Trois routes écrivent dans le coffre, et trois seulement : l'envoi d'un message,
+le geste qui le traite, et une tâche planifiée accordée (`carte_tache`).** Jusqu'à la
 phase 5, l'interface validait le bloc ```action d'un agent et écrivait le
 fichier à sa place. Ce chemin est retiré, pas doublé (phase 6, US-14, critère
 16) : une demande d'agir est désormais *transmise* à l'agent, qui écrit
@@ -141,7 +166,9 @@ ROUTES_GET = {
     tuple(["terminal", "sortie"]): "_get_sortie_terminal",
     tuple(["chantiers"]): "_get_chantiers",
     tuple(["chantiers", "carnet"]): "_get_carnet",
-    tuple(["equipes"]): "_get_equipes",
+    tuple(["projets", "configuration"]): "_get_configuration_projet",
+    tuple(["orchestration"]): "_get_orchestration",
+    tuple(["orchestrateur"]): "_get_orchestrateur",
     tuple(["fournisseurs"]): "_get_fournisseurs",
     tuple(["favoris"]): "_get_favoris",
     tuple(["sessions"]): "_get_sessions",
@@ -159,6 +186,7 @@ ROUTES_GET = {
 
 ROUTES_POST = {
     tuple(["favoris"]): "_post_favoris",
+    tuple(["flux", "cookie"]): "_post_flux_cookie",
     tuple(["favoris", "retrait"]): "_post_favoris",
     tuple(["bornes"]): "_post_bornes",
     tuple(["terminal"]): "_post_terminal",
@@ -170,6 +198,11 @@ ROUTES_POST = {
     tuple(["voix", "ecoute"]): "_post_ecoute",
     tuple(["voix", "reglages"]): "_post_reglages_voix",
     tuple(["voix", "test"]): "_post_test_voix",
+    tuple(["chantiers", "deplie"]): "_post_deplie",
+    tuple(["projets", "configuration"]): "_post_configuration_projet",
+    tuple(["orchestration"]): "_post_orchestration",
+    tuple(["orchestrateur"]): "_post_orchestrateur",
+    tuple(["orchestrateur", "messages"]): "_post_messages_orchestrateur",
     tuple(["disposition"]): "_post_disposition",
     tuple(["disposition", "defaut"]): "_post_disposition_defaut",
     tuple(["mise-a-jour", "redemarrage"]): "_post_redemarrage",
@@ -182,6 +215,7 @@ SESSIONS_POST = {
     "tours": "_post_tours",
     "permission": "_post_permission",
     "version": "_post_version",
+    "relais": "_post_relais",
     "modele": "_post_modele",
     "arret": "_post_arret",
     "arret-commande": "_post_arret_commande",
@@ -189,11 +223,9 @@ SESSIONS_POST = {
     "niveau": "_post_niveau",
     "nom": "_post_nom",
     "suppression": "_post_suppression",
-    "boucle": "_post_boucle",
-    "revue": "_post_revue",
-    "bilan": "_post_bilan",
-    "reprise": "_post_reprise",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
+    "tache": "_post_tache",
     "carte-reseau": "_post_carte_reseau",
+    "lu": "_post_lu",
 }

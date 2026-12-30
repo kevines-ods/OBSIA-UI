@@ -11,6 +11,9 @@ import sys
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from . import isolation
+from .providers.base import FournisseurMalConfigure
+
 
 #: Borne haute du silence d'une demande d'écriture : une heure. Un sous-agent
 #: attend, arrêté, pendant tout ce temps — au-delà, c'est une faute de frappe.
@@ -45,15 +48,6 @@ class Config:
     # `OBSIA_UI_NTFY_URL` porte le serveur (le sujet s'y ajoute).
     ntfy_url: str = ""
     ntfy_sujet: str = "obsia-accords"
-    # M1b — tours de membres permis par boucle d'équipe (`OBSIA_UI_BOUCLE_LIMITE`,
-    # 10 par défaut, décision de Kev). Une valeur illisible ou < 1 est refusée
-    # au démarrage.
-    boucle_limite: int = 10
-    # M2-2 — seuil du compteur de blocage au-delà duquel la boucle refait faits
-    # et plan (`OBSIA_UI_BOUCLE_BLOCAGE`, 3), et nombre de remises à zéro permises
-    # avant l'arrêt (`OBSIA_UI_BOUCLE_REMISES`, 2). Illisible ou négatif : refus.
-    boucle_blocage: int = 3
-    boucle_remises: int = 2
     # Le jeton d'écriture arrive par l'environnement, injecté par
     # `sops exec-env` depuis le fichier chiffré (`secret/messagerie/ntfy/token`) :
     # c'est la **valeur**, jamais un chemin, et l'application ne lit aucun
@@ -64,13 +58,17 @@ class Config:
     # Un téléphone qu'on n'a pas joint en cinq secondes ne sera pas joint : la
     # notification ne doit jamais retarder la demande qu'elle annonce.
     ntfy_delai: float = 5.0
+    # P5 : le jeton GitHub **en lecture seule** (`secret/forge/github/lecture`),
+    # injecté comme celui de ntfy. Vide : seules les PR publiques se lisent.
+    github_jeton: str = field(default="", repr=False)
     # Le terminal (US-16) ouvre un shell sur la machine à quiconque tient le
     # jeton : il est **éteint par défaut** et ne s'allume que par
     # `OBSIA_UI_TERMINAL=1` (US-47). Éteint, ses routes répondent 404 et la
     # page ne montre pas son bouton.
     terminal_actif: bool = False
     # Le dossier des worktrees (`OBSIA_UI_WORKTREES`) : un agent y écrit dans
-    # les siens, `<agent>-*`. Vide, aucun worktree n'est une zone.
+    # les siens, `<agent>-*`. Un projet qui a son dépôt suit les worktrees de ce
+    # dépôt à la place (`permissions.worktrees_de`).
     dossier_worktrees: str = ""
     # Combien de secondes on attend un morceau de réponse d'un fournisseur direct
     # avant de dire qu'il ne répond pas (phase 18). Sur une machine sans carte
@@ -236,6 +234,12 @@ def charger() -> Config:
         )
         sys.exit(1)
 
+    try:
+        isolation.actifs()
+    except FournisseurMalConfigure as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+
     brut = os.environ.get("OBSIA_UI_DELAI_MODELE", "").strip()
     try:
         delai_modele = float(brut) if brut else 45.0
@@ -290,32 +294,6 @@ def charger() -> Config:
             file=sys.stderr,
         )
         sys.exit(1)
-
-    brut = os.environ.get("OBSIA_UI_BOUCLE_LIMITE", "").strip()
-    try:
-        boucle_limite = int(brut) if brut else 10
-    except ValueError:
-        boucle_limite = 0
-    if boucle_limite < 1:
-        print(
-            f"OBSIA_UI_BOUCLE_LIMITE vaut {brut!r} : il faut un nombre entier de tours "
-            "au moins égal à 1 (10 par défaut si la variable est vide).",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    valeurs_boucle = {}
-    for nom, defaut, minimum in (("OBSIA_UI_BOUCLE_BLOCAGE", 3, 1), ("OBSIA_UI_BOUCLE_REMISES", 2, 0)):
-        brut = os.environ.get(nom, "").strip()
-        try:
-            valeur = int(brut) if brut else defaut
-        except ValueError:
-            valeur = minimum - 1
-        if valeur < minimum:
-            print(f"{nom} vaut {brut!r} : il faut un nombre entier au moins égal à {minimum} "
-                  f"({defaut} par défaut si la variable est vide).", file=sys.stderr)
-            sys.exit(1)
-        valeurs_boucle[nom] = valeur
 
     # T3b — combien de temps une demande d'écriture attend la personne.
     brut = os.environ.get("OBSIA_UI_DELAI_ECRITURE", "").strip()
@@ -394,11 +372,9 @@ def charger() -> Config:
         voix_delai=float(os.environ.get("OBSIA_UI_VOIX_DELAI", "30")),
         ntfy_url=os.environ.get("OBSIA_UI_NTFY_URL", "").strip().rstrip("/"),
         ntfy_sujet=os.environ.get("OBSIA_UI_NTFY_SUJET", "").strip() or "obsia-accords",
-        boucle_limite=boucle_limite,
-        boucle_blocage=valeurs_boucle["OBSIA_UI_BOUCLE_BLOCAGE"],
-        boucle_remises=valeurs_boucle["OBSIA_UI_BOUCLE_REMISES"],
         ntfy_jeton=os.environ.get("OBSIA_UI_NTFY_JETON", "").strip(),
         ntfy_delai=float(os.environ.get("OBSIA_UI_NTFY_DELAI", "5")),
+        github_jeton=os.environ.get("OBSIA_UI_GITHUB_JETON", "").strip(),
         adresse_publique=_valider_adresse_publique(
             os.environ.get("OBSIA_UI_PUBLIC_URL", "")
         ),

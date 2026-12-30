@@ -13,8 +13,8 @@ refus qui recopierait le secret ferait exactement ce qu'on veut éviter.
 
 import re
 
-#: Les formes reconnues, du plus sûr au plus large. Elles servent à deux endroits :
-#: la ligne de tour (`ligne_de_tour.py`) et l'archivage du courrier (`courrier.py`).
+#: Les formes reconnues, du plus sûr au plus large. Elles servent à l'archivage
+#: du courrier (`courrier.py`).
 FORMES = (
     (re.compile(r"age-secret-key-1", re.IGNORECASE), "clé d'âge chiffrante"),
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "clé privée PEM"),

@@ -244,6 +244,7 @@ function terminalRecevoir(message) {
 
 // Se ranger coupe le flux de l'écran ; le shell, lui, continue (phase 15).
 function terminalCouperFlux() {
+  demandeDeFluxTerminal += 1;  // un flux qui attendait son cookie ne s'ouvrira pas
   if (sourceTerminal) {
     sourceTerminal.close();
     sourceTerminal = null;
@@ -259,10 +260,39 @@ const VEILLE_TERMINAL_MS = 20000;
 let passagesMuetsTerminal = 0;
 let veilleTerminal = null;
 function nouvelleDuTerminal() { passagesMuetsTerminal = 0; }
+// 2026-12-16 : `EventSource` ne sait pas envoyer d'en-tête, et le jeton passait
+// dans l'URL des flux, que le proxy recopie dans son journal à chaque flux
+// coupé. La page demande d'abord, jeton en en-tête, un cookie qui n'ouvre que
+// les flux ; le serveur refuse désormais le jeton dans leur URL. Un échec
+// laisse le flux s'ouvrir quand même : refusé, la veille le rouvrira, et la
+// demande du cookie avec lui.
+let cookieDeFluxObtenu = false;
+let cookieDeFluxEnCours = null;
+function demanderCookieDeFlux() {
+  if (!cookieDeFluxEnCours) {
+    cookieDeFluxEnCours = fetch("/flux/cookie", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + jeton, "Content-Type": "application/json" },
+      body: "{}",
+    })
+      .then((rep) => { cookieDeFluxObtenu = rep.ok; })
+      .catch(() => {})
+      .finally(() => { cookieDeFluxEnCours = null; });
+  }
+  return cookieDeFluxEnCours;
+}
+
+let demandeDeFluxTerminal = 0;
 function ouvrirFluxTerminal() {
+  const n = ++demandeDeFluxTerminal;
+  if (cookieDeFluxObtenu) { ouvrirFluxTerminalMaintenant(); return; }
+  demanderCookieDeFlux().then(() => { if (n === demandeDeFluxTerminal) ouvrirFluxTerminalMaintenant(); });
+}
+
+function ouvrirFluxTerminalMaintenant() {
   terminalRaz();
   terminalRedessiner();
-  sourceTerminal = new EventSource(`/terminal/sortie?depuis=0&token=${encodeURIComponent(jeton)}`);
+  sourceTerminal = new EventSource("/terminal/sortie?depuis=0");
   sourceTerminal.onmessage = (e) => { nouvelleDuTerminal(); return terminalRecevoir(e); };
   sourceTerminal.addEventListener("ping", nouvelleDuTerminal);
   passagesMuetsTerminal = 0;
@@ -309,6 +339,7 @@ function terminalTouche(evenement) {
 function terminalFermer() {
   return tenter(async () => {
     await appel("POST", "/terminal/fermeture", {});
+    demandeDeFluxTerminal += 1;
     if (sourceTerminal) {
       sourceTerminal.close();
       sourceTerminal = null;
@@ -337,11 +368,14 @@ function choisirSession(id) {
   // « Chantiers en cours » doit suivre la session choisie — la ligne de la
   // session ouverte est marquée, celle de l'ancienne ne l'est plus.
   rendreChantiersEnCours();
+  rendreConversationsCloses();
   // Le fil qu'on ouvre est celui qu'on rouvrira (US-36). On le range ici, au seul
   // endroit où une session devient la session courante.
   memoriserSession(id);
+  // Défini par terminal-voix.js, chargé après ce fichier : au démarrage, le
+  // fil est de toute façon collé en bas.
+  if (typeof recollerLeFil === "function") recollerLeFil();
   document.getElementById("chantiers").style.display = "none";
-  document.getElementById("equipes").style.display = "none";
   document.getElementById("instruction").disabled = false;
   document.getElementById("bouton-lancer").disabled = false;
   document.getElementById("choix-niveau").disabled = false;
@@ -376,8 +410,17 @@ function veillerLeFlux(id) {
   }, VEILLE_FLUX_MS);
 }
 
+let demandeDeFlux = 0;
 function ouvrirFlux(id) {
-  source = new EventSource(`/sessions/${id}/events?token=${encodeURIComponent(jeton)}`);
+  const n = ++demandeDeFlux;
+  if (cookieDeFluxObtenu) { ouvrirFluxMaintenant(id); return; }
+  // Seule la dernière demande ouvre : une conversation quittée pendant
+  // l'attente du cookie n'ouvre pas son flux après coup.
+  demanderCookieDeFlux().then(() => { if (n === demandeDeFlux) ouvrirFluxMaintenant(id); });
+}
+
+function ouvrirFluxMaintenant(id) {
+  source = new EventSource(`/sessions/${id}/events`);
   veillerLeFlux(id);
   source.addEventListener("ping", nouvelleDuFlux);
   source.onmessage = (e) => {
@@ -397,6 +440,9 @@ function ouvrirFlux(id) {
     // sous-agent vient de passer par le relais : le relevé se relit de lui-même
     // (S5), sans que la page se recharge à la main.
     if (type === "tour_termine") { relireListesEnFond(); rechargerReleveRelais(); }
+    // M4 : la conversation vient d'être rattachée à un carnet — elle passe sous
+    // son chantier dans le menu sans attendre la relecture de fond.
+    if (type === "rattachement") relireListesEnFond();
   };
   // Le flux s'est coupé : le navigateur rouvre seul et rejoue `open`, sans rejouer
   // les événements manqués. C'est donc ici qu'on relit l'état complet — la première
@@ -407,6 +453,28 @@ function ouvrirFlux(id) {
     if (ouverteUneFois) rafraichir();
     ouverteUneFois = true;
   };
+}
+
+// La pastille des messages de l'orchestrateur à valider : sur ce qui ouvre le
+// menu — l'engrenage, l'onglet « Réglages » au téléphone — et sur l'entrée
+// « Orchestrateur ». Le nombre arrive avec les conversations. `lecture` : le rang
+// pris au départ d'une relecture ; partie avant un geste, elle ne l'efface pas.
+let rangAValider = 0;
+function montrerAValider(nombre, lecture = ++rangAValider) {
+  if (lecture !== rangAValider) return;
+  for (const [id, nom] of [["bouton-configuration", "Configuration"], ["onglet-reglages", "Réglages"], ["bouton-orchestrateur", "Orchestrateur"]]) {
+    const bouton = document.getElementById(id);
+    if (!bouton) continue;
+    if (nombre > 0) {
+      bouton.setAttribute("data-a-valider", nombre > 99 ? "99+" : String(nombre));
+      bouton.setAttribute("aria-label", `${nom}, ${nombre} message${nombre > 1 ? "s" : ""} à valider`);
+    } else if (bouton.getAttribute("data-a-valider")) {
+      bouton.removeAttribute("data-a-valider");
+      // L'engrenage n'a pas de texte : son nom reste écrit.
+      if (id === "bouton-configuration") bouton.setAttribute("aria-label", nom);
+      else bouton.removeAttribute("aria-label");
+    }
+  }
 }
 
 // Relit conversations et chantiers et redessine le panneau — sans rien ouvrir
@@ -420,16 +488,18 @@ let relireSeq = 0;
 let derniereSignatureListes = "";
 async function relireListes({ deFond = false } = {}) {
   const seq = ++relireSeq;
+  const lecture = ++rangAValider;
   // US-73 (phase 25, tranche F1) : « Chantiers en cours » liste les chantiers
   // du coffre — la liste des chantiers est relue en même temps que celle des
   // sessions (jamais mise en cache côté serveur : un carnet passé à « clos »
   // quitte la liste de lui-même, US-2).
-  const [{ sessions }, { chantiers }] = await Promise.all([
+  const [{ sessions, a_valider: aValider }, { chantiers, projets_en_attente: enAttente }] = await Promise.all([
     appel("GET", "/sessions"),
     appel("GET", "/chantiers"),
   ]);
+  montrerAValider(aValider, lecture);
   if (seq !== relireSeq) return sessions;  // une relecture plus récente est partie
-  const signature = JSON.stringify([sessions, chantiers || []]);
+  const signature = JSON.stringify([sessions, chantiers || [], enAttente || []]);
   if (deFond && signature === derniereSignatureListes) return sessions;
   derniereSignatureListes = signature;
   // US-85 (phase 27) : plus de menu déroulant des conversations — on les
@@ -440,6 +510,11 @@ async function relireListes({ deFond = false } = {}) {
   // US-68/US-73 : la section « Chantiers en cours » se déduit des sessions
   // et des chantiers — la rafraîchir en même temps que la liste.
   rendreChantiersEnCours();
+  // US-106 (M5) : « Projets en attente » vient de la même lecture.
+  derniersProjetsEnAttente = Array.isArray(enAttente) ? enAttente : [];
+  rendreProjetsEnAttente();
+  // US-107 (M6) : « Conversations closes » aussi.
+  rendreConversationsCloses();
   // Le nom de la conversation ouverte a pu changer (renommée ailleurs).
   if (dernierEtat && dernierEtat.id === idSessionCourante) afficherProjet(dernierEtat);
   return sessions;
@@ -472,6 +547,50 @@ document.addEventListener("visibilitychange", () => {
   if (idSessionCourante) rafraichir();
 });
 setInterval(relireListesEnFond, INTERVALLE_LISTES_MS);
+
+// M2 (US-101) : l'état des autres conversations change sans qu'aucun flux de
+// cette page ne le dise — une attente posée ailleurs doit se voir vite. Les
+// seules conversations sont relues, plus souvent que les chantiers, qui lisent
+// le coffre. Une relecture complète partie entre-temps l'emporte. 12 s, pas
+// 15 : « en 15 s au plus » (US-101), et une période distincte du filet de 15 s
+// d'un tour en cours, que le harnais de page reconnaît à sa période.
+const INTERVALLE_ETATS_MS = 12000;
+async function relireEtatsEnFond() {
+  if (document.hidden || relectureEnCours) return;
+  const depart = relireSeq;
+  const lecture = ++rangAValider;
+  let sessions, aValider;
+  try { ({ sessions, a_valider: aValider } = await appel("GET", "/sessions")); } catch { return; }
+  montrerAValider(aValider, lecture);
+  if (depart !== relireSeq || !Array.isArray(sessions)) return;
+  const signature = JSON.stringify([sessions, derniereListeChantiers]);
+  if (signature === derniereSignatureListes) return;
+  derniereSignatureListes = signature;
+  derniereListeSessions = sessions;
+  rendreConversations();
+  rendreChantiersEnCours();
+  rendreConversationsCloses();
+}
+setInterval(relireEtatsEnFond, INTERVALLE_ETATS_MS);
+
+// M2 (US-102) : la conversation montrée à l'écran est lue — sur tous les
+// appareils, puisque le « lu » vit au serveur. Seul compte le dernier tour
+// fini, et seulement quand la page est visible : un téléphone en veille ne lit
+// rien. Le même tour ne s'envoie qu'une fois.
+const derniersLusEnvoyes = new Map();
+function marquerLu(etat) {
+  const tours = (etat && etat.tours) || [];
+  const dernier = tours[tours.length - 1];
+  if (document.hidden || !dernier || !dernier.termine || dernier.statut === "en_cours") return;
+  if (derniersLusEnvoyes.get(etat.id) === dernier.id) return;
+  derniersLusEnvoyes.set(etat.id, dernier.id);
+  appel("POST", `/sessions/${etat.id}/lu`, { tour: dernier.id })
+    .then(() => {
+      const s = derniereListeSessions.find((x) => x.id === etat.id);
+      if (s && (s.etat === "nouvelle" || s.etat === "echec")) relireEtatsEnFond();
+    })
+    .catch(() => derniersLusEnvoyes.delete(etat.id));
+}
 
 function chargerSessions() {
   return tenter(async () => {
@@ -523,14 +642,13 @@ function renommerSession(id) {
 // Le niveau ne vaut que pour la session ouverte ; un refus du serveur remet
 // le choix affiché sur le niveau réel, au lieu de laisser croire qu'il a pris.
 // Le niveau, ligne du « + » (2026-12-13) : la liste native reste la source
-// (cachée) ; la ligne dit sa valeur, ses cinq choix la règlent.
+// (cachée) ; la ligne dit sa valeur, ses trois choix la règlent.
 function majLigneNiveau() {
   const choix = document.getElementById("choix-niveau");
   const titre = document.getElementById("titre-niveau");
   if (!choix || !titre) return;
   // Une table plutôt que `choix.options` : le DOM simulé des tests ne les parcourt pas.
-  const libelles = { prudent: "Prudent", confiance: "Confiance", autonome: "Autonome",
-                     "sorties assumées": "Sorties assumées", dangereux: "Dangereux" };
+  const libelles = { prudent: "Prudent", confiance: "Confiance", autonome: "Autonome" };
   document.getElementById("valeur-niveau").textContent = libelles[choix.value] || "";
   titre.disabled = choix.disabled;
   const liste = document.getElementById("liste-niveau");
@@ -559,24 +677,7 @@ document.getElementById("choix-niveau").onchange = (e) => {
   if (!id) return;
   tenter(async () => {
     try {
-      const corps = { niveau: e.target.value };
-      if (e.target.value === "dangereux") {
-        // Une confirmation écrite, pas un clic : le niveau accorde d'office
-        // ce qui sort du coffre.
-        const mot = prompt("Le niveau Dangereux accorde d'office la lecture et l'écriture HORS du coffre, et toutes les commandes — y compris une commande qui lirait un secret (cat ~/.ssh/…). Seules les demandes de lecture d'un fichier secret nommé restent refusées.\n\nÉcrivez « dangereux » pour confirmer :");
-        if (mot === null) return;
-        corps.confirmation = mot.trim().toLowerCase();
-      }
-      if (e.target.value === "sorties assumées") {
-        // Même geste écrit que Dangereux : le cran enlève toute carte pendant
-        // deux heures, l'utilisateur assumant que les sorties partent chez le
-        // fournisseur du modèle. Seuls les secrets restent refusés ou masqués.
-        const mot = prompt("Le cran « sorties assumées » enlève toute demande de validation pendant deux heures — écritures, commandes et accès à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. Seuls les secrets restent refusés ou masqués, et l'agent en lecture seule n'écrit pas pour autant.\n\nÉcrivez « sorties assumées » pour confirmer :");
-        if (mot === null) return;
-        // Comme le serveur le juge : insensible à la casse et aux espaces.
-        corps.confirmation = mot.trim().toLowerCase().replace(/\s+/g, " ");
-      }
-      await appel("POST", `/sessions/${id}/niveau`, corps);
+      await appel("POST", `/sessions/${id}/niveau`, { niveau: e.target.value });
     } finally {
       e.target.blur();
       await rafraichir();
@@ -595,6 +696,7 @@ function supprimerSession(id) {
     await appel("POST", `/sessions/${id}/suppression`, {});
     oublierPlis(id);
     if (id === idSessionCourante) {
+      demandeDeFlux += 1;
       if (source) { source.close(); source = null; }
       // La conversation disparaît : son filet n'a plus rien à relire.
       rangerLeFilet();
@@ -808,121 +910,6 @@ document.getElementById("bouton-creer").onclick = () => {
 // L'envoi d'une tâche. Le champ ne se vide **qu'ici**, après un envoi accepté :
 // c'est la ligne qui a coûté un tour de travail, quand elle s'exécutait après un
 // refus — on perdait ce qu'on venait d'écrire, sans un mot d'explication.
-// M1b : la boucle d'équipe. Le serveur tient l'état (`etat.boucle`) ; la page
-// ne fait que le montrer et poser les trois décisions de la revue du plan.
-const PHASES_BOUCLE = {
-  plan: "Boucle d'équipe : le gestionnaire rédige le plan…",
-  revue: "Boucle d'équipe : le plan attend ton accord. Rien ne part vers l'équipe avant.",
-  en_cours: "Boucle d'équipe en cours — tu peux seulement l'arrêter.",
-  finie: "Boucle d'équipe finie : la demande est satisfaite.",
-  arretee: "Boucle d'équipe arrêtée",
-  abandonnee: "Boucle d'équipe abandonnée",
-  suspendue: "Boucle d'équipe suspendue — l'interface a redémarré ; le carnet garde où elle en était",
-};
-
-function rendreBoucle(etat) {
-  const boucle = etat && etat.boucle;
-  // Même règle que le serveur : au moins un membre autre que l'agent de la session.
-  const equipe = !!(etat && etat.equipe && (etat.equipe.agents || []).some((a) => a.agent && a.agent !== etat.agent));
-  const phase = boucle ? boucle.phase : "";
-  const ouverte = ["plan", "revue", "en_cours", "suspendue"].includes(phase);
-  const bilan = etat && etat.bilan_en_attente;
-  document.getElementById("boucle").hidden = !equipe && !boucle && !bilan;
-  // M1b-4 : le bilan attend la personne — montré, puis écrit ou refusé.
-  for (const id of ["bilan-attente", "bilan-ecrire", "bilan-refuser"]) document.getElementById(id).hidden = !bilan;
-  const texteBilan = document.getElementById("bilan-texte");
-  texteBilan.hidden = !bilan;
-  texteBilan.textContent = bilan || "";
-  let texte = boucle ? (PHASES_BOUCLE[phase] || phase) : "Conversation d'équipe : tu peux confier la demande écrite ci-dessous à l'équipe (plan, accord, puis tours).";
-  if (boucle && boucle.cause) texte += ` — ${boucle.cause}`;
-  // M2-2 : un plan refait après un blocage le dit, avec sa cause.
-  if (boucle && boucle.remises && ["plan", "revue"].includes(phase)) {
-    texte += ` Remise à zéro n°${boucle.remises} : ${boucle.blocage || "blocage"} ; les membres repartent d'un contexte vierge.`;
-  }
-  if (boucle && (phase === "en_cours" || phase === "finie" || phase === "arretee")) {
-    texte += ` (tours de membres : ${boucle.tours || 0})`;
-  }
-  document.getElementById("boucle-etat").textContent = texte;
-  const plan = document.getElementById("boucle-plan");
-  plan.hidden = !(boucle && boucle.plan);
-  plan.textContent = boucle ? boucle.plan || "" : "";
-  const enRevue = phase === "revue";
-  for (const id of ["boucle-remarques", "boucle-approuver", "boucle-reviser", "boucle-abandonner"]) {
-    document.getElementById(id).hidden = !enRevue;
-  }
-  document.getElementById("boucle-ouvrir").hidden = !equipe || ouverte;
-  for (const id of ["boucle-reprendre", "boucle-laisser"]) document.getElementById(id).hidden = phase !== "suspendue";
-  // Boucle ouverte : on n'envoie rien d'autre dans le fil (arrêter seulement).
-  // Recalculé à chaque rendu, pour se rouvrir dès que la boucle se ferme.
-  document.getElementById("bouton-lancer").disabled = ouverte;
-}
-
-function deciderPlan(decision) {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    const remarques = document.getElementById("boucle-remarques");
-    await appel("POST", `/sessions/${idSessionCourante}/revue`, { decision, remarques: remarques.value });
-    remarques.value = "";
-    await rafraichir();
-  });
-}
-
-// Le bilan ne s'écrit qu'après lecture de son preview : l'aperçu rend le diff
-// et l'empreinte du carnet, que l'écriture rend au serveur.
-async function apercuDuBilan() {
-  try {
-    return await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "apercu" });
-  } catch (e) {
-    if (e instanceof Refus && e.code === "sans_bilan") return null; // rien n'attend
-    throw e;
-  }
-}
-
-document.getElementById("bilan-ecrire").onclick = () => {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    const apercu = await apercuDuBilan();
-    if (!apercu) { await rafraichir(); return; }
-    if (!confirm(`Écrire ce bilan à la fin du carnet ?\n\n${apercu.diff}`)) return;
-    await appel("POST", `/sessions/${idSessionCourante}/bilan`,
-      { decision: "ecrire", empreinte: apercu.empreinte, empreinte_texte: apercu.empreinte_texte });
-    await rafraichir();
-  });
-};
-
-document.getElementById("bilan-refuser").onclick = () => {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    await appel("POST", `/sessions/${idSessionCourante}/bilan`, { decision: "refuser" });
-    await rafraichir();
-  });
-};
-
-function trancherSuspendue(decision) {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    await appel("POST", `/sessions/${idSessionCourante}/reprise`, { decision });
-    await rafraichir();
-  });
-}
-
-document.getElementById("boucle-reprendre").onclick = () => trancherSuspendue("reprendre");
-document.getElementById("boucle-laisser").onclick = () => trancherSuspendue("abandonner");
-
-document.getElementById("boucle-approuver").onclick = () => deciderPlan("approuver");
-document.getElementById("boucle-reviser").onclick = () => deciderPlan("reviser");
-document.getElementById("boucle-abandonner").onclick = () => deciderPlan("abandonner");
-document.getElementById("boucle-ouvrir").onclick = () => {
-  return tenter(async () => {
-    if (!idSessionCourante) return;
-    const saisie = document.getElementById("instruction");
-    await appel("POST", `/sessions/${idSessionCourante}/boucle`, { demande: saisie.value });
-    saisie.value = "";
-    if (typeof Event === "function") saisie.dispatchEvent(new Event("input"));
-    await rafraichir();
-  });
-};
-
 // Phase 29 (US-86) : « Arrêter » ne vit que pendant un tour — il suit le fil.
 function suivreArret(etat) {
   const bouton = document.getElementById("bouton-arreter");

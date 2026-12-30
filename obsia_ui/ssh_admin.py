@@ -1,11 +1,12 @@
 """Le pont `admin` (2026-11-24, décision de l'utilisateur) — ssh par le relais.
 
 Une version cochée « accès distant » (`versions._acces_distant`) lance ssh,
-scp et rsync vers les machines du homelab **sans carte**, depuis le bac du
-harnais. Ce module tient ce qui rend cela possible sans rien ouvrir d'autre :
+scp et rsync vers les machines du homelab depuis le bac du harnais. Depuis le
+2026-12-27 (P2), la case n'ôte plus les cartes : une par machine consultée, une par
+modification, comme pour tout agent (`lecture_distante`). Ce module tient ce qui rend cela possible sans rien ouvrir d'autre :
 
-- **un agent ssh propre à l'interface** (`ssh-agent -a`), démarré avec elle,
-  chargé des clés que `~/.ssh/config` nomme (`IdentityFile`). Le bac reçoit sa
+- **un agent ssh propre à l'interface** (`ssh-agent -a`), démarré à la première
+  commande qui en a besoin et arrêté avec elle, même tuée net ; chargé des clés que `~/.ssh/config` nomme (`IdentityFile`). Le bac reçoit sa
   socket, jamais les fichiers de clés : le modèle *utilise* les clés, il ne
   les *lit* pas ;
 - **la liste du pont `admin`** : les `HostName` (et `Port`) de `~/.ssh/config`,
@@ -22,16 +23,19 @@ machine a été jointe, et quand. Bibliothèque standard seule.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import signal
 import subprocess
 import threading
+import time
 from typing import Optional
 
 from . import relais as module_relais
 
 PONT = "admin"
+CONFIG_SSH = os.path.expanduser("~/.ssh/config")
 
 #: Le client de proxy, exécuté par ssh dans le bac : un tunnel CONNECT vers le
 #: transféreur du relais, puis la copie des octets dans les deux sens.
@@ -118,10 +122,11 @@ class AgentAdmin:
 
     def __init__(self, dossier: str, config_ssh: str = "") -> None:
         self.dossier = os.path.abspath(dossier)
-        self.config_ssh = config_ssh or os.path.expanduser("~/.ssh/config")
+        self.config_ssh = config_ssh or CONFIG_SSH
         self.socket = os.path.join(self.dossier, "agent.sock")
         self.dossier_bac = os.path.join(self.dossier, "bac")
         self._pid = 0
+        self._lien: Optional[subprocess.Popen] = None
         self.raison = ""
         #: Les clés publiques **effectivement chargées** au démarrage
         #: (relecture n°3) : une clé à phrase de passe qui ne se charge pas
@@ -151,15 +156,22 @@ class AgentAdmin:
             return
         os.makedirs(self.dossier, mode=0o700, exist_ok=True)
         os.chmod(self.dossier, 0o700)
+        self._couper()  # sa socket a pu disparaître sans lui
         try:
             os.unlink(self.socket)  # un restant, ou l'agent qui vient d'être relancé
         except FileNotFoundError:
             pass
-        sortie = subprocess.run([agent, "-a", self.socket, "-s"], capture_output=True, text=True)
-        for morceau in sortie.stdout.replace(";", "\n").splitlines():
-            if morceau.strip().startswith("SSH_AGENT_PID="):
-                self._pid = int(morceau.split("=", 1)[1])
+        # L'agent vit autant que sa commande, et elle autant que ce tube : le serveur
+        # tué, le tube se ferme et l'agent s'arrête, sans garder les clés.
+        self._lien = subprocess.Popen(
+            [agent, "-a", self.socket, "/bin/sh", "-c", 'echo "$SSH_AGENT_PID"; exec cat >/dev/null'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            start_new_session=True)
+        with self._lien.stdout as dit:
+            pid = dit.readline().strip()
+        self._pid = int(pid) if pid.isdigit() else 0
         if not self._pid:
+            self._couper()
             self.raison = "ssh-agent n'a pas démarré"
             return
         cles = []
@@ -201,17 +213,6 @@ class AgentAdmin:
                     f"Include {reelle}\n")
         os.chmod(config, 0o600)
 
-    @property
-    def destinations(self) -> tuple:
-        """Ce qu'une commande peut nommer comme machine : les alias de
-        `~/.ssh/config` (sans motif) et leurs `HostName`."""
-        noms = []
-        for b in lire_config(self.config_ssh):
-            for nom in [*b["alias"].split(), b["hostname"]]:
-                if nom and not any(c in nom for c in "*?%!") and nom not in noms:
-                    noms.append(nom)
-        return tuple(noms)
-
     def recharger_si_vide(self) -> None:
         """Un processus du bac peut vider l'agent, y glisser une autre clé ou
         le verrouiller (relectures de #280). Avant chaque commande d'une
@@ -233,11 +234,7 @@ class AgentAdmin:
                     return
             except subprocess.TimeoutExpired:
                 pass
-            try:
-                os.kill(self._pid, signal.SIGTERM)
-            except OSError:
-                pass
-            self._pid = 0
+            self._couper()
             module_relais.retirer_pont(PONT)  # `demarrer` le redéclare : compté une fois
             self._demarrer()
 
@@ -267,29 +264,54 @@ class AgentAdmin:
                     murs += ["--ro-bind", publique, publique]
         return murs
 
-    def arreter(self) -> None:
-        if self._pid:
+    def _couper(self) -> None:
+        """Arrête l'agent et attend sa fin : en partant il efface sa socket, qui
+        serait sinon celle de son remplaçant."""
+        pid, self._pid = self._pid, 0
+        lien, self._lien = self._lien, None
+        with contextlib.suppress(OSError):
+            if pid:
+                os.kill(pid, signal.SIGTERM)
+        if lien is not None:
+            with contextlib.suppress(OSError):
+                lien.stdin.close()
             try:
-                os.kill(self._pid, signal.SIGTERM)
+                lien.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                lien.kill()
+                lien.wait()
+        limite = time.monotonic() + 2
+        while pid and time.monotonic() < limite:
+            try:
+                os.kill(pid, 0)
             except OSError:
-                pass
-            self._pid = 0
-        module_relais.retirer_pont(PONT)
+                return
+            time.sleep(0.02)
+
+    def arreter(self) -> None:
+        with self._verrou:
+            self._couper()
+            module_relais.retirer_pont(PONT)
 
 
-#: L'agent de l'instance, posé par `construire_serveur` ; `None` sans pont admin.
+#: L'agent de l'instance, préparé par `construire_serveur` ; `None` sans serveur.
 _AGENT: Optional[AgentAdmin] = None
 
 
 def demarrer(dossier: str, config_ssh: str = "") -> AgentAdmin:
+    """Prépare l'agent sans charger aucune clé : `agent` le lance au premier besoin."""
     global _AGENT
     _AGENT = AgentAdmin(dossier, config_ssh)
-    _AGENT.demarrer()
     return _AGENT
 
 
 def agent() -> Optional[AgentAdmin]:
-    return _AGENT if _AGENT is not None and _AGENT.disponible else None
+    """L'agent, lancé s'il ne l'est pas ; `None` s'il ne peut pas l'être."""
+    tenu = _AGENT
+    if tenu is None:
+        return None
+    tenu.demarrer()
+    return tenu if tenu.disponible else None
 
 
 def arreter() -> None:

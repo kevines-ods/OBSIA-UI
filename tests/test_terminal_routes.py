@@ -79,10 +79,12 @@ def main():
 
     def requete(methode, chemin, corps=None, avec_jeton=True):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        url = f"{chemin}{'&' if '?' in chemin else '?'}token={jeton}" if avec_jeton else chemin
         donnees = json.dumps(corps).encode("utf-8") if corps is not None else None
         entetes = {"Content-Type": "application/json"} if donnees else {}
-        conn.request(methode, url, body=donnees, headers=entetes)
+        # Jeton en en-tête : le flux refuse le jeton dans l'URL (2026-12-16).
+        if avec_jeton:
+            entetes["Authorization"] = f"Bearer {jeton}"
+        conn.request(methode, chemin, body=donnees, headers=entetes)
         reponse = conn.getresponse()
         brut = reponse.read()
         conn.close()
@@ -94,7 +96,7 @@ def main():
 
     def ouvrir_flux(depuis=0):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        conn.request("GET", f"/terminal/sortie?depuis={depuis}&token={jeton}")
+        conn.request("GET", f"/terminal/sortie?depuis={depuis}", headers={"Authorization": f"Bearer {jeton}"})
         reponse = conn.getresponse()
         flux_ouverts.append((conn, reponse))
         return reponse

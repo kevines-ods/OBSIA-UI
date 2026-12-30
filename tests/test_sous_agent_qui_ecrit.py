@@ -22,10 +22,14 @@ import http.client
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
 import time
+
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -77,10 +81,15 @@ def main():
     binaires = os.path.join(racine, "bin")
     evenements = os.path.join(racine, "evenements.jsonl")
     journal = os.path.join(racine, "journal.jsonl")
-    # T3a : le témoin vit dans une zone d'écriture du contrat (§7.3) —
-    # `EN-VRAC/` ; écrire ailleurs dans le coffre doit être refusé.
-    dossier_ecrivain = os.path.join(coffre, "EN-VRAC", "ecrivain")
-    temoin_ecrit = os.path.join(dossier_ecrivain, "ecrit-par-sous-agent.md")
+    # O2 : un sous-agent n'écrit que dans un worktree de son agent.
+    dossier_ecrivain = os.path.join(racine, "worktrees", "visionnaire-essai")
+    # Celui du projet de la conversation, hors du dossier réglé (2026-12-27).
+    depot, du_projet = os.path.join(coffre, "PROJETS", "appli", "code"), os.path.join(racine, "appli", "visionnaire-essai")
+    for args in (["init", "-q", depot],
+                 ["-C", depot, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "d"],
+                 ["-C", depot, "worktree", "add", "-q", "-b", "essai", du_projet]):
+        subprocess.run(["git", *args], check=True, capture_output=True)
+    temoin_ecrit = os.path.join(du_projet, "ecrit-par-sous-agent.md")
     agents = os.path.join(coffre, "OBSIA", "IA", "agents")
     fiches = os.path.join(coffre, "OBSIA", "IA", "MCP")
     for d in (agents, fiches, donnees, binaires, os.path.join(coffre, "notes"),
@@ -104,6 +113,8 @@ def main():
         f.write(f"---\nname: assistant\ndescription: assistant\nread_only: false\nmcp:\n  - {OUTIL}\n  - alpha\n---\n\nFICHE-ASSISTANT-31.\n")
     with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp:\n  - alpha\n---\n\nFICHE-VISIONNAIRE-42.\n")
+    with open(os.path.join(agents, "contradicteur.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: contradicteur\ndescription: relit\nread_only: true\nmcp: []\n---\n\nFICHE.\n")
     with open(os.path.join(fiches, f"{OUTIL}.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nkind: mcp\nname: {OUTIL}\ndescription: sous-agent\ntransport: http\npermission: elevated\n---\n")
     with open(os.path.join(fiches, "alpha.md"), "w", encoding="utf-8") as f:
@@ -121,6 +132,7 @@ def main():
 
     os.environ.update({
         "OBSIA_UI_TOKEN": "jeton-b2", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees, "HOME": racine,
         "PATH": binaires + os.pathsep + "/usr/bin:/bin",
     })
@@ -285,9 +297,9 @@ def main():
         # du scénario 1 y resterait — le scénario 2 partirait avec les
         # arguments du scénario 1.
         vider()
-        _, s2 = appel("POST", "/sessions", {"version": v_app["id"]})
+        _, s2 = appel("POST", "/sessions", {"version": v_app["id"], "projet": "appli"})
         os.environ["FAKE_ACP_SOUS_ECRIT"] = temoin_ecrit  # le faux sous-agent demande à écrire
-        poser_appel({"tache": "Écris un compte rendu dans le coffre.", "chemins": ["EN-VRAC/"], "version": "écrivain"})
+        poser_appel({"tache": "Écris le témoin.", "chemins": [], "version": "écrivain"})
         lancer_tour(s2["id"])
         t = attendre(s2["id"], lambda t: carte(t).get("statut") == "proposee")
         c = carte(t)
@@ -372,20 +384,44 @@ def main():
         verifier("un agent qui n'offre qu'un accord de session est refusé, même en zone autorisée",
                  not os.path.exists(sans_once), f"{sans_once} existe !")
 
-        # T3a — dans le coffre, mais hors des zones d'écriture du contrat
-        # (§7.3) : la permission refuse aussi. C'est la différence avec avant,
-        # où « dans le coffre » suffisait.
-        hors_zone = os.path.join(coffre, "notes", "ecrit-hors-zone.md")
+        # P3 — un agent en lecture seule n'écrit jamais sans carte, même en Autonome.
+        for nom, agent, avec_carte in (("relecteur-autonome", "contradicteur", True),
+                                       ("ecrivain-autonome", "visionnaire", False)):
+            cible = os.path.join(racine, "worktrees", f"{agent}-essai", f"{nom}.md")
+            os.makedirs(os.path.dirname(cible), exist_ok=True)
+            appel("POST", "/versions", {"nom": nom, "agent": agent, "outil": "acp:opencode", "modele": "",
+                                        "niveau": "autonome", "catalogue": "sous-agent"})
+            vider()
+            _, s5 = appel("POST", "/sessions", {"version": v_app["id"]})
+            os.environ["FAKE_ACP_SOUS_ECRIT"] = cible
+            poser_appel({"tache": "Écris.", "chemins": [], "version": nom})
+            lancer_tour(s5["id"])
+            t = attendre(s5["id"], lambda t: carte(t).get("statut") == "proposee")
+            decider(s5["id"], t, {"decision": "valider"})
+            t = attendre(s5["id"], lambda t: carte(t).get("statut") == "termine"
+                         or any(e.get("etat") == "attente" for e in carte(t).get("ecritures") or []), essais=400)
+            attentes = [e for e in carte(t).get("ecritures") or [] if e.get("etat") == "attente"]
+            verifier(f"{agent} en Autonome : {'une carte avant' if avec_carte else 'aucune carte pour'} d'écrire",
+                     bool(attentes) == avec_carte, json.dumps(carte(t), ensure_ascii=False)[:400])
+            for e in attentes:
+                appel("POST", f"/sessions/{s5['id']}/sous-agent/{carte(t)['id']}/ecritures/{e['id']}", {"accorde": False})
+            attendre(s5["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
+            os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
+            verifier(f"{agent} : {'refusée' if avec_carte else 'le fichier est écrit'}",
+                     os.path.exists(cible) is not avec_carte)
+
+        # O2 — dans le coffre, EN-VRAC/ compris : la permission refuse aussi.
+        hors_zone = os.path.join(coffre, "EN-VRAC", "ecrit-hors-zone.md")
         vider()
         _, s3 = appel("POST", "/sessions", {"version": v_app["id"]})
         os.environ["FAKE_ACP_SOUS_ECRIT"] = hors_zone
-        poser_appel({"tache": "Écris dans les notes.", "chemins": [], "version": "écrivain"})
+        poser_appel({"tache": "Écris dans EN-VRAC.", "chemins": [], "version": "écrivain"})
         lancer_tour(s3["id"])
         t = attendre(s3["id"], lambda t: carte(t).get("statut") == "proposee")
         decider(s3["id"], t, {"decision": "valider"})
         attendre(s3["id"], lambda t: carte(t).get("statut") == "termine", essais=400)
         os.environ.pop("FAKE_ACP_SOUS_ECRIT", None)
-        verifier("même de niveau confiance, une cible dans le coffre mais hors zone §7.3 est refusée",
+        verifier("même de niveau confiance, une cible dans EN-VRAC/ est refusée",
                  not os.path.exists(hors_zone), f"{hors_zone} existe !")
 
         # ================================================================
@@ -424,11 +460,10 @@ def main():
         # écriture de contenu. Hors de là, elle n'écrit rien.
         empreinte_apres = empreinte(coffre)
         nouveaux = set(empreinte_apres) - set(empreinte_avant)
-        attendus = {os.path.relpath(temoin_ecrit, coffre)}
         hors_maintenance = {f for f in nouveaux if not f.startswith("_MAINTENANCE" + os.sep)}
-        verifier("l'interface n'écrit dans le coffre que son témoin, dans _MAINTENANCE/ "
-                 "(le contenu, lui, est écrit par le sous-agent)",
-                 hors_maintenance == attendus or len(nouveaux) == 0,
+        verifier("l'interface n'écrit dans le coffre que son témoin, dans _MAINTENANCE/, "
+                 "et le sous-agent rien",
+                 not hors_maintenance,
                  f"nouveaux fichiers: {nouveaux}")
         # Les fichiers originaux sont intacts
         modifies = [f for f in empreinte_avant if empreinte_apres.get(f) != empreinte_avant[f]]

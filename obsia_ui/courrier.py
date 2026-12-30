@@ -49,7 +49,7 @@ ARCHIVE = ("MEMOIRES", "courrier")
 LONGUEUR_SUJET = 120
 LONGUEUR_CORPS = 8000
 
-#: Les trois clés que le bloc porte, et le séparateur qui ouvre le corps.
+#: Les clés que le bloc peut porter (une adresse sur deux suffit), et le séparateur qui ouvre le corps.
 CLES = ("pour", "projet", "sujet")
 SEPARATEUR = "---"
 #: Le bloc se lit comme un bloc de code (règle de CommonMark) : il s'ouvre sur
@@ -75,7 +75,7 @@ REFUS = {
     "sans_separateur": "le bloc `message` n'a pas de ligne `---` : le corps du message ne commence nulle part.",
     "de_dans_le_bloc": "`de:` ne s'écrit pas dans le bloc : l'interface le pose depuis la conversation.",
     "cle_inconnue": "le bloc `message` porte une clé que cette tranche ne lit pas.",
-    "cle_manquante": "le bloc `message` lui manque une clé : il en faut trois (`pour:`, `projet:`, `sujet:`).",
+    "cle_manquante": "il manque la ligne `sujet:` au bloc `message`.",
     "adresses_vides": "`pour:` et `projet:` sont vides : ce message ne vise personne et ne se range nulle part.",
     "sujet_vide": "le sujet est vide : un message sans sujet ne se retrouve pas.",
     "pour_inconnu": "`pour:` ne nomme aucun agent du coffre.",
@@ -110,8 +110,9 @@ def _slug(texte):
     return propre[:LONGUEUR_SLUG] or "message"
 
 
-def extraire(texte):
+def extraire(texte, motif=MOTIF_OUVERTURE):
     """Retire les blocs `message` du texte du tour, et les rend dans l'ordre.
+    `motif` : l'ouverture d'un autre bloc de même forme (`carte_tache`).
 
     Le texte rendu est celui que le fil affiche : la carte remplace le bloc,
     qui n'a pas à être relu en clair sous la bulle de l'agent.
@@ -127,7 +128,7 @@ def extraire(texte):
     lignes = (texte or "").splitlines()
     blocs, gardees, i = [], [], 0
     while i < len(lignes):
-        ouverture = MOTIF_OUVERTURE.match(lignes[i])
+        ouverture = motif.match(lignes[i])
         if ouverture is None:
             gardees.append(lignes[i])
             i += 1
@@ -251,10 +252,10 @@ def _permis(coffre, champs, autres, corps, de, quand, refuser_de=True):
     inconnues = [cle for cle in autres if cle and cle != "de"]
     if inconnues:
         return _refus("cle_inconnue", f"`{inconnues[0]}:`"), None
-    manquantes = [cle for cle in CLES if cle not in champs]
-    if manquantes:
-        return _refus("cle_manquante", f"`{manquantes[0]}:`"), None
-    pour, projet, sujet = champs["pour"], champs["projet"], champs["sujet"]
+    if "sujet" not in champs:
+        return _refus("cle_manquante"), None
+    # Les deux adresses sont facultatives (annexe) : absente vaut vide.
+    pour, projet, sujet = champs.get("pour", ""), champs.get("projet", ""), champs["sujet"]
     if not pour and not projet:
         return _refus("adresses_vides"), None
     if not sujet:

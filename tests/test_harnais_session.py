@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -95,8 +97,8 @@ def requete(methode, url, corps=None):
         return exc.code, json.loads(exc.read())
 
 
-def tour(base, id_version, instruction, pendant=None):
-    _, s = requete("POST", f"{base}/sessions", {"version": id_version})
+def tour(base, id_version, instruction, pendant=None, **plus):
+    _, s = requete("POST", f"{base}/sessions", {"version": id_version, **plus})
     requete("POST", f"{base}/sessions/{s['id']}/tours", {"instruction": instruction})
     if pendant:
         pendant(s["id"])
@@ -116,6 +118,15 @@ with open(os.path.join(temp, "OBSIA", "IA", "agents", "assistant.md"), "w", enco
 os.makedirs(os.path.join(temp, "PROJETS", "demo"))
 with open(os.path.join(temp, "PROJETS", "demo", "demo — résumé.md"), "w", encoding="utf-8") as f:
     f.write("Le fruit du jour est la banane. ghp_A1b2C3d4E5f6G7h8I9j0KlMnOpQr")
+
+# Le projet « demo » a son dépôt, et un worktree hors du coffre.
+depot = os.path.join(temp, "PROJETS", "demo", "code")
+hors_coffre = tempfile.mkdtemp(prefix="obsia-harnais-wt-", dir="/var/tmp")
+du_projet = os.path.join(hors_coffre, "assistant-essai")
+for args in (["init", "-q", depot],
+             ["-C", depot, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "d"],
+             ["-C", depot, "worktree", "add", "-q", "-b", "essai", du_projet]):
+    subprocess.run(["git", *args], check=True, capture_output=True)
 
 modele = HTTPServer(("127.0.0.1", 0), FauxModele)
 threading.Thread(target=modele.serve_forever, daemon=True).start()
@@ -210,10 +221,10 @@ def refuser_la_demande(id_session, dernier):
 vrai_juge = module_sessions.modele_local
 module_sessions.modele_local = lambda config, fournisseur: False
 try:
-    t = tour(base, autonome["id"], "Lance touch distant.txt", pendant=attendre_puis(refuser_la_demande))
+    t = tour(base, autonome["id"], "Lance git push -f; touch distant.txt", pendant=attendre_puis(refuser_la_demande))
 finally:
     module_sessions.modele_local = vrai_juge
-verifier("distant, Autonome : la commande se demande ; refusée, rien ne tourne",
+verifier("distant, Autonome : une action importante se demande ; refusée, rien ne tourne",
          (t.get("permission") or {}).get("statut") == "refusee" and not os.path.exists(os.path.join(temp, "distant.txt")),
          t.get("permission"))
 
@@ -223,6 +234,19 @@ t = tour(base, autonome["id"], "Lance ssh -V; touch local-ssh.txt", pendant=atte
 verifier("local, Autonome : ssh se demande ; refusée, rien ne tourne",
          (t.get("permission") or {}).get("statut") == "refusee" and not os.path.exists(os.path.join(temp, "local-ssh.txt")),
          t.get("permission"))
+
+
+os.makedirs(os.path.join(du_projet, ".github"))
+with open(os.path.join(du_projet, ".cache-secret"), "w", encoding="utf-8") as f:
+    f.write("MOTIF caché")
+for projet, attendu in (({"projet": "demo"}, True), ({}, False)):
+    cible = os.path.join(du_projet, ".github", f"essai-{attendu}.yml")
+    t = tour(base, autonome["id"], f"Écris {cible}", **projet)
+    verifier(f"{'conversation du projet' if attendu else 'sans projet'} : ecrire dans un dossier caché de son worktree, {attendu}",
+             os.path.exists(cible) == attendu and (t.get("permission") or {}).get("statut") != "en_attente", t.get("reponse"))
+t = tour(base, autonome["id"], f"Lance grep -r MOTIF {du_projet}; echo fin", projet="demo")
+verifier("… une recherche dans ce worktree saute les fichiers cachés",
+         "fin" in (t.get("reponse") or "") and "MOTIF caché" not in (t.get("reponse") or ""), t.get("reponse"))
 
 
 def arreter_la_commande(id_session, dernier):
@@ -256,12 +280,32 @@ verifier("au plafond (appels tous différents), le tour s'arrête, se marque et 
          (t.get("plafond_harnais"), len(t.get("appels_harnais") or [])))
 verifier("… la réponse liste les appels faits", "Appels faits (25)" in (t.get("reponse") or ""), (t.get("reponse") or "")[-200:])
 
+# Accès par dossier (2026-12-26) : la règle vaut dès l'appel suivant, sans redémarrer.
+demo = os.path.join(temp, "PROJETS", "demo")
+regle = {"PROJETS/demo": {"defaut": "cache", "obsia-admin": "ecrit", "inode": os.stat(demo).st_ino}}
+with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+    json.dump({"regles": regle}, f)
+for quoi, instruction in (("lire", "Lis la note de démo."), ("terminal", "Lance cat PROJETS/demo/*; echo fini"),
+                          ("ecrire", "Écris PROJETS/demo/reserve.md")):
+    t = tour(base, autonome["id"], instruction)
+    reponse = t.get("reponse") or ""
+    verifier(f"note réservée : {quoi} ne la rend pas à la conversation",
+             "banane" not in reponse and ("Refusé" in reponse or "fini" in reponse)
+             and not os.path.exists(os.path.join(demo, "reserve.md")), reponse)
+with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+    json.dump({"regles": {"PROJETS/parti": regle["PROJETS/demo"]}}, f)
+t = tour(base, autonome["id"], "Lis la note de démo.")
+verifier("règle sans son dossier : refus qui la nomme", "PROJETS/parti" in (t.get("reponse") or "")
+         and "banane" not in (t.get("reponse") or ""), t.get("reponse"))
+os.unlink(os.path.join(donnees, "acces.json"))
+
 corps_recus.clear()
 t = tour(base, decochee["id"], "Bonjour.")
 verifier("une version décochée n'envoie aucun outil", corps_recus and "tools" not in corps_recus[0], list(corps_recus[0]) if corps_recus else None)
 
 srv.shutdown()
 modele.shutdown()
+shutil.rmtree(hors_coffre)
 print()
 print("Toutes les vérifications passent." if not echecs else f"{echecs} échec(s).")
 sys.exit(1 if echecs else 0)

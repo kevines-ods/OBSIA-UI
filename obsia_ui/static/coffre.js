@@ -55,14 +55,31 @@ function ouvrirChantier(carnet) {
   });
 }
 
+// O1 (US-112) : un carnet dont l'agent n'est pas dans l'équipe du projet s'ouvre
+// sur la version par défaut, et le fil le dit. Retenu par conversation, le temps
+// de la page : c'est un avis à l'ouverture, pas un état de la conversation.
+const originesDeVersion = new Map();
+function retenirOrigine(session) {
+  const o = session.origine_version;
+  if (!o || o.source === "equipe") return;
+  originesDeVersion.set(session.id, `${o.raison} ${o.version ? `Conversation ouverte sur sa version par défaut, « ${o.version} ».` : "Aucune version par défaut : conversation ouverte sur le modèle du serveur."}`);
+}
+function mentionDeVersion(etat) {
+  const mention = etat && originesDeVersion.get(etat.id);
+  return mention ? `<div class="rattachement origine-version" role="note">${echapper(mention)}</div>` : "";
+}
+
 async function ouvrirChantierSansVerrou(carnet) {
   const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
   const session = await appel("POST", "/sessions", { chantier: carnet });
+  retenirOrigine(session);
   document.getElementById("nouvelle-session").style.display = "none";
   document.getElementById("chantiers").style.display = "none";
   await chargerSessions();
   choisirSession(session.id);
-  await envoyerAmorce(session.id, frais.amorce);
+  // M3 (US-104) : un carnet qui a déjà sa conversation y ramène — rien ne s'y
+  // envoie, l'amorce n'est que le premier message d'une conversation neuve.
+  if (!session.existante) await envoyerAmorce(session.id, frais.amorce);
 }
 
 // Le premier tour d'une conversation de chantier. S'il ne part pas, la
@@ -94,6 +111,8 @@ function lireCarnet(carnet) {
   // elle reste où la disposition l'a mise.
   const liste = moduleDe("chantiers");
   if (liste && !estPlace(liste) && document.getElementById("chantiers").style.display === "block") rangerModule(liste);
+  const projet = moduleDe("projet");
+  if (!estPlace(projet) && document.getElementById(projet.element).style.display === "block") rangerModule(projet);
   return ouvrirModule(module);
 }
 
@@ -143,10 +162,11 @@ function lancerDepuisCarnet(carnet, agent) {
     try {
       const frais = await appel("GET", "/chantiers/carnet?carnet=" + encodeURIComponent(carnet));
       const session = await appel("POST", "/sessions", agent ? { chantier: carnet, agent } : { chantier: carnet });
+      retenirOrigine(session);
       rangerModule(moduleDe("carnet"));
       await chargerSessions();
       choisirSession(session.id);
-      await envoyerAmorce(session.id, frais.amorce);
+      if (!session.existante) await envoyerAmorce(session.id, frais.amorce);
     } finally {
       if (bouton) bouton.disabled = false;
     }

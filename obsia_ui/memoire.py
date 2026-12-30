@@ -60,7 +60,7 @@ CONSIGNE_SANS_OUTILS = (
 CONSIGNE_CADRE = (
     " Cadre OBSIA-UI : l'interface accorde chaque appel d'outil, le soumet à la "
     "personne ou le refuse d'office selon le niveau ; les secrets (.ssh, .git, clés…) "
-    "sont refusés sauf au niveau Dangereux. Un refus dit son auteur : « par OBSIA-UI », "
+    "sont refusés. Un refus dit son auteur : « par OBSIA-UI », "
     "la personne, ou personne n'a répondu. Les commandes tournent dans un bac au "
     "dossier personnel jetable ; le réseau passe par un relais à liste blanche : un "
     "403 du proxy est un refus d'OBSIA-UI, pas une panne ; s'il dit « carte posée », "
@@ -314,49 +314,7 @@ def _tronquer(texte: str, borne: int) -> str:
     return coupe + "\n[…]"
 
 
-def historique_equipe(tours: Iterable, courant, agent: str) -> list[dict]:
-    """Tranche 2 (équipe par tickets) : l'historique d'un membre d'équipe.
-
-    - **ses propres tours, entiers, verbatim** (instruction + réponse) —
-      décision du cadrage : les consignes de l'utilisateur doivent survivre ;
-    - **les comptes rendus bornés des autres agents** ayant parlé avant lui :
-      statut (table `sous_agents.statut_du_tour`, posée en tranche 1) +
-      résumé tronqué à `RESUME_BORNE` — jamais leurs tours complets ;
-    - un tour encore en vol n'est pas transmis.
-    """
-    from . import sous_agents  # import local : sous_agents dépend du magasin, pas de memoire
-
-    messages = []
-    for tour in tours:
-        if tour is courant:
-            break
-        if not tour.agent or tour.agent == agent:
-            if not tour.termine or tour.erreur or not tour.reponse:
-                continue
-            messages.append({"role": "user", "content": tour.instruction})
-            messages.append({"role": "assistant", "content": tour.reponse})
-        else:
-            if not tour.termine:
-                continue  # en vol : rien à transmettre
-            statut = sous_agents.statut_du_tour(tour)
-            reponse = tour.reponse or ""
-            if len(reponse) > RESUME_BORNE:
-                # tête + queue : la fin porte souvent chemins et non-vérifié
-                resume = (_tronquer(reponse, RESUME_TETE)
-                          + "\n[… …]\n"
-                          + _tronquer(reponse[-(RESUME_BORNE - RESUME_TETE):], RESUME_BORNE - RESUME_TETE))
-            else:
-                resume = reponse
-            if tour.erreur:
-                resume = (resume + "\n" if resume else "") + f"[erreur : {tour.erreur}]"
-            messages.append({"role": "user", "content": (
-                f"[Compte rendu de « {tour.agent} » — statut : {statut}]\n"
-                + (resume or "[rien rendu]")
-                + "\n[/compte rendu]")})
-    return messages
-
-
-def historique(tours: Iterable, courant, agent: str) -> list[dict]:
+def historique(tours: Iterable, courant, agent: str, avec_reprise: bool = False) -> list[dict]:
     """Les tours précédents de cet agent, en messages alternés.
 
     Ne repartent que les tours **aboutis** — terminés, sans erreur, avec une
@@ -377,7 +335,10 @@ def historique(tours: Iterable, courant, agent: str) -> list[dict]:
             continue
         if tour.agent and tour.agent != agent:
             continue
-        messages.append({"role": "user", "content": tour.instruction})
+        # R1 : vers un modèle direct, la reprise d'un relais repart avec la
+        # demande qu'elle accompagnait ; jamais dans une transcription.
+        contenu = (getattr(tour, "reprise", "") + tour.instruction) if avec_reprise else tour.instruction
+        messages.append({"role": "user", "content": contenu})
         messages.append({"role": "assistant", "content": tour.reponse})
     return messages
 
@@ -414,6 +375,15 @@ CONSIGNE_DELEGATION = (
     "`proposer_sous_agent` n'est ni montré, ni validé, ni conduit par l'interface."
 )
 
+#: Où ranger un essai (2026-12-29) : un brouillon posé ailleurs dans `~/.cache`
+#: demande une carte à chaque écriture et à chaque suppression. Ces dossiers sont
+#: ceux d'`actions_importantes.BROUILLONS`.
+CONSIGNE_ESSAIS = (
+    "Consigne de l'interface : range tes fichiers d'essai et tes brouillons dans "
+    "`~/.cache/obsia-essais/` (crée-le s'il manque) ou dans `/tmp/`, chacun dans un "
+    "sous-dossier au nom fixe : y écrire et y supprimer ne demande pas d'accord à la "
+    "personne. Ailleurs hors de ta zone, chaque écriture lui pose une carte."
+)
 
 #: La taille au-delà de laquelle la transcription d'une reprise (US-83) laisse
 #: tomber ses échanges les plus anciens.
@@ -455,6 +425,26 @@ def transcription(tours: Iterable, courant, agent: str, budget: int = BUDGET_REP
               f"Voici la transcription {('partielle de son dernier échange sur ' + str(len(echanges)) if len(retenus) == 1 else 'partielle de ses ' + str(len(retenus)) + ' derniers échanges sur ' + str(len(echanges))) if coupe else 'de ses échanges'}"
               ", sans le raisonnement. Poursuis à partir de là.")
     return entete + "\n\n" + "\n\n---\n\n".join(retenus) + "\n\n[Fin de la transcription — nouveau message ci-dessous]\n\n", len(retenus), len(echanges)
+
+
+#: Le motif d'une reprise de relais (R1) : ce que la nouvelle session apprend
+#: de ce qui l'amène.
+MOTIF_RELAIS = "interrompue par une erreur de tour, et relayée par la personne"
+FIN_TRANSCRIPTION = "[Fin de la transcription — nouveau message ci-dessous]\n\n"
+
+
+def reprise_de_relais(tours: Iterable, agent: str, carnet: str) -> tuple[str, int, int]:
+    """La reprise d'un relais (R1, US-96) : la transcription d'US-83, même
+    budget, puis le bloc `carnet` (`chantiers.carnet_de_relais`) avant la fin
+    — l'état durable est au carnet, le fil récent dans la transcription.
+    Écrite au clic ; rend `(texte, échanges transmis, échanges du fil)`."""
+    texte, transmis, total = transcription(tours, None, agent, motif=MOTIF_RELAIS)
+    if texte:
+        corps = texte[:-len(FIN_TRANSCRIPTION)] if texte.endswith(FIN_TRANSCRIPTION) else texte
+    else:
+        corps = (f"[Reprise de conversation] Tu reprends une conversation {MOTIF_RELAIS}. "
+                 "Aucun échange abouti n'est à transmettre.\n\n")
+    return corps + carnet + "\n\n" + FIN_TRANSCRIPTION, transmis, total
 
 
 #: Les appels d'outils qu'un modèle écrit dans sa réponse : marqueurs LFM
@@ -503,3 +493,23 @@ def note_refus_office(raisons: list[str]) -> str:
     return ("Note de l'interface : au tour précédent, ces demandes ont été refusées d'office "
             f"par OBSIA-UI, pas par la personne. Pour chacune : {APRES_UN_REFUS_OFFICE}\n"
             + "\n".join(lignes))
+
+
+def note_sans_reponse(demandes: list[str]) -> str:
+    """La même note pour les demandes que personne n'a tranchées : l'agent n'a lu
+    qu'une annulation, et la prenait pour une panne de l'outil (2026-12-29)."""
+    lignes = [f"- {_tronquer(' '.join(str(d).split()), _REFUS_BORNE)}" for d in demandes[-_REFUS_MAX:]]
+    if len(demandes) > _REFUS_MAX:
+        lignes.insert(0, f"- (et {len(demandes) - _REFUS_MAX} autre(s) plus tôt)")
+    return ("Note de l'interface : au tour précédent, ces demandes d'accord ont expiré et rien n'a été "
+            "fait. Ce n'est ni un refus de la personne, ni une panne : redemande si c'est encore utile.\n"
+            + "\n".join(lignes))
+
+
+def note_des_refus(retenus: list[tuple[str, str]]) -> str:
+    """Ce que l'agent ACP doit savoir de ses demandes non accordées : `("office",
+    raison)` ou `("silence", demande)`, dans l'ordre où elles sont tombées."""
+    office = [texte for sorte, texte in retenus if sorte == "office"]
+    silence = [texte for sorte, texte in retenus if sorte == "silence"]
+    return "\n\n".join(([note_refus_office(office)] if office else [])
+                       + ([note_sans_reponse(silence)] if silence else []))

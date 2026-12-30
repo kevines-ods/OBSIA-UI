@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import bornes, client_mcp, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
+from . import acces, bornes, client_mcp, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
 from .permissions import APRES_UN_REFUS_OFFICE, HorsZone, _candidat, _secret, chemin_lisible, zones_autorisees
 from .providers.base import Morceau
 
@@ -104,27 +104,6 @@ _ENV_PERMIS = client_mcp.ENV_PERMIS
 _GIT_NEUTRE = (("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false"),
                ("core.pager", "cat"), ("diff.external", ""), ("core.editor", "true"),
                ("core.sshCommand", "false"), ("core.gitProxy", ""))
-#: Les clés de configuration git qui lancent un programme et qu'on ne peut
-#: pas neutraliser en bloc (leur nom porte celui du pilote).
-_CLES_EXECUTANTES = re.compile(r"^(filter|diff|merge)\.[^.]+\.(clean|smudge|process|textconv|command|driver)$")
-
-
-def git_declare_un_executant(dossier: str) -> bool:
-    """Vrai si la configuration git vue depuis `dossier` déclare un filtre ou
-    un pilote qui exécute. Dans le doute (git absent, lecture impossible) :
-    vrai — la commande se demandera."""
-    if not os.path.isdir(dossier):
-        return True
-    try:
-        sortie = subprocess.run(["git", "-C", dossier, "config", "--list", "--name-only"],
-                                capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return True
-    if sortie.returncode not in (0, 128):
-        return True
-    return any(_CLES_EXECUTANTES.match(l.strip()) for l in sortie.stdout.splitlines())
-
-
 ENV_GIT_SANS_EXECUTION = {"GIT_CONFIG_COUNT": str(len(_GIT_NEUTRE)), "GIT_PAGER": "cat",
                           "GIT_EXTERNAL_DIFF": "", **{
     k: v for i, (cle, valeur) in enumerate(_GIT_NEUTRE)
@@ -135,29 +114,26 @@ OUTILS.append({
     "type": "function",
     "function": {
         "name": "terminal",
-        # La liste blanche dite au modèle (2026-11-20), tirée de `niveaux` :
-        # sans elle il tombe sur des cartes qu'il ne peut pas éviter. Le
-        # niveau, lui, ne part pas.
+        # Ce qui se demande, dit au modèle : sans cela il tombe sur des
+        # cartes qu'il ne peut pas prévoir. Le niveau, lui, ne part pas.
         "description": "Lance une commande shell (une par appel) dans le dossier du projet, "
-                       "et rend sa sortie et son code de sortie. Peuvent passer sans attendre "
-                       "l'accord de la personne : git " + ", ".join(niveaux.GIT_SANS_CARTE)
-                       + " (git status, git diff…, log, diff et show avec leurs options de lecture "
-                       "courantes, écrites --opt=valeur ; les chemins qu'on leur nomme sont relatifs "
-                       "au dépôt, sans fichier caché ni clé, mais l'historique montre tout fichier "
-                       "versionné ; jamais après un cd) ; pwd, echo, "
-                       + ", ".join(niveaux.COMMANDES_SANS_ARGUMENT) + " ; ls, cd, "
-                       + ", ".join(niveaux.LECTURES_SANS_CARTE)
-                       + " sur des chemins relatifs du dossier sans « .. », ou absolus dans le "
-                       "coffre ou le dossier des worktrees, sans fichier caché "
-                       "ni de clé, grep -r (fichiers cachés et clés sautés d'office) mais pas -R, find "
-                       "sans -exec ni -delete, motifs entre "
-                       "apostrophes et sans glob, variable ni ~ hors apostrophes ; enchaînées par "
-                       "&&, ; ou |, sans autre redirection que 2>/dev/null ou 2>&1. Toute autre "
-                       "commande attend son accord : préfère celles-ci quand elles suffisent.",
+                       "et rend sa sortie et son code de sortie. Attendent toujours l'accord de la "
+                       "personne : supprimer hors du worktree ou sans retour possible (git reset "
+                       "--hard, git clean -f…), forcer un push, fusionner ou publier, agir sur une "
+                       "autre machine (ssh, scp, rsync) ou un service, écrire hors de ta zone, "
+                       "envoyer des données à l'extérieur, lire un fichier de clé ou de mot de "
+                       "passe. Range tes essais dans ~/.cache/obsia-essais/ ou /tmp/ : y écrire et y "
+                       "supprimer est libre. Les autres commandes peuvent aussi se demander, selon le réglage "
+                       "de la personne.",
         "parameters": {
             "type": "object",
-            "properties": {"commande": {"type": "string", "description": "La commande à lancer."}},
-            "required": ["commande"],
+            "properties": {
+                "commande": {"type": "string", "description": "La commande à lancer."},
+                "explication": {"type": "string", "description":
+                                "Ce que fait la commande, en une phrase courte et en français courant, pour "
+                                "une personne qui ne lit pas le code. Elle s'affiche sur la carte d'accord."},
+            },
+            "required": ["commande", "explication"],
         },
     },
 })
@@ -194,6 +170,8 @@ class ContexteTerminal:
     #: coffre et ses propres worktrees) — pas celles où il lit : la garde
     #: d'après l'accord de `ecrire` s'y cale (relecture de la PR #283).
     zones_ecriture: tuple = ()
+    #: Les accès par dossier, relus à chaque outil : lire et écrire s'y tiennent aussi.
+    murs: "Callable[[], acces.Murs] | None" = None
 
 
 #: Ce que le modèle lit après un refus : sans la cause dite, un petit modèle
@@ -222,12 +200,26 @@ _OPTIONS = [
 ]
 
 
+def _ferme(murs, chemin: str, ecriture: bool = False) -> str:
+    """Pourquoi les accès par dossier ferment ce chemin, ou vide."""
+    if murs is None:
+        return ""
+    try:
+        return murs().refus(chemin, ecriture)
+    except acces.AccesIllisibles as exc:
+        return str(exc)
+
+
+def _refus_du_mur(raison: str, quoi: str) -> str:
+    return _refus({"refus_office": raison}, False, quoi)
+
+
 def _absolu(chemin_coffre: str, chemin: str) -> str:
     chemin = os.path.expanduser(chemin)
     return os.path.normpath(chemin if os.path.isabs(chemin) else os.path.join(chemin_coffre, chemin))
 
 
-def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str) -> str:
+def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str, murs=None) -> str:
     """Le résultat d'un appel `lire`, tel qu'il part au modèle."""
     try:
         valeurs = json.loads(arguments or "{}")
@@ -237,6 +229,8 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
     if not isinstance(chemin, str) or not chemin.strip():
         return "Erreur : l'argument « chemin » manque."
     cible = _absolu(chemin_coffre, chemin.strip())
+    if raison := _ferme(murs, cible):
+        return _refus_du_mur(raison, f"la lecture de « {cible} »")
     demande = {
         "toolCall": {
             "kind": "read",
@@ -253,13 +247,15 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
         cible = chemin_lisible(chemin_coffre, cible)
     except HorsZone as exc:
         return f"Refusé : {exc}"
+    if raison := _ferme(murs, cible):  # une règle a pu être posée pendant la question
+        return _refus_du_mur(raison, f"la lecture de « {cible} »")
     if os.path.isdir(cible):
         return f"Erreur : « {cible} » est un dossier."
     try:
         with open(cible, encoding="utf-8", errors="replace") as fichier:
             contenu = fichier.read(LIMITE_LECTURE + 1)
     except FileNotFoundError:
-        return f"Erreur : « {cible} » n'existe pas." + _voisins(chemin_coffre, cible)
+        return f"Erreur : « {cible} » n'existe pas." + _voisins(chemin_coffre, cible, murs)
     except OSError as exc:
         return f"Erreur : « {cible} » ne se lit pas ({exc.strerror or exc})."
     if len(contenu) > LIMITE_LECTURE:
@@ -271,7 +267,7 @@ def lire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre:
 LIMITE_VOISINS = 50
 
 
-def _voisins(chemin_coffre: str, cible: str) -> str:
+def _voisins(chemin_coffre: str, cible: str, murs=None) -> str:
     """Les fichiers du dossier parent, pour qu'un petit modèle corrige un nom
     mal recopié (tiret long, accents) sans quatrième outil. Le dossier passe la
     garde des secrets et reste dans le coffre ; les éléments cachés ne sont
@@ -284,8 +280,10 @@ def _voisins(chemin_coffre: str, cible: str) -> str:
         # n'accorde pas l'inventaire de son dossier (revue #206).
         if os.path.commonpath([racine, os.path.realpath(parent)]) != racine:
             return ""
-        noms = sorted(n for n in os.listdir(parent) if not n.startswith("."))
-    except (HorsZone, OSError):
+        regles = murs() if murs is not None else None
+        noms = sorted(n for n in os.listdir(parent) if not n.startswith(".")
+                      and not (regles and regles.refus(os.path.join(parent, n))))
+    except (HorsZone, OSError, acces.AccesIllisibles):
         return ""
     if not noms:
         return ""
@@ -306,7 +304,7 @@ def _depot_de(chemin: str) -> str:
 
 
 def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffre: str,
-           agent: str = "", zones: tuple | None = None) -> str:
+           agent: str = "", zones: tuple | None = None, murs=None) -> str:
     """Le résultat d'un appel `ecrire`. Dans le coffre — son dépôt de données —
     une écriture accordée laisse ses témoins (§7.4) : copie datée ou note de
     création, preview, journal, puis l'effet constaté. Dans un dépôt de code
@@ -328,6 +326,8 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     # l'accord, il doit être le même — un lien posé entre-temps ne détourne
     # pas l'écriture (revue #209).
     cible = _candidat(_absolu(chemin_coffre, chemin.strip()))
+    if raison := _ferme(murs, cible, ecriture=True):
+        return _refus_du_mur(raison, f"l'écriture de « {cible} »")
     if os.path.isdir(cible):
         return f"Erreur : « {cible} » est un dossier."
     racine = os.path.realpath(chemin_coffre)
@@ -353,9 +353,14 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     reel = _candidat(cible)
     if reel != cible or os.path.islink(cible):
         return f"Refusé : « {cible} » a changé de cible depuis l'accord (lien) : rien n'est écrit."
+    try:  # relues : une règle a pu être posée pendant la question
+        regles = murs() if murs is not None else None
+    except acces.AccesIllisibles as exc:
+        return _refus_du_mur(str(exc), f"l'écriture de « {cible} »")
+    if regles is not None and (raison := regles.refus(reel, ecriture=True)):
+        return _refus_du_mur(raison, f"l'écriture de « {cible} »")
     # Hors des zones de la session (coffre, worktrees), tout élément caché
-    # est un secret, même accordé : au niveau Dangereux, un secret se demande,
-    # et un `sitecustomize.py` accordé de bonne foi s'exécuterait plus tard
+    # est un secret, même accordé : un `sitecustomize.py` accordé de bonne foi s'exécuterait plus tard
     # (contre-relecture de la PR #282). Dans une zone, seuls `.git`, `.ssh`…
     # Sans zones données : celles du coffre pour cet agent, sans worktree.
     if zones is None:
@@ -366,11 +371,17 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
     if raison:
         return f"Refusé : « {cible} » : {raison}."
     temoins = dans_coffre and _depot_de(reel) in ("", racine)
+    # La copie datée et le preview d'une note réservée la rendraient lisible hors de son
+    # mur : son historique Git en tient lieu, à condition de porter la version remplacée.
+    reservee = temoins and regles is not None and regles.reserve(reel)
+    if reservee and os.path.exists(reel) and not ligne_de_tour.est_commite(racine, reel):
+        return (f"Refusé : « {cible} » est une note réservée et sa version actuelle n'est pas dans le dernier "
+                "commit du coffre : l'écraser pourrait la perdre. Dis-le à la personne.")
     avant = ecritures.empreinte(reel)
     traces = []
     try:
         os.makedirs(os.path.dirname(reel), exist_ok=True)
-        if temoins:
+        if temoins and not reservee:
             if os.path.exists(reel):
                 traces.append(os.path.join(racine, "_MAINTENANCE", "copies", ecritures.copie_datee(racine, reel)))
             else:
@@ -389,7 +400,9 @@ def ecrire(arguments: str, demander: Callable[[dict], bool | None], chemin_coffr
         return f"Erreur : « {cible} » ne s'écrit pas ({exc.strerror or exc})."
     if temoins:
         relatif = os.path.relpath(reel, racine)
-        ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit {relatif}")
+        # Le journal se lit par tous : il ne nomme pas une note réservée.
+        ecritures.journaliser(racine, f"harnais d'outils : {agent or 'modèle direct'} a écrit "
+                                      f"{'une note réservée' if reservee else relatif}")
     if not ecritures.constate(reel, avant, ecritures.empreinte_texte(contenu)):
         return f"Erreur : l'écriture de « {cible} » n'a pas été constatée sur le disque."
     ecrit = f"Écrit : « {cible} » ({len(contenu)} caractères)"
@@ -423,7 +436,7 @@ def _tuer(processus: subprocess.Popen) -> None:
 
 
 def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
-                socket_relais: str = "") -> list[str]:
+                socket_relais: str = "", murs: "acces.Murs | None" = None) -> list[str]:
     """Le bac d'une commande du harnais (revue #212, contrat §4) :
 
     - `/proc` isolé (`--unshare-pid`) : le service, son environnement — et
@@ -447,7 +460,9 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
 
     `lectures` (N1) : des dossiers rendus visibles en lecture seule **après**
     le masquage de la maison — le dossier des worktrees y vit souvent, et une
-    zone de lecture promise doit se voir dans le bac."""
+    zone de lecture promise doit se voir dans le bac.
+
+    `murs` : les accès par dossier, posés en dernier, par-dessus tout ce qui ouvre le coffre."""
     argv = [bwrap, "--die-with-parent", "--unshare-pid", "--new-session",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
             "--tmpfs", "/tmp",
@@ -473,7 +488,10 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
         masque = module_relais.masque_des_sockets(socket_relais)
         argv += ["--unshare-net"] + (["--tmpfs", masque] if masque else []) + [
             "--ro-bind", socket_relais, socket_relais]
-    return argv + ["--bind", dossier, dossier, "--chdir", dossier]
+    argv += ["--bind", dossier, dossier]
+    if murs is not None:
+        argv += murs.resserrer([dossier]) + murs.cacher([murs.coffre])
+    return argv + ["--chdir", dossier]
 
 
 #: Le pont que le relais lit pour une commande du harnais : sa liste blanche.
@@ -514,26 +532,29 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return "Erreur : le terminal n'est pas disponible dans cette conversation."
     if _SUDO.search(commande):
         return "Refusé : jamais de sudo — une commande qui demande des droits se donne à la personne."
+    if raison := _ferme(contexte.murs, contexte.dossier):
+        return _refus_du_mur(raison, "la commande")
+    explication = valeurs.get("explication")
     demande = {
         "toolCall": {
             "kind": "execute",
             "title": f"Lancer dans {contexte.dossier}",
-            "rawInput": {"command": commande},
+            "rawInput": {"command": commande, **({"description": explication} if explication else {})},
         },
-        # Relecture de #256 : un filtre ou un pilote git déclaré dans la
-        # configuration du dépôt lance un programme au `git add`/`diff`, et
-        # git ne permet pas de les couper en bloc. Le dépôt en déclare un :
-        # la liste blanche ne vaut plus, la commande se demande.
-        "git_executant": "git" in commande and git_declare_un_executant(contexte.dossier),
         "options": _OPTIONS,
-        # Marque du harnais : un modèle distant y voit ses commandes demandées
-        # hors liste blanche, un modèle local ses accès distants (ssh…)
-        # (niveaux.decider) ; posée par un agent ACP, elle ne ferait que durcir.
+        # Marque du harnais : la commande part du dossier du projet, et le pont
+        # `admin` peut s'y appliquer (`_demander_permission`).
         "harnais": True,
     }
     verdict = demander(demande)
     if verdict is not True:
         return _refus(demande, verdict, "la commande")
+    try:  # relus après la question
+        murs = contexte.murs() if contexte.murs else None
+    except acces.AccesIllisibles as exc:
+        return _refus_du_mur(str(exc), "la commande")
+    if murs is not None and (raison := murs.refus(contexte.dossier)):
+        return _refus_du_mur(raison, "la commande")
     env = {k: v for k, v in os.environ.items() if k in _ENV_PERMIS}
     env["TERM"] = "dumb"
     # Relecture de #256 : une commande git de la liste blanche passe sans
@@ -572,7 +593,7 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
             processus = subprocess.Popen(
                 # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
                 argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
-                            socket_relais=socket_pont) + murs_admin
+                            socket_relais=socket_pont, murs=murs) + murs_admin
                 + argv_du_transfereur(socket_pont, "harnais")
                 + ["/bin/bash", "-c",
                    _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
@@ -661,12 +682,14 @@ class OutilsMcp:
     carte: list = field(default_factory=list)
 
     echecs: list = field(default_factory=list)
+    #: Pourquoi les murs des serveurs, posés à leur ouverture, ne valent plus ; vide sinon.
+    perime: Callable[[], str] = lambda: ""
 
     @classmethod
-    def ouvrir_avec(cls, ouverts: dict, decider) -> "OutilsMcp":
+    def ouvrir_avec(cls, ouverts: dict, decider, perime: Callable[[], str] = lambda: "") -> "OutilsMcp":
         """`ouverts` : nom → (ServeurMcp, client ouvert). Un serveur qui ne
         liste pas ses outils est fermé, écarté, et sa raison va dans `echecs`."""
-        boite = cls({}, {}, decider)
+        boite = cls({}, {}, decider, perime=perime)
         publies = {}
         for nom, (serveur, client) in ouverts.items():
             try:
@@ -701,14 +724,20 @@ class OutilsMcp:
                          "rawInput": valeurs},
             "options": _OPTIONS,
             "harnais": True,
+            "mcp": {"serveur": serveur, "outil": outil},
         }
         verdict = self.decider(demande, categorie)
         if verdict is not True:
             return _refus(demande, verdict, f"l'outil « {serveur} · {outil} »")
+        if raison := self.perime():  # relus après la question
+            return _refus_du_mur(raison, f"l'outil « {serveur} · {outil} »")
         try:
             resultat = self.clients[serveur].appeler(outil, valeurs)
         except client_mcp.McpInjoignable as exc:
-            return f"Erreur : {exc}"
+            # La demande était partie : un mail sans réponse a pu être envoyé.
+            incertain = "" if categorie == "mcp_lecture" else (
+                " L'action a peut-être été faite : ne la refais pas, dis-le à la personne.")
+            return f"Erreur : {exc}{incertain}"
         # Le résultat est le texte que le modèle intègre à son contexte : au-delà
         # de la borne, il dévore la fenêtre de la conversation. Coupe au point
         # unique qui l'alimente (l'écran ne fait qu'afficher la trace, pas le
@@ -724,10 +753,12 @@ def executer(appel: dict, demander, chemin_coffre: str, agent: str = "",
     if appel.get("nom") == "terminal":
         return lancer(appel.get("arguments", ""), demander, terminal)
     if appel.get("nom") == "lire":
-        return lire(appel.get("arguments", ""), demander, chemin_coffre)
+        return lire(appel.get("arguments", ""), demander, chemin_coffre,
+                    murs=terminal.murs if terminal is not None else None)
     if appel.get("nom") == "ecrire":
         return ecrire(appel.get("arguments", ""), demander, chemin_coffre, agent,
-                      zones=terminal.zones_ecriture if terminal is not None else None)
+                      zones=terminal.zones_ecriture if terminal is not None else None,
+                      murs=terminal.murs if terminal is not None else None)
     if mcp is not None:
         return mcp.executer(appel.get("nom", ""), appel.get("arguments", ""))
     return f"Erreur : outil inconnu « {appel.get('nom')} »."
@@ -866,13 +897,13 @@ class SousAgentDirect:
 
     Rien ne s'exécute sans le juge de la voie sous-agent : chaque lecture,
     écriture ou commande demandée par le modèle passe par `juge`, qui porte le
-    niveau de la version, le dossier ouvert et les cartes du pupitre. Les
+    niveau de la version et les cartes du pupitre. Les
     commandes tournent dans le bac du harnais (réseau coupé, pont `direct`),
-    le dossier ouvert de la version pour seul dossier inscriptible. Aucun MCP.
+    le dossier de travail pour seul dossier inscriptible. Aucun MCP.
 
     Lire et écrire, eux, s'exécutent dans le serveur, **hors bac** : le juge
     est leur seule borne (relecture #286). Il les tient où les murs du bac
-    les tiendraient — écriture au dossier ouvert, lecture au coffre et aux
+    les tiendraient — aucune écriture de fichier, lecture au coffre et aux
     worktrees, quel que soit le niveau.
     """
 

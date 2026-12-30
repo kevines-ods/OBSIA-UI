@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Le déploiement automatique de la VM `ia` (2026-11-18, décision de Kev) :
 `deploiement/deployer.sh` ne déploie que si le sommet distant de `main` diffère
-du HEAD du clone de service, avance en ff-only, réinstalle les dépendances
+du HEAD du clone de service et si la CI GitHub de ce commit est verte, avance en ff-only, réinstalle les dépendances
 quand `requirements.txt` change, redémarre par le lanceur, vérifie (unité
 active, page en 200), et **revient en arrière** si la vérification échoue.
 
@@ -17,7 +17,9 @@ Tout se joue ici sans réseau : l'amont est un dépôt nu local, le lanceur,
 Le vrai script est exécuté tel quel — l'épreuve éprouve le script.
 """
 import http.server
+import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -51,7 +53,26 @@ def commander(cwd, *args, env=None):
     return subprocess.run(args, cwd=cwd, env=e, capture_output=True, text=True, timeout=120)
 
 
+def noms_des_controles(workflow):
+    """Les noms que GitHub donne aux contrôles d'un workflow : le `name:` de
+    chaque tâche s'il existe, sinon son identifiant."""
+    morceaux = re.split(r"^  ([A-Za-z_][A-Za-z0-9_-]*):[ ]*(?:#.*)?$", workflow.split("\njobs:\n", 1)[1], flags=re.M)
+    noms = set()
+    for identifiant, corps in zip(morceaux[1::2], morceaux[2::2]):
+        nom = re.search(r"^    name:[ ]*(.+?)[ ]*(?: #.*)?$", corps, re.M)
+        noms.add(nom.group(1).strip("\"'") if nom else identifiant)
+    return noms
+
+
 OCCUPATION = {"occupe": False}
+
+# Les contrôles GitHub du commit visé, tels que l'API publique les rend :
+# {nom: (status, conclusion)}. `code` ≠ 200 : GitHub refuse ou est en panne ;
+# `corps` : une réponse brute, à la place du JSON composé.
+CI_VERTE = {"verifier": ("completed", "success"), "couverture": ("completed", "success"),
+            "systemd": ("completed", "success"), "windows-lanceur": ("completed", "success"),
+            "plancher": ("completed", "skipped")}
+CI = {"controles": dict(CI_VERTE), "code": 200, "corps": None, "demandes": []}
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -60,6 +81,17 @@ class Page(http.server.BaseHTTPRequestHandler):
         if self.path == "/occupation":
             corps = ('{"occupe": %s}' % ("true" if OCCUPATION["occupe"] else "false")).encode()
             self.send_response(200)
+            self.send_header("content-length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+            return
+        if self.path.startswith("/ci/"):
+            CI["demandes"].append(self.path)
+            corps = CI["corps"] if CI["corps"] is not None else json.dumps(
+                {"total_count": len(CI["controles"]),
+                 "check_runs": [{"name": n, "status": s, "conclusion": c}
+                                for n, (s, c) in CI["controles"].items()]}).encode()
+            self.send_response(CI["code"])
             self.send_header("content-length", str(len(corps)))
             self.end_headers()
             self.wfile.write(corps)
@@ -91,6 +123,9 @@ def main():
     threading.Thread(target=page.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{page.server_address[1]}"
     port = page.server_address[1]
+    # GitHub a son propre serveur : la page s'arrête avant les derniers cas.
+    github = http.server.HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=github.serve_forever, daemon=True).start()
 
     # L'amont : un dépôt nu, une première branche main.
     commander(travail, "git", "init", "--bare", "--initial-branch=main", nu)
@@ -174,16 +209,18 @@ def main():
            # et, dès U3, pourrait consommer une vraie demande de mise à jour.
            "OBSIA_UI_VERROU": os.path.join(travail, "deploiement.lock"),
            "OBSIA_UI_DATA": os.path.join(travail, "donnees"),
+           "OBSIA_UI_CI_API": f"http://127.0.0.1:{github.server_address[1]}/ci",
            "PATH": shims + os.pathsep + os.environ["PATH"]}
 
-    def passer(**variantes):
+    def passer(commande=None, **variantes):
         e = {**os.environ, **env}
         for cle, valeur in variantes.items():
             if valeur is None:
                 e.pop(cle, None)
             else:
                 e[cle] = str(valeur)
-        return subprocess.run(["bash", DEPLOYER], env=e, capture_output=True, text=True, timeout=180)
+        return subprocess.run(["bash", DEPLOYER] + ([commande] if commande else []),
+                              env=e, capture_output=True, text=True, timeout=180)
 
     def pousser(faire):
         faire(poste)
@@ -246,6 +283,143 @@ def main():
         if os.path.exists(chemin):
             os.remove(chemin)
 
+    # -- seulement si la CI est verte (2026-12-24) ----------------------------
+    def redemarrages():
+        chemin = os.path.join(marqueurs, "redemarrages.log")
+        return len(open(chemin, encoding="utf-8").readlines()) if os.path.exists(chemin) else 0
+
+    def ci(code=200, corps=None, **controles):
+        CI.update(code=code, corps=corps,
+                  controles={**CI_VERTE, **{n.replace("_", "-"): v for n, v in controles.items()}})
+
+    marque = os.path.join(env["OBSIA_UI_DATA"], "retenue-par-la-ci")
+
+    def oublier_la_retenue():
+        if os.path.exists(marque):
+            os.remove(marque)
+
+    def retenu(libelle, code_attendu, mot, **variantes):
+        """Le passage ne déploie pas, le dit une fois dans la trace, et le
+        passage suivant ne répète pas la même ligne."""
+        # Chaque cas repart sans mémoire de la ligne du cas précédent.
+        oublier_la_retenue()
+        avant = trace_lue()
+        r = passer(**variantes)
+        nouvelles = trace_lue()[len(avant):]
+        verifier(libelle, r.returncode == code_attendu and tete() == premier and redemarrages() == 0
+                 and mot in nouvelles and vise[:7] in nouvelles,
+                 f"rc={r.returncode} head={tete()[:7]} trace={nouvelles!r} stderr={r.stderr[-200:]!r}")
+        avant = trace_lue()
+        passer(**variantes)
+        verifier("… et le passage suivant ne répète pas la ligne", trace_lue() == avant,
+                 repr(trace_lue()[len(avant):]))
+
+    vise = commander(poste, "git", "rev-parse", "HEAD").stdout.strip()
+    ci(verifier=("in_progress", None))
+    retenu("CI en cours : rien ne bouge, sortie 0, la trace le dit", 0, "CI en cours")
+    verifier("les contrôles lus sont ceux du commit visé, pas de la branche",
+             CI["demandes"] and all(f"/commits/{vise}/check-runs" in d for d in CI["demandes"]), str(CI["demandes"][-1:]))
+    # Les contrôles finissent un à un : le même sommet ne se redit pas.
+    avant = trace_lue()
+    ci(verifier=("in_progress", None), couverture=("in_progress", None))
+    passer()
+    verifier("la liste des contrôles en attente change : toujours une seule ligne", trace_lue() == avant,
+             repr(trace_lue()[len(avant):]))
+    # Une CI qui ne finit jamais ne gèle pas les déploiements en silence.
+    r = passer(OBSIA_UI_CI_ATTENTE_MAX=0)
+    nouvelles = trace_lue()[len(avant):]
+    verifier("attente de la CI dépassée : sortie 1, une ligne distincte, rien ne bouge",
+             r.returncode == 1 and "CI sans verdict" in nouvelles and vise in nouvelles and tete() == premier,
+             f"rc={r.returncode} {nouvelles!r}")
+    avant = trace_lue()
+    r = passer(OBSIA_UI_CI_ATTENTE_MAX=0)
+    verifier("… redite par la sortie 1, pas par la trace", r.returncode == 1 and trace_lue() == avant,
+             f"rc={r.returncode} {trace_lue()[len(avant):]!r}")
+    verifier("la mémoire de la retenue vit dans les données, pas à côté du verrou",
+             os.path.exists(marque) and not os.path.exists(env["OBSIA_UI_VERROU"] + ".ci"))
+    ci(verifier=("completed", "failure"))
+    retenu("CI rouge : rien ne bouge, sortie 1, la trace nomme le contrôle", 1, "CI rouge (verifier")
+    ci(couverture=("completed", "cancelled"))
+    retenu("un contrôle annulé n'est pas vert", 1, "CI rouge (couverture")
+    ci(systemd=("completed", "skipped"))
+    retenu("un contrôle exigé mais sauté n'est pas vert", 1, "CI rouge (systemd")
+    ci(verifier=("completed", "failure"), couverture=("in_progress", None))
+    retenu("rouge et en cours à la fois : rouge", 1, "CI rouge (verifier")
+    ci()
+    CI["controles"] = {}
+    retenu("aucun contrôle encore créé : en cours, jamais vert", 0, "CI en cours")
+    CI["controles"] = {n: v for n, v in CI_VERTE.items() if n != "systemd"}
+    retenu("un contrôle exigé manque à la liste : en cours, jamais vert", 0, "CI en cours")
+    ci(code=403)
+    retenu("GitHub refuse (limite de requêtes) : pas de déploiement, et c'est dit", 1, "CI illisible")
+    ci(corps=b"<html>panne</html>")
+    retenu("une réponse qui n'est pas du JSON : pas de déploiement", 1, "CI illisible")
+    ci(corps=b"[1, 2]")
+    retenu("un JSON d'une autre forme : pas de déploiement", 1, "CI illisible")
+    ci()
+    # Le port 9 (discard) n'écoute pas : la connexion est refusée.
+    retenu("GitHub injoignable : pas de déploiement, et c'est dit", 1, "CI illisible",
+           OBSIA_UI_CI_API="http://127.0.0.1:9/ci")
+    retenu("amont hors de GitHub, sans adresse réglée : pas de déploiement", 1, "CI illisible",
+           OBSIA_UI_CI_API=None)
+
+    # L'adresse déduite de l'amont : un faux curl note l'adresse demandée.
+    shims_curl = os.path.join(travail, "shims-curl")
+    os.makedirs(shims_curl)
+    with open(os.path.join(shims_curl, "curl"), "w", encoding="utf-8") as f:
+        f.write(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> {marqueurs}/curl.log\nexit 22\n")
+    os.chmod(os.path.join(shims_curl, "curl"), 0o755)
+    for amont in ("https://github.com/epreuve/un.depot.git", "git@github.com:epreuve/un.depot"):
+        commander(clone, "git", "config", "remote.origin.url", amont)
+        commander(clone, "git", "config", f"url.{nu}.insteadOf", amont)
+        passer(OBSIA_UI_CI_API=None, PATH=shims_curl + os.pathsep + env["PATH"])
+        with open(os.path.join(marqueurs, "curl.log"), encoding="utf-8") as f:
+            demandees = f.read()
+        verifier(f"l'adresse des contrôles se déduit de l'amont {amont}",
+                 f"https://api.github.com/repos/epreuve/un.depot/commits/{vise}/check-runs" in demandees, demandees)
+        os.remove(os.path.join(marqueurs, "curl.log"))
+        commander(clone, "git", "config", "--remove-section", f"url.{nu}")
+    commander(clone, "git", "config", "remote.origin.url", nu)
+
+    # Le passage forcé : à la main, sans lire la CI, et consigné.
+    ci(verifier=("completed", "failure"))
+    CI["demandes"].clear()
+    r = passer("forcer")
+    verifier("forcer : déploie malgré une CI rouge, sans la lire, et la trace dit « forcé »",
+             r.returncode == 0 and tete() == vise and redemarrages() == 1 and not CI["demandes"]
+             and f"forcé {vise}" in trace_lue() and "déployé" in trace_lue().splitlines()[-1],
+             f"rc={r.returncode} trace={trace_lue()[-300:]!r} stderr={r.stderr[-200:]!r}")
+    commander(clone, "git", "reset", "--hard", "-q", premier)
+    os.remove(trace)
+    os.remove(os.path.join(marqueurs, "redemarrages.log"))
+    ci()
+    r = passer()
+    verifier("CI verte (plancher sauté sur main) : le sommet se déploie",
+             r.returncode == 0 and tete() == vise and "déployé" in trace_lue() and "forcé" not in trace_lue(),
+             f"rc={r.returncode} trace={trace_lue()!r} stderr={r.stderr[-200:]!r}")
+    commander(clone, "git", "reset", "--hard", "-q", premier)
+    os.remove(trace)
+    os.remove(os.path.join(marqueurs, "redemarrages.log"))
+
+    # Un contrôle ajouté ou renommé dans la CI doit l'être aussi au déployeur.
+    with open(os.path.join(RACINE, ".github", "workflows", "verifier.yml"), encoding="utf-8") as f:
+        workflow = f.read()
+    taches = noms_des_controles(workflow)
+    verifier("le nom d'un contrôle est le `name:` de sa tâche, sinon son identifiant",
+             noms_des_controles("on:\n  push:\njobs:\n  a_1:\n    name: Vérifier (suites)  # note\n    steps:\n"
+                                "      - name: pas\n  node20:  # note\n    steps:\n      - name: pas\n")
+             == {"Vérifier (suites)", "node20"})
+    with open(DEPLOYER, encoding="utf-8") as f:
+        exiges = re.search(r'^CONTROLES_CI="([^"]*)"', f.read(), re.M)
+    verifier("les contrôles exigés sont les tâches de verifier.yml, plancher excepté (PR seulement)",
+             exiges is not None and set(exiges.group(1).split("|")) == taches - {"plancher"}, f"{exiges} {taches}")
+
+    plancher = workflow.split("\n  plancher:\n", 1)[1]
+    verifier("plancher n'est pas exigé parce qu'il ne tourne que sur les PR : sa condition le dit",
+             re.search(r"^    if: github\.event_name == 'pull_request'$", plancher, re.M) is not None)
+    # Une matrice nomme ses contrôles « tâche (valeur) » : l'exigé n'existerait plus.
+    verifier("aucune tâche de la CI n'est une matrice, dont les noms échapperaient à la liste",
+             "strategy:" not in workflow and "matrix" not in workflow)
 
     # -- rien ne se devine (aperçu d'installation du 2026-11-18) -----------
     r = passer(OBSIA_UI_URL_TEST=None, OBSIA_UI_ENV=env_inconnu)

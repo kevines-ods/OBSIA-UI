@@ -75,6 +75,11 @@ STATUTS = {
     "/mcp/xyz/desactivation": 410,
     # Tranche 2b du carnet bornes : sans niveau, le réglage est refusé.
     "/bornes": 400,
+    # O4a (US-123) : sans « active », l'interrupteur ne bouge pas.
+    "/orchestration": 400,
+    "/orchestrateur": 400,
+    # O6 (US-118) : un lot vide ne tranche rien.
+    "/orchestrateur/messages": 400,
     "/sessions": 201,
     "/sessions/inconnue/tours": 404,
     "/voix/ecoute": 400,
@@ -82,6 +87,7 @@ STATUTS = {
     "/voix/test": 200,
     "/sessions/inconnue/permission": 404,
     "/sessions/inconnue/version": 404,
+    "/sessions/inconnue/relais": 404,
     "/sessions/inconnue/modele": 404,
     "/sessions/inconnue/arret": 404,
     "/sessions/inconnue/reinitialisation": 404,
@@ -110,6 +116,7 @@ STATUTS = {
 CORPS = {
     "/sessions/inconnue/tours": {"instruction": "x"},
     "/sessions/inconnue/version": {"version": "x"},
+    "/sessions/inconnue/relais": {"version": "x"},
     "/sessions/inconnue/modele": {"outil": "openai_compat", "modele": "x"},
     "/sessions/inconnue/nom": {"nom": "x"},
     "/disposition/defaut": {"cible": "session:inconnue"},
@@ -130,16 +137,19 @@ FRAGMENTS = {
     "/sessions/inconnue/tours": b"session introuvable",
     "/sessions/inconnue/permission": b"session introuvable",
     "/sessions/inconnue/version": b"session introuvable",
+    "/sessions/inconnue/relais": b"session introuvable",
     "/sessions/inconnue/modele": b"session introuvable",
     "/sessions/inconnue/arret": b"conversation inconnue",  # `_post_arret` le dit ainsi, pas « session introuvable »
     "/sessions/inconnue/reinitialisation": b"session introuvable",
     "/sessions/inconnue/niveau": b"session introuvable",
     "/sessions/inconnue/nom": b"session introuvable",
     "/sessions/inconnue/suppression": b"session introuvable",
-    "/sessions/inconnue/boucle": b"session introuvable",
-    "/sessions/inconnue/revue": b"session introuvable",
-    "/sessions/inconnue/bilan": b"session introuvable",
-    "/sessions/inconnue/reprise": b"session introuvable",
+    # O0 (2026-12-22) : les routes de la boucle d'équipe sont retirées — c'est
+    # le repli qui répond, et il le dit.
+    "/sessions/inconnue/boucle": b"route inconnue",
+    "/sessions/inconnue/revue": b"route inconnue",
+    "/sessions/inconnue/bilan": b"route inconnue",
+    "/sessions/inconnue/reprise": b"route inconnue",
     "/sessions/inconnue/courrier": b"session introuvable",
 }
 
@@ -151,6 +161,8 @@ METHODES_POST = {
     ("favoris",): "_post_favoris",
     ("favoris", "retrait"): "_post_favoris",
     ("bornes",): "_post_bornes",
+    # Le cookie de flux (2026-12-16) : les flux sans jeton dans l'URL.
+    ("flux", "cookie"): "_post_flux_cookie",
     ("terminal",): "_post_terminal",
     ("terminal", "frappe"): "_post_pilotage_terminal",
     ("terminal", "taille"): "_post_pilotage_terminal",
@@ -160,6 +172,12 @@ METHODES_POST = {
     ("voix", "ecoute"): "_post_ecoute",
     ("voix", "reglages"): "_post_reglages_voix",
     ("voix", "test"): "_post_test_voix",
+    ("chantiers", "deplie"): "_post_deplie",
+    # O1 (US-112) : régler l'équipe d'un projet.
+    ("projets", "configuration"): "_post_configuration_projet",
+    ("orchestration",): "_post_orchestration",
+    ("orchestrateur",): "_post_orchestrateur",
+    ("orchestrateur", "messages"): "_post_messages_orchestrateur",
     ("disposition",): "_post_disposition",
     ("disposition", "defaut"): "_post_disposition_defaut",
     ("mise-a-jour", "redemarrage"): "_post_redemarrage",
@@ -171,6 +189,7 @@ METHODES_SESSIONS = {
     "tours": "_post_tours",
     "permission": "_post_permission",
     "version": "_post_version",
+    "relais": "_post_relais",
     "modele": "_post_modele",
     "arret": "_post_arret",
     "arret-commande": "_post_arret_commande",
@@ -178,13 +197,11 @@ METHODES_SESSIONS = {
     "niveau": "_post_niveau",
     "nom": "_post_nom",
     "suppression": "_post_suppression",
-    "boucle": "_post_boucle",
-    "revue": "_post_revue",
-    "bilan": "_post_bilan",
-    "reprise": "_post_reprise",
     "courrier": "_post_courrier",
     "courrier-traite": "_post_courrier_traite",
+    "tache": "_post_tache",
     "carte-reseau": "_post_carte_reseau",
+    "lu": "_post_lu",
 }
 #: Le gestionnaire réellement en service : ses méthodes sont celles que la table
 #: doit nommer.

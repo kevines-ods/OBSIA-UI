@@ -3,9 +3,10 @@
 #
 # Décision de Kev (2026-11-18) : chaque fusion sur `main` d'OBSIA-UI doit être
 # servie par la VM **automatiquement**, sans réflexe d'équipe. Le déclencheur
-# ne peut pas être la CI GitHub (webhook Actions bloqué jusqu'au 30 novembre) :
-# c'est une unité **timer systemd utilisateur** qui interroge le sommet distant
-# de `main` et ne déploie que s'il diffère du HEAD du clone de service.
+# est une unité **timer systemd utilisateur** qui interroge le sommet distant
+# de `main` et ne déploie que s'il diffère du HEAD du clone de service **et si
+# la CI GitHub de ce commit est verte** (2026-12-24). La machine interroge
+# GitHub ; GitHub n'a aucun accès à la machine.
 #
 # Le clone de service est celui où vit ce script — sur `ia`,
 # `/srv/mon-coffre/PROJETS/OBSIA-UI/code` (méthode constante depuis la
@@ -20,6 +21,8 @@
 #   2. refuse de déployer un arbre sale ou sur une autre branche : le clone de
 #      service n'est pas un espace de travail, et un ff par-dessus une modification
 #      locale serait une perte silencieuse ;
+#      puis lit les contrôles GitHub du commit visé : en cours → le passage
+#      suivant ; rouge, ou GitHub illisible → pas de déploiement, et c'est dit ;
 #   3. avance en ff-only, note les commits franchis ;
 #   4. `requirements.txt` a changé sur le saut → les dépendances du venv sont
 #      réinstallées (le venv survit au redéploiement, il ne se recrée pas) ;
@@ -36,6 +39,8 @@
 #
 # Usage :
 #   ./deploiement/deployer.sh                contrôle et déploie s'il y a lieu
+#   ./deploiement/deployer.sh forcer         déploie sans lire la CI (urgence, à
+#                                           la main) ; la trace dit « forcé »
 #   ./deploiement/deployer.sh installer-timer
 #                                           écrit les deux unités --user
 #                                           (service oneshot + timer 5 min),
@@ -71,6 +76,10 @@
 #   OBSIA_UI_DEPOT     le clone de service (défaut : le dossier parent)
 #   OBSIA_UI_DATA      le dossier de données de l'interface, où elle dépose une
 #                      demande de mise à jour (défaut : $DEPOT/data, comme config.py)
+#   OBSIA_UI_CI_API    la racine de l'API du dépôt, où lire les contrôles (sinon
+#                      déduite de l'amont : https://api.github.com/repos/<qui>/<quoi>)
+#   OBSIA_UI_CI_ATTENTE_MAX  au-delà (secondes, défaut 10800), une CI toujours en
+#                      cours fait sortir le passage en échec, et la trace le dit
 #   OBSIA_UI_DEPLOIEMENT  le nom des unités du déployeur (défaut : obsia-ui-deploiement)
 #
 # Le mode (cadrage du menu « Mise à jour », M2) : OBSIA_UI_MISE_A_JOUR=auto|manuel,
@@ -104,6 +113,11 @@ EXPIRATION_DEMANDE_MIN=1440
 DEMANDE_ID=""
 VERDICT=""
 FICHIER_REGLAGES=""
+# Les contrôles exigés : les tâches de .github/workflows/verifier.yml, sauf
+# `plancher`, qui ne tourne que sur les PR et se dit « sauté » sur main.
+# Séparés par « | » : le nom d'un contrôle peut porter une espace.
+# tests/test_deploiement.py refuse que les deux listes divergent.
+CONTROLES_CI="verifier|couverture|systemd|windows-lanceur"
 
 commande="${1:-passer}"
 
@@ -364,6 +378,71 @@ for mot in shlex.split(sys.stdin.read()):
         print(mot[len(cle) + 1:])' "$cle" | tail -1
 }
 
+# L'état de la CI du commit $1 : CI_ETAT vaut vert, en-cours, rouge ou illisible,
+# CI_DETAIL dit pourquoi. Seul « vert » autorise le déploiement : un contrôle
+# exigé absent de la réponse (CI pas encore créée) compte comme en cours.
+# Lecture sans jeton (dépôt public) : 60 requêtes par heure, le timer en fait
+# douze au plus, et seulement tant qu'un sommet attend.
+CI_ETAT=""
+CI_DETAIL=""
+lire_ci() {
+    local commit="$1" api="${OBSIA_UI_CI_API:-}" amont python reponse verdict
+    CI_ETAT="illisible"
+    if [ -z "$api" ]; then
+        amont=$(git config --get remote.origin.url || true)
+        if [[ "$amont" =~ ^(https://([^/@]+@)?github\.com/|(ssh://)?git@github\.com[:/])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/?$ ]]; then
+            api="https://api.github.com/repos/${BASH_REMATCH[4]%.git}"
+        else
+            CI_DETAIL="l'amont n'est pas sur GitHub"
+            return 0
+        fi
+    fi
+    if ! python=$(python_pour_installer); then
+        CI_DETAIL="ni le python du venv, ni python3 pour lire la réponse"
+        return 0
+    fi
+    if ! reponse=$(curl -fsS --max-time 15 -H "Accept: application/vnd.github+json" \
+        "$api/commits/$commit/check-runs?per_page=100" 2>/dev/null); then
+        CI_DETAIL="GitHub ne répond pas ou refuse"
+        return 0
+    fi
+    if ! verdict=$(printf '%s' "$reponse" | "$python" -c 'import json, sys
+exiges = sys.argv[1].split("|")
+controles = [c for c in json.load(sys.stdin)["check_runs"] if c["name"] in exiges]
+finis = [c for c in controles if c["status"] == "completed"]
+rouges = {c["name"] for c in finis if c["conclusion"] != "success"}
+attendus = set(exiges) - {c["name"] for c in finis} | {c["name"] for c in controles if c["status"] != "completed"}
+etat, noms = ("rouge", rouges) if rouges else ("en-cours", attendus) if attendus else ("vert", ())
+print(etat, ", ".join(n for n in exiges if n in noms))' "$CONTROLES_CI" 2>/dev/null); then
+        CI_DETAIL="réponse de GitHub incompréhensible"
+        return 0
+    fi
+    CI_ETAT="${verdict%% *}"
+    CI_DETAIL="${verdict#* }"
+}
+
+# Une retenue se dit une fois par sommet et par état : le timer repasse toutes
+# les cinq minutes, et une CI rouge y laisserait trois cents lignes par jour.
+# La marque « <sommet>:<état> <depuis> » vit dans les données, jamais dans /tmp.
+MARQUE_CI="$DONNEES/retenue-par-la-ci"
+CI_ATTENTE_MAX="${OBSIA_UI_CI_ATTENTE_MAX:-10800}"
+consigner_une_fois() {
+    local cle="$1" lu=""
+    read -r lu _ 2>/dev/null <"$MARQUE_CI" || true
+    [ "$lu" = "$cle" ] && return 0
+    consigner "$2"
+    { mkdir -p "$DONNEES" && printf '%s %s\n' "$cle" "$(date +%s)" >"$MARQUE_CI"; } 2>/dev/null || true
+}
+# Vrai si le commit $1 attend sa CI depuis plus de CI_ATTENTE_MAX : une CI qui
+# ne finit jamais gèlerait sinon les déploiements en sortie 0, sans signal.
+ci_sans_verdict() {
+    local lu="" depuis=""
+    read -r lu depuis 2>/dev/null <"$MARQUE_CI" || true
+    [ "$lu" = "$1:sans-verdict" ] && return 0
+    [ "$lu" = "$1:en-cours" ] && [[ "$depuis" =~ ^[0-9]+$ ]] \
+        && [ $(( $(date +%s) - depuis )) -ge "$CI_ATTENTE_MAX" ]
+}
+
 installer_timer() {
     # Garde sops, arbitrage à deux filets (aperçu de vérification du
     # 2026-11-18) : la garde attrape ici l'installation où sops n'existe
@@ -431,8 +510,8 @@ UNITE
     cat >"$CHEMIN_UNITES/$NOM_TIMER.timer" <<UNITE
 # OBSIA-UI — le déploiement se déclenche seul à chaque fusion sur main
 # (décision du 2026-11-18). Le contrôle ne déploie que si le sommet distant
-# diffère du HEAD du clone de service : les cinq autres passages sur six ne
-# font qu'un fetch. Indépendant de GitHub Actions par construction.
+# diffère du HEAD du clone de service et que sa CI est verte : les cinq autres
+# passages sur six ne font qu'un fetch.
 [Unit]
 Description=OBSIA-UI — contrôler le sommet de main toutes les cinq minutes
 
@@ -456,7 +535,7 @@ installer-timer)
     installer_timer
     exit 0
     ;;
-passer)
+passer | forcer)
     # Rien ne se devine (aperçu d'installation du 2026-11-18) : résoudre
     # l'adresse et la trace AVANT le verrou et tout geste — un refus ici ne
     # laisse ni trace, ni déploiement à moitié fait.
@@ -490,7 +569,7 @@ passer)
     resoudre_mode
     ;;
 *)
-    echo "Usage : $0 [passer|installer-timer]" >&2
+    echo "Usage : $0 [passer|forcer|installer-timer]" >&2
     exit 2
     ;;
 esac
@@ -528,11 +607,50 @@ if [ "$ICI" = "$LOIN" ]; then
     VERDICT="déjà à jour ($ICI)"
     exit 0
 fi
-if [ "$MODE" = "manuel" ] && [ -z "$DEMANDE_ID" ]; then
+if [ "$MODE" = "manuel" ] && [ -z "$DEMANDE_ID" ] && [ "$commande" != "forcer" ]; then
     # Manuel : le sommet se voit (fetch fait), il ne se déploie qu'à la demande.
     echo "Mode manuel : $LOIN est disponible, il attend une demande." >&2
     exit 0
 fi
+
+# Seulement si la CI du commit visé est verte (2026-12-24). « forcer » est la
+# sortie de secours : à la main, sans lire la CI, et la trace le dit.
+if [ "$commande" = "forcer" ]; then
+    consigner "forcé $LOIN : la CI n'a pas été lue"
+else
+    lire_ci "$LOIN"
+    if [ "$CI_ETAT" = "en-cours" ] && ci_sans_verdict "$LOIN"; then
+        CI_ETAT="sans-verdict"
+    fi
+    case "$CI_ETAT" in
+    vert) ;;
+    en-cours)
+        consigner_une_fois "$LOIN:en-cours" "reporté $LOIN : CI en cours ($CI_DETAIL)"
+        VERDICT="reportée : CI en cours ($CI_DETAIL)"
+        REMETTRE_DEMANDE=1
+        exit 0
+        ;;
+    sans-verdict)
+        echo "La CI de $LOIN n'a toujours pas fini ($CI_DETAIL) — pas de déploiement. En urgence : $0 forcer" >&2
+        consigner_une_fois "$LOIN:sans-verdict" "refus $LOIN : CI sans verdict depuis plus de $CI_ATTENTE_MAX s ($CI_DETAIL)"
+        VERDICT="refus : CI sans verdict ($CI_DETAIL)"
+        exit 1
+        ;;
+    rouge)
+        echo "La CI de $LOIN est rouge ($CI_DETAIL) — pas de déploiement." >&2
+        consigner_une_fois "$LOIN:rouge" "refus $LOIN : CI rouge ($CI_DETAIL)"
+        VERDICT="refus : CI rouge ($CI_DETAIL)"
+        exit 1
+        ;;
+    *)
+        echo "La CI de $LOIN ne se lit pas ($CI_DETAIL) — pas de déploiement. En urgence : $0 forcer" >&2
+        consigner_une_fois "$LOIN:illisible" "refus $LOIN : CI illisible ($CI_DETAIL)"
+        VERDICT="refus : CI illisible ($CI_DETAIL)"
+        exit 1
+        ;;
+    esac
+fi
+rm -f "$MARQUE_CI"
 
 # Ne pas redémarrer sous un tour en cours (2026-11-19, retour de Kev : la
 # fusion de #250 a coupé un tour en plein travail). Le service dit s'il est

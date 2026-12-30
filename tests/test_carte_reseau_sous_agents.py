@@ -79,12 +79,12 @@ verifier("version longue : le jeton survit à la coupe, format accepté par le r
          longue.endswith("-a1b2c3") and relais._IDENTITE_VALIDE.match(longue), longue)
 
 # 2. l'arbitre au niveau du sous-agent — le parent est Prudent : ce n'est pas lui qu'on lit
-for niveau in ("prudent", "confiance", "autonome", "dangereux"):
+for niveau in ("prudent", "confiance", "autonome"):
     s = session("prudent")
     t = magasin.demarrer_tour(s, "délègue")
     qui = lancer_sa(s, niveau)
     verdict, motif = arbitre(qui, "direct", "exemple.org", 443)
-    attendu = {"prudent": "refuse", "dangereux": "accorde"}.get(niveau, "carte_posee")
+    attendu = {"prudent": "refuse"}.get(niveau, "carte_posee")
     verifier(f"sous-agent {niveau} (parent prudent) : {attendu}", verdict == attendu, (verdict, motif))
     if attendu == "carte_posee":
         c = t.cartes_reseau[0] if t.cartes_reseau else {}
@@ -97,11 +97,11 @@ for niveau in ("prudent", "confiance", "autonome", "dangereux"):
     verifier(f"sous-agent {niveau} : un pont mcp:* suit la même règle",
              verdict == attendu, verdict)
 
-# parent Dangereux, sous-agent Prudent : refusé
+# parent Autonome, sous-agent Prudent : refusé
 s = session("prudent")
-s.niveau = "dangereux"
+s.niveau = "autonome"
 magasin.demarrer_tour(s, "x")
-verifier("parent dangereux, sous-agent prudent : refusé",
+verifier("parent autonome, sous-agent prudent : refusé",
          arbitre(lancer_sa(s, "prudent"), "direct", "exemple.org", 443)[0] == "refuse")
 
 # identité inconnue, puis retirée
@@ -110,7 +110,7 @@ magasin.demarrer_tour(s, "x")
 inconnu = arbitre_reseau.identite(s.id, "v1", sous_agent=True, jeton="ffffff")
 verdict, motif = arbitre(inconnu, "direct", "exemple.org", 443)
 verifier("identité sa- inconnue du magasin : refusée", verdict == "refuse" and "inconnu" in motif, motif)
-qui = lancer_sa(s, "dangereux")
+qui = lancer_sa(s, "autonome")
 magasin.retirer_sous_agent_reseau(qui)
 verifier("identité retirée à la fin : refusée",
          arbitre(qui, "direct", "exemple.org", 443)[0] == "refuse")
@@ -168,9 +168,9 @@ verifier("… pas pour le parent (carte neuve)",
 # 5. pont admin
 s = session("confiance")
 magasin.demarrer_tour(s, "x")
-qui = lancer_sa(s, "dangereux")
+qui = lancer_sa(s, "autonome")
 verdict, motif = arbitre(qui, "admin", "exemple.org", 22)
-verifier("pont admin : refusé à un sous-agent, même Dangereux",
+verifier("pont admin : refusé à un sous-agent, même Autonome",
          verdict == "refuse" and "admin" in motif, motif)
 
 # 6. retrait à la fin de l'exécution, sur tous les chemins

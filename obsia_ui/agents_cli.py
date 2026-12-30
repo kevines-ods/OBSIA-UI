@@ -97,11 +97,14 @@ class Repli:
 #:    pas l'éditeur de l'agent non plus, et un pont peut donc prendre du retard
 #:    sur Claude Code. C'est le risque à surveiller, et il n'est pas dans le
 #:    numéro : il est dans la confiance qu'on accorde à qui le publie.
-#:  - **Qui le relève.** `0.91.0` était `latest` le jour où il a été épinglé :
+#:  - **Qui le relève.** Relevé de nouveau le 2026-12-23 (`npm view` →
+#:    0.119.2, éprouvé le même jour : `initialize` et `session/new`, dont la
+#:    liste de modèles) — la 0.91.0 n'annonçait plus les modèles du jour.
+#:    `0.91.0` était `latest` le jour où il a été épinglé :
 #:    l'épinglage protège de la dérive, pas de la péremption. Le relevé se
 #:    refait à chaque montée de version du projet (`montee-de-version`), et une
 #:    ligne de `docs/ACP.md` dit où et quand.
-VERSION_PONT_CLAUDE = "0.91.0"
+VERSION_PONT_CLAUDE = "0.119.2"
 
 
 @dataclass(frozen=True)

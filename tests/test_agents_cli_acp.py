@@ -35,6 +35,9 @@ import urllib.error
 import urllib.request
 import http.client
 
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 ICI = os.path.dirname(os.path.abspath(__file__))

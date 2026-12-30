@@ -40,18 +40,20 @@ def verifier(nom, condition, detail=""):
 #: gestionnaire d'avant l'étape 5, avant que rien ne bouge.
 DOMAINES = {
     "socle": {
-        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_octets",
+        "__init__", "send_response", "log_message", "_json", "_occupe", "_autorise", "_cle_d_un_outil", "_octets",
         "_corps_brut", "_corps_json", "_erreur_imprevue", "do_GET", "do_POST",
         "_traiter_get", "_traiter_post", "_servir_sans_jeton",
+        # Le cookie de flux (2026-12-16) : les flux sans jeton dans l'URL.
+        "_route_de_flux", "_valeur_cookie_flux", "_post_flux_cookie",
     },
     "statique": {"_lire", "_get_coffre", "_get_recherche_coffre"},
     "sessions": {
         "_get_sessions", "_get_session", "_get_flux_session", "_session_json", "_flux_sse",
-        "_envoyer_evenement", "_post_sessions", "_post_boucle", "_post_revue", "_post_bilan", "_post_reprise", "_autre_boucle_sur_le_carnet", "_boucle_restauree", "_lecture_de_boucle", "_boucle_remettre_a_zero", "_boucle_ligne_de_tour", "_lignes_du_carnet", "_boucle_cloturer", "_bilan_de", "_appliquer_bilan", "_clore_pour_reinitialiser", "_boucle_apres_tour", "_boucle_tour_du_gestionnaire", "_creer_session", "_preparer_tour", "_lancer_tour", "_demarrer_tour", "_executer_tour",
+        "_envoyer_evenement", "_post_sessions", "_creer_session", "_preparer_tour", "_lancer_tour", "_demarrer_tour", "_executer_tour",
         "_arreter_tour", "_post_tours", "_post_arret", "_traiter_delegation",
         # H4 (harnais d'outils) : arrêter la commande en cours, le tour continue
         "_post_arret_commande",
-        "_usage_du_contexte", "_presence_des_agents", "_post_permission", "_post_piece_jointe",
+        "_usage_du_contexte", "_post_permission", "_post_piece_jointe",
         "_decider_permission", "_demander_permission", "_ouvrir_mcp_direct",
         "_serveur_de_l_interface",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
@@ -60,22 +62,30 @@ DOMAINES = {
         "_personne_a_agi",
         # T5, lot 2 : ce que l'outil de délégation peut lancer, figé au premier tour
         "_propositions_de_sous_agent",
+        # O2 : le carnet où consigner un compte rendu, dit au réveil
+        "_carnet_a_tenir",
         # T2 du courrier : la carte d'un message annoncé, et la décision qui
         # l'envoie (annexe contrat-courrier.md)
         "_carte_de_courrier", "_post_courrier",
         # T3a du courrier : la boîte relue en fin de tour, et le tour neuf que
         # les non-lus ouvrent — éteint par défaut (cadrage T3, Q1)
         "_courrier_apres_tour", "_courrier_un_tour",
+        "_rattacher_apres_tour",
+        "_projet_demande",
         # T3b du courrier : le geste de la personne qui traite un message reçu —
         # marque `traité:` et rangement §7.4 dans MEMOIRES/courrier/
-        "_post_courrier_traite",
+        "_post_courrier_traite", "_post_tache",
         "_post_carte_reseau",
+        "_post_lu",
     },
     "versions": {
         "_get_versions", "_post_versions", "_post_version", "_post_reinitialisation",
         "_post_nom", "_post_suppression", "_versions", "_version_json", "_mcp_proposes", "_get_mcp_proposes",
-        "_version_pour_agent", "_version_du_membre", "_changer_version", "_renommer", "_supprimer",
+        "_version_pour_agent", "_changer_version", "_renommer", "_supprimer",
         "_reinitialiser",
+        # Quotas et relais, R1 (2026-12-16) : le relais d'un tour en erreur et
+        # la garde de version qu'il partage avec le changement de version.
+        "_post_relais", "_relayer", "_version_pour",
         # Cadrage des versions d'agent (2026-12-09) : le modèle change à la
         # volée, la version reste.
         "_post_modele", "_changer_modele", "_apres_changement_de_moteur",
@@ -86,9 +96,12 @@ DOMAINES = {
         "_post_niveau", "_regler_niveau", "_appel_sous_agent", "_post_sous_agent",
         # Les modèles favoris, au panneau Fournisseurs (2026-12-09).
         "_get_favoris", "_post_favoris",
+        # La relance d'un sous-agent à sa limite (R3, 2026-12-17).
+        "_relancer_sous_agent",
     },
     "mcp": {
         "_get_mcp", "_post_activation_mcp", "_mcp_interface", "_post_mcp_interface",
+        "_post_mcp_commiter", "_servir_un_outil",
         "_regler_mcp", "_outil_valide", "_modeles_d_un_outil", "_get_modeles_des_outils",
     },
     "terminal": {
@@ -99,8 +112,9 @@ DOMAINES = {
         "_registre_voix", "_config_voix", "_get_reglages_voix", "_post_reglages_voix", "_post_test_voix",
     },
     "chantiers": {
-        "_get_chantiers", "_get_carnet", "_chantier_json", "_get_equipes", "_equipe_json",
+        "_get_chantiers", "_get_carnet", "_chantier_json",
         "_get_disposition", "_post_disposition", "_post_disposition_defaut", "_cible_existe",
+        "_post_deplie",
     },
     # T4-2 : la file des demandes déposées sans écran.
     "demandes": {"_demande_json", "_get_demandes", "_get_demande", "_post_demandes"},
@@ -119,11 +133,25 @@ DOMAINES = {
     # Tranche 2b du carnet bornes : le réglage des bornes de sortie, lu et
     # écrit depuis l'écran — deux routes, rien d'autre.
     "bornes": {"_get_bornes", "_post_bornes"},
+    # O1 (US-111, US-112) : la configuration d'un projet, et la version sur
+    # laquelle un de ses carnets s'ouvre.
+    "projets": {"_get_configuration_projet", "_post_configuration_projet", "_projet_connu",
+                "_agents_declares", "_rendre_configuration", "_version_de_l_equipe", "_version_du_carnet",
+                # O3 : les versions de sous-agent, avec le verdict de la carte.
+                "_catalogue_sous_agents",
+                # O3b : le seuil du projet et la réinitialisation en fin de tour.
+                "_regler_champs", "_seuil_du_projet", "_noter_seuil", "_reinitialiser_au_carnet",
+                # O4a : l'interrupteur de l'orchestration.
+                "_get_orchestration", "_post_orchestration",
+                # O4b : le modèle de l'orchestrateur et son journal.
+                "_get_orchestrateur", "_post_orchestrateur", "_fournisseurs_de_l_orchestrateur", "_vue_orchestrateur"},
+    # O6 (US-118) : les messages de l'orchestrateur, tranchés en lot, et leur départ.
+    "messages": {"_post_messages_orchestrateur", "_trancher_message", "_journaliser", "_rendre_si_empeche", "_envoyer_message", "_ouvrir_le_tour"},
 }
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
 ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "BornesMixin", "VersionsMixin",
-         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "DemandesMixin",
+         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "ProjetsMixin", "MessagesMixin", "DemandesMixin",
          "RelaisMixin", "MiseAJourMixin", "TestsMixin"]
 
 racine = tempfile.mkdtemp(prefix="obsia-domaines-")
@@ -184,12 +212,27 @@ try:
     doublons = sorted({n for n in tout if tout.count(n) > 1})
     verifier("aucune méthode définie dans deux domaines", not doublons, doublons)
     # 145 → 148 : les trois méthodes du changement de modèle (2026-12-09) ;
-    # → 150 : les deux des modèles favoris ; → 151 : la pièce jointe (2026-12-13).
-    verifier("les 151 méthodes du gestionnaire sont toutes réparties", len(tout) == 151, len(tout))
+    # → 150 : les deux des modèles favoris ; → 151 : la pièce jointe (2026-12-13) ;
+    # → 154 : le cookie de flux (2026-12-16) ; → 157 : le relais (R1, 2026-12-16) ;
+    # → 158 : la relance d'un sous-agent à sa limite (R3, 2026-12-17) ;
+    # → 159 : le « lu » d'une conversation (M2 du menu, 2026-12-20).
+    # → 160 : le repli d'un projet du menu (US-110, 2026-12-20).
+    # → 161 : le rattachement d'une conversation à son carnet (M4, 2026-12-22).
+    # → 162 : le projet où naît une conversation (M5, 2026-12-22).
+    # → 142 : le retrait de la boucle et du rappel d'équipe (O0, 2026-12-22).
+    # → 149 : la configuration d'un projet (O1, 2026-12-24).
+    # → 150 : le carnet nommé au réveil (O2, 2026-12-24).
+    # → 153 : l'outil `commiter` et la clé d'un outil (I3a, 2026-12-26).
+    # → 154 : le catalogue des sous-agents d'un projet (O3, 2026-12-28).
+    # → 158 : le seuil et la réinitialisation programmée (O3b, 2026-12-28).
+    # → 160 : l'interrupteur de l'orchestration (O4a, 2026-12-28).
+    # → 163 : le modèle et le journal de l'orchestrateur (O4b, 2026-12-28).
+    # → 164 : les deux accords d'une tâche planifiée proposée (2026-12-29).
+    verifier("les 171 méthodes du gestionnaire sont toutes réparties", len(tout) == 171, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
-    verifier("les treize mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
+    verifier("les quatorze mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
     verifier("le gestionnaire reste une seule classe du module",
              inspect.isclass(classe) and classe.__module__ == "obsia_ui.gestionnaire")
 

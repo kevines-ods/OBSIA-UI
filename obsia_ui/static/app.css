@@ -259,6 +259,9 @@
      de lignes à l'écran d'un téléphone, toujours lisible. */
   .bulle-agent > .panel-body { padding: 6px 14px 12px; overflow-wrap: anywhere; font-size: .86rem; }
   #tache > .avis-tour { align-self: center; margin: 0; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: .75rem; }
+  /* R1 (quotas et relais) : le relais d'un tour en erreur tient sous l'erreur,
+     ses boutons passent à la ligne sans déformer la pastille. */
+  #tache > .avis-tour.relayer-tour { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; }
   @media (max-width: 600px) { .demande-deleguee { margin-right: 4%; max-width: 92%; } }
   #tache > .erreur, #tache > .action-card, #tache > .action-decidee, #tache > .action-hors-zone, #tache > .delegation-info, #tache > .delegation-refusee { align-self: flex-end; margin-right: 6%; max-width: min(82%, 680px); }
   @media (max-width: 600px) { .bulle-vous { max-width: 85%; } .panel.bulle-agent, #tache > .pli-info { margin-right: 4%; max-width: 92%; } }
@@ -296,7 +299,9 @@
     border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: var(--space-2);
   }
   #panneau-gauche .tete-gauche { display: flex; align-items: center; gap: var(--space-2); }
-  #panneau-gauche .titre { flex: 1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+  /* US-109 (menu Conversations, M1b) : le titre du module coiffe ses sections
+     (aperçu validé) ; avant, une étiquette mono en capitales, en second plan. */
+  #panneau-gauche .titre { flex: 1; font: 700 1.25rem/1.25 "Space Grotesk", sans-serif; color: var(--text); }
   /* US-69 (phase 24, tranche E4) : quand le module est rétracté, le contenu
      est caché et le panneau se réduit à sa barre d'en-tête. Le titre est
      caché aussi (sinon il déborde de la colonne réduite à 48 px), et le
@@ -307,15 +312,36 @@
   #panneau-gauche.retracte .titre { display: none; }
   #panneau-gauche.retracte .tete-gauche { justify-content: center; }
   #bouton-retracter-conversations[aria-expanded="false"] { transform: rotate(-90deg); }
-  #panneau-gauche .sous-titre { margin-top: var(--space-2); font-size: .72rem; color: var(--text-muted); }
+  /* US-100 (menu Conversations, M1) : le titre de section domine le nom qu'il
+     coiffe, lui-même au-dessus de l'horodatage (DESIGN §14, « Le menu
+     Conversations ») ; avant, titre et horodatage avaient la même taille. */
+  #panneau-gauche .sous-titre { margin-top: var(--space-3); padding: 0 4px 4px; font: 600 .95rem/1.3 "Space Grotesk", sans-serif;
+    color: var(--text); border-bottom: 1px solid var(--line-strong); }
+  /* Toute donnée sous un nom du panneau (horodatage, agent) : relecture #345,
+     celle d'une conversation dépliée sous son chantier n'avait ni taille ni
+     couleur propres (16 px, couleur du texte : plus grande que son nom). */
+  /* US-109 : son texte commence où commence celui du nom, que son bouton
+     décale de son retrait (10 px, règle commune des boutons). */
+  #panneau-gauche .sous { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); padding-inline: 10px; }
   #panneau-gauche ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   #panneau-gauche li { display: flex; align-items: center; gap: 4px; }
+  /* US-109 : un nom long passe à la ligne, comme sur l'aperçu, au lieu d'être
+     coupé par « … ». */
   #panneau-gauche li .nom-conv { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; font-weight: 500;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    white-space: normal; overflow-wrap: anywhere; }
   #panneau-gauche li .nom-conv[aria-current="true"] { background: var(--surface-2); color: var(--accent); }
   #panneau-gauche li .geste { border: 0; background: transparent; padding: 6px; opacity: .7; }
   /* US-73 (phase 25, tranche F1) : une ligne de « Chantiers en cours » porte
      le nom du chantier avec, en dessous, la date de la dernière session. */
+  /* M2 (US-101) : un symbole d'état, une forme ; sa place reste réservée au repos. */
+  #panneau-gauche li > .etat { flex: none; width: 14px; height: 14px; display: inline-grid; place-items: center; }
+  #panneau-gauche li > .etat svg { width: 14px; height: 14px; }
+  #panneau-gauche li > .etat.attend { color: var(--warn); }
+  #panneau-gauche li > .etat.echec { color: var(--error); }
+  #panneau-gauche li > .etat.travaille, #panneau-gauche li > .etat.nouvelle { color: var(--accent); }
+  #panneau-gauche li > .etat.travaille svg { animation: tourne-etat 1.2s linear infinite; }
+  @keyframes tourne-etat { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #panneau-gauche li > .etat.travaille svg, #panneau-gauche .ligne-projet > .etat.travaille svg { animation: none; } }
   #panneau-gauche li .bloc-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
   #panneau-gauche li .bloc-nom .sous { font-size: .72rem; color: var(--text-muted); }
   /* Sur téléphone, le panneau de gauche est un tiroir ouvert par ☰. */
@@ -367,6 +393,16 @@
   #menu-configuration button:hover, #menu-configuration button:focus-visible { background: var(--surface-2); }
   /* L'entrée dont le panneau est ouvert se lit : coche et `aria-pressed`. */
   #menu-configuration button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
+  /* Les messages de l'orchestrateur à valider : un nombre, de la teinte de « attend ».
+     Au coin de l'icône qui ouvre le menu, au bout de la ligne dans le menu. */
+  [data-a-valider]::before {
+    content: attr(data-a-valider); box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--warn); color: var(--bg); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  }
+  #bouton-configuration, #onglet-reglages { position: relative; }
+  #bouton-configuration[data-a-valider]::before { position: absolute; top: -7px; right: -7px; }
+  #onglet-reglages[data-a-valider]::before { position: absolute; top: 3px; left: calc(50% + 6px); }
+  #menu-configuration button[data-a-valider]::before { float: right; margin-left: var(--space-2); }
   /* Un module placé vit dans sa colonne : son entrée le dit (« · placé »), sans coche. */
   #menu-configuration button[data-etat="place"] { color: var(--text-muted); }
   /* Sans jeton (DESIGN §1 bis, étape 4) : le panneau d'appairage. */
@@ -590,6 +626,10 @@
   .reasoning-absente { margin: var(--space-3); font-size: .8rem; color: var(--text-muted); font-style: italic; }
 
   .action-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.06); flex-wrap: wrap; }
+  /* La carte d'accord se lit de haut en bas : une ligne par idée, puis les boutons. */
+  .carte-accord { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+  .carte-accord > .pli-info { flex-basis: auto; }
+  .carte-libelle { color: var(--text-muted); }
   .action-card .path { font-family: "JetBrains Mono", monospace; color: var(--warn); }
   /* Phase 28 : une carte tient dans son écran — un long chemin se coupe, un
      menu de versions ne dépasse pas la carte (un téléphone fait 390 px). */
@@ -629,7 +669,7 @@
   .ecriture-actions { display: flex; gap: var(--space-2); margin-top: var(--space-1); }
   .action-hors-zone { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.06); font-size: .88rem; }
 
-  .bandeau-dangereux { padding: var(--space-2) var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.18); color: var(--error); font-weight: 600; margin-bottom: var(--space-2); }
+  .ligne-utilisateur { padding: 0 var(--space-3) var(--space-2); font-size: .78rem; color: var(--text-muted); }
   .erreur { padding: var(--space-3); border: 1px solid var(--error); border-radius: var(--radius); background: rgba(248,113,113,.08); font-size: .9rem; }
 
   .delegation-info { margin: 0 var(--space-3) var(--space-3); font-size: .82rem; color: var(--accent); }
@@ -638,6 +678,10 @@
      Elle se lit comme un fait rapporté, jamais comme une action de l'interface. */
   .delegation-non-conduite { margin: var(--space-3); padding: var(--space-2) var(--space-3); font-size: .82rem; border-left: 3px solid var(--warn); color: var(--text-muted); }
   .delegation-non-conduite code { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text); }
+  /* M4 : la conversation rattachée à son carnet — un fait, sur la même forme ; le refus reprend l'alerte. */
+  .rattachement { margin: var(--space-3); padding: var(--space-2) var(--space-3); font-size: .82rem; border-left: 3px solid var(--line-strong); color: var(--text-muted); }
+  .rattachement-refuse { border-left-color: var(--warn); }
+  .rattachement code { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text); }
   .etat-vide { text-align: center; padding: var(--space-4) var(--space-3); color: var(--text-muted); font-size: .9rem; }
 
   .agents-cli { padding: 0 var(--space-3) var(--space-3); display: flex; gap: var(--space-3); flex-wrap: wrap; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
@@ -699,6 +743,36 @@
   .menu-options-liste button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
   .voix-etat:empty { display: none; }
   #voix-reglages label.ou { display: grid; gap: 4px; }
+  /* O4b : le modèle de l'orchestrateur, puis ses propositions. */
+  #orchestrateur .panel-body { white-space: normal; }
+  #orchestrateur-etat { margin: var(--space-2) 0; font-weight: 600; }
+  :is(#orchestrateur-modele, #orchestrateur-accords) { display: grid; gap: var(--space-2); }
+  #orchestrateur-accords { margin-top: var(--space-3); }
+  #orchestrateur-accords textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+  #orchestrateur-modele :is(select, input) { width: 100%; box-sizing: border-box; min-height: 44px; }
+  #orchestrateur-modele [hidden] { display: none; }
+  :is(#orchestrateur-modele, #orchestrateur-accords) button, #orchestrateur-relire { min-height: 44px; justify-self: start; }
+  #orchestrateur-relire { margin-top: var(--space-3); }
+  :is(#orchestrateur-projets, #orchestrateur-file) { margin: var(--space-2) 0; padding: 0; list-style: none; }
+  :is(#orchestrateur-projets, #orchestrateur-file) > li { border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  #orchestrateur-suivi .ligne-suivi { display: block; width: 100%; min-height: 44px; padding: var(--space-2) 0; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
+  #orchestrateur-suivi .ligne-suivi > span { display: block; }
+  #orchestrateur-suivi .ligne-suivi .nom { font-weight: 600; }
+  #orchestrateur-suivi button.ligne-suivi:hover .nom, #orchestrateur-suivi button.ligne-suivi:focus-visible .nom { color: var(--accent); }
+  /* O6 : les messages à valider, cases et boutons à la taille du doigt. */
+  #orchestrateur-messages-liste { list-style: none; margin: var(--space-2) 0; padding: 0; }
+  #orchestrateur-messages-liste > li { padding: var(--space-2) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  #orchestrateur-messages-liste textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+  #orchestrateur-messages-liste .texte { margin: 4px 0; white-space: pre-wrap; }
+  #orchestrateur-messages .case-message:not([hidden]) { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+  #orchestrateur-messages .case-message input { flex: none; width: 20px; height: 20px; margin: 0; }
+  #orchestrateur-messages .note-message { margin: 4px 0; font-weight: 600; }
+  #orchestrateur-messages { margin-bottom: var(--space-3); }
+  #orchestrateur-messages .gestes-messages:not([hidden]) { margin-top: var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  #orchestrateur-messages .gestes-messages button { min-height: 44px; }
+  #orchestrateur-journal { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+  #orchestrateur-journal > li { padding: var(--space-2) 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  #orchestrateur-journal .texte { margin: 4px 0; white-space: pre-wrap; }
   #voix-reglages label.ou input { width: 100%; box-sizing: border-box; }
   .voix-etat .lien { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
 
@@ -715,13 +789,6 @@
   .reprise-version[hidden] { display: none; }
   .reprise-version p { margin: 0; flex-basis: 100%; font-size: .85rem; }
 
-  /* M1b : le panneau de la boucle d'équipe, au-dessus de la saisie. */
-  .boucle { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2); margin-bottom: var(--space-2); border: 1px solid var(--border); border-radius: 4px; }
-  .boucle[hidden], .boucle [hidden] { display: none; }
-  .boucle p { margin: 0; flex-basis: 100%; font-size: .85rem; }
-  .boucle-plan { flex-basis: 100%; margin: 0; max-height: 14rem; overflow: auto; white-space: pre-wrap; font-size: .8rem; }
-  .boucle textarea { flex-basis: 100%; }
-
   /* La voix (phase 16). Discret par construction : la dictée est un raccourci,
      pas un mode. Le message d'état prend la place d'une ligne, jamais celle de
      la zone de message — et il reste en `--text-muted` tant qu'il annonce un
@@ -730,6 +797,7 @@
   .voix-etat { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
   .voix-etat.erreur { color: var(--danger, #c0392b); }
   .ecouter { font-size: .72rem; padding: 2px var(--space-2); }
+  .ecouter[aria-disabled="true"] { opacity: .45; cursor: default; }
 
   .chantiers { margin: 0; padding: 0; list-style: none; }
   .chantiers li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-top: 1px solid var(--border); flex-wrap: wrap; }
@@ -738,50 +806,13 @@
   .chantiers .nom .ici { color: var(--accent); font-weight: 500; }
   .chantiers .ou { margin-top: 2px; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
-  /* une ligne par équipe, puis une entrée de deux lignes par agent : le nom, et
-     sous lui le fournisseur, le modèle et le rôle (DESIGN.md §7 et §12) */
-  .equipes { margin: 0; padding: 0; list-style: none; }
-  .equipes > li { padding: var(--space-3); border-top: 1px solid var(--border); }
-  .equipes > li:first-child { border-top: 0; }
-  .equipes .tete { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-  .equipes .nom { font-family: "Space Grotesk"; font-weight: 600; }
-  .equipes .ou { margin-top: 2px; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
-  .equipes .composition { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-  .equipes .composition li { padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
-  .equipes .composition .agent { font-weight: 600; }
-  .equipes .composition .sur { font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
-
-  /* l'équipe rappelée, telle qu'elle est rangée dans la session : les mêmes
-     agents, sur les mêmes modèles, dans le même ordre (US-7, critère 4) */
-  .equipe-rappel { margin: 0; padding: 0; list-style: none; }
-  /* Deux lignes par agent : le nom, et à sa droite l'état (DESIGN §7) ; le
-     modèle et le rôle en dessous, en gris plus petit. L'ordre du document suit
-     celui de la lecture — qui, où il en est, sur quoi — et la grille ne fait que
-     replier le modèle sous les deux autres : rien n'est lu dans le désordre. */
-  .equipe-rappel li { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space-3); align-items: baseline; padding: 6px 0 6px var(--space-3); border-left: 2px solid var(--border); }
-  .equipe-rappel .agent { grid-column: 1; font-weight: 600; }
-  .equipe-rappel .etat-agent { grid-column: 2; text-align: right; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
-  .equipe-rappel .sur { grid-column: 1 / -1; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); }
-  /* Les trois couleurs sémantiques ne disent que « ça marche », « ça attend une
-     décision », « ça a échoué » (DESIGN §3) : vert pour un tour fini, ambre pour
-     un agent qu'on ne joint plus — la décision est à prendre, on remet le fichier
-     ou on corrige l'équipe —, rouge pour un échec. Au repos et au travail, aucune
-     : les colorier serait décorer. */
-  .equipe-rappel .travaille .etat-agent { color: var(--text); }
-  .equipe-rappel .fini .etat-agent { color: var(--ok); }
-  .equipe-rappel .echoue .etat-agent { color: var(--error); }
-  .equipe-rappel li.manquant { border-left-color: var(--warn); }
-  .equipe-rappel .manquant .etat-agent { color: var(--warn); font-weight: 600; }
-  .equipe-incomplete { margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
-  /* Spécificité au niveau de `#panneau-gauche ul/li`, qui sinon remet marge et
-     retrait à zéro (relecture PR #103, FAIBLE 1). */
-  #panneau-gauche ul.sous-conversations { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--border); flex-basis: 100%; }
-  #panneau-gauche .sous-conversations li { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .sous-conversations .nom-conv { font-size: .85rem; }
   .projet-courant { font-size: .78rem; color: var(--text-muted); border: 1px solid currentColor; border-radius: 999px; padding: 1px var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; }
   /* Au téléphone, l'étiquette se resserre pour que la barre tienne sur deux lignes. */
+  /* O1 (US-111) : le nom du projet ouvre sa page. */
+  .projet-courant[data-projet] { cursor: pointer; }
+  .projet-courant[data-projet]:hover { color: var(--accent); }
+  .projet-courant[data-projet]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (max-width: 600px) { .projet-courant { max-width: 11rem; } }
-  .composition-chantier { padding: var(--space-2) var(--space-3); font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--text-muted); word-break: break-all; }
 
   #appairage { display: none; padding: var(--space-3); text-align: center; }
   #appairage img { max-width: 220px; background: white; padding: var(--space-2); border-radius: 6px; }
@@ -905,16 +936,66 @@
   .alerte-contexte { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-left-width: 3px; border-radius: var(--radius); background: rgba(251,191,36,.08); font-size: .9rem; }
   .alerte-contexte .compte { font-family: "JetBrains Mono", monospace; font-size: .78rem; color: var(--text-muted); }
 
-  /* US-86/87 : les carnets d'un chantier, et le carnet lu. */
-  /* La ligne d'un chantier passe à la ligne : ses listes dépliées (carnets,
-     conversations) prennent toute la largeur sous le nom, pas à côté. */
-  #liste-chantiers-gauche > li { flex-wrap: wrap; }
-  #panneau-gauche .bouton-carnets { display: inline-flex; align-items: center; gap: 3px; flex: none; }
-  #panneau-gauche .sous-carnets .sous { font-size: .72rem; color: var(--text-muted); }
-  #panneau-gauche .bouton-carnets .compte { font-size: .72rem; }
-  #panneau-gauche ul.sous-carnets { list-style: none; margin: 2px 0 6px 14px; padding: 0 0 0 8px; border-left: 1px solid var(--accent, var(--border)); flex-basis: 100%; }
-  #panneau-gauche .sous-carnets li { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0; }
-  #panneau-gauche .sous-carnets .nom-carnet { font-size: .85rem; text-align: left; white-space: normal; }
+  /* M3 (US-104) : un projet de « Chantiers en cours » est un titre, ses
+     carnets ouverts une ligne chacun sous lui ; le carnet lu (US-87). */
+  #liste-chantiers-gauche > li.projet { display: block; }
+  /* US-110 : la ligne du projet replie ses carnets — un bouton, sans fond. */
+  #panneau-gauche .ligne-projet { display: flex; align-items: flex-start; gap: 4px; padding: 6px 0 2px; width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  /* O1 (US-111) : le bouton de réglage au bout de la ligne, hors du bouton qui replie. */
+  #panneau-gauche .tete-projet { display: flex; align-items: flex-start; gap: 4px; }
+  #panneau-gauche .tete-projet > .ligne-projet { flex: 1; width: auto; min-width: 0; }
+  #panneau-gauche .tete-projet > .geste { flex: none; }
+  #panneau-gauche .ligne-projet > .chevron { flex: none; width: 12px; margin-top: 1px; font-size: .8rem; color: var(--text-muted); }
+  #panneau-gauche .ligne-projet > .etat { flex: none; width: 14px; height: 14px; margin-top: 2px; display: inline-grid; place-items: center; }
+  #panneau-gauche .ligne-projet > .etat svg { width: 14px; height: 14px; }
+  #panneau-gauche .ligne-projet > .etat.attend { color: var(--warn); }
+  #panneau-gauche .ligne-projet > .etat.echec { color: var(--error); }
+  #panneau-gauche .ligne-projet > .etat.travaille, #panneau-gauche .ligne-projet > .etat.nouvelle { color: var(--accent); }
+  #panneau-gauche .ligne-projet > .etat.travaille svg { animation: tourne-etat 1.2s linear infinite; }
+  #panneau-gauche .bloc-projet { display: flex; flex-direction: column; min-width: 0; padding-left: 10px; }
+  #panneau-gauche .nom-projet { font-family: Inter, sans-serif; font-weight: 600; font-size: .875rem; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+  /* US-110 : le filet passe sous le symbole du projet, après le chevron (12 px + 4). */
+  #panneau-gauche ul.carnets-du-projet { list-style: none; margin: 0 0 6px 23px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
+  /* US-110 : replié. `#panneau-gauche ul { display: grid }` écraserait l'attribut. */
+  #panneau-gauche ul.carnets-du-projet[hidden] { display: none; }
+  /* US-106 (M5) : « Projets en attente ». Le titre de section est un bouton qui
+     garde la typographie du titre ; le compte, celle des données. */
+  #panneau-gauche .sous-titre[hidden], #panneau-gauche ul#liste-projets-attente[hidden], #panneau-gauche ul#liste-conversations-closes[hidden] { display: none; }
+  #panneau-gauche .titre-section { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  #panneau-gauche .titre-section > .chevron { flex: none; width: 12px; font-size: .8rem; color: var(--text-muted); }
+  #panneau-gauche .titre-section > .compte { margin-left: auto; font: 400 .72rem/1.45 "JetBrains Mono", monospace; color: var(--text-muted); }
+  #panneau-gauche .nom-projet-attente { display: flex; align-items: center; gap: 4px; width: 100%; padding: 6px 0 2px 16px; border: 0; background: transparent; color: var(--text); font: 600 .875rem/1.35 Inter, sans-serif; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+  /* US-125 (M7) : la page d'un projet. Une ligne par choix, sur toute la largeur. */
+  #page-projet { padding: 0 var(--space-1) var(--space-4); }
+  #page-projet h2 { margin: var(--space-2) 0 0; font: 700 1.15rem/1.25 "Space Grotesk", sans-serif; color: var(--text); text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+  #page-projet h3 { margin: var(--space-4) 0 var(--space-2); font: 600 1rem/1.3 "Space Grotesk", sans-serif; color: var(--text); }
+  /* O3 : les sous-menus de réglages, un pli natif au titre de section. */
+  #page-projet .section-projet { margin-top: var(--space-3); }
+  #page-projet .section-projet > summary { min-height: 44px; align-content: center; cursor: pointer; list-style: none; font: 600 1rem/1.3 "Space Grotesk", sans-serif; color: var(--text); }
+  #page-projet .section-projet > summary::-webkit-details-marker { display: none; }
+  #page-projet .section-projet > summary::before { content: "▸ "; color: var(--text-muted); }
+  #page-projet .section-projet[open] > summary::before { content: "▾ "; }
+  #page-projet .section-projet > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #page-projet .seuil-projet { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+  #page-projet .seuil-projet input { width: 7rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
+  #page-projet .seuil-projet button { min-height: 44px; }
+  /* O4a : l'orchestrateur, un champ par ligne, libellé à gauche. */
+  #page-projet .orchestrateur-projet { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #page-projet .orchestrateur-projet :is(input, select) { width: 9rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
+  #page-projet .orchestrateur-projet button { grid-column: 1 / -1; justify-self: end; }
+  #page-projet .liste-page { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  #page-projet .liste-page > li + li { border-top: 1px solid var(--border); }
+  #page-projet .ligne-page { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: 8px 14px; border: 0; border-radius: 0; background: transparent; color: var(--text); font: 400 1rem/1.4 Inter, sans-serif; text-align: left; }
+  #page-projet button.ligne-page:hover { background: var(--surface-2); }
+  #page-projet button.ligne-page:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #page-projet .ligne-page .nom { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  #page-projet .ligne-page .detail { display: block; font: 400 .75rem/1.4 "JetBrains Mono", monospace; color: var(--text-muted); }
+  #page-projet .ligne-page .droite { flex: none; font-size: .875rem; color: var(--text-muted); }
+  #page-projet .ligne-page .changer { color: var(--accent); font-weight: 600; }
+  #page-projet .sans-version .nom { font-weight: 400; color: var(--text-muted); }
+  #page-projet .aide { margin: 0 0 var(--space-2); }
+  #page-projet .retour-projet { margin-top: var(--space-4); }
+  #page-projet .erreur-page { margin: var(--space-3) 0 0; color: var(--error); }
   #carnet .carnet-entete { font-size: .8rem; color: var(--text-muted); margin: 0 0 8px; }
   #carnet .etape-en-cours { border-left: 3px solid var(--accent, #52b788); padding: 6px 10px; margin: 0 0 10px; background: rgba(82, 183, 136, .08); }
   #carnet .etape-en-cours .libelle { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
@@ -930,7 +1011,8 @@
   /* Un nom de chantier long passe à la ligne au lieu d'élargir le panneau :
      sinon les gestes et l'icône des carnets sortent de l'écran (retour de Kev
      du 2026-11-14, nom « Test ROCm … (RX 9060 XT) »). */
-  #panneau-gauche li .bloc-nom .nom-conv { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  /* US-109 : l'horodatage colle au nom, sans le retrait bas du bouton. */
+  #panneau-gauche li .bloc-nom .nom-conv { max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding-bottom: 2px; }
   #panneau-gauche { overflow-x: hidden; }
 
 /* 2026-11-19 : le bandeau « nouvelle version », en haut, au-dessus de tout. */
@@ -984,6 +1066,10 @@
     #bouton-conversations, #bouton-configuration { display: none !important; }
     /* Le titre de la conversation ouvre la liste d'un toucher. */
     .topbar h1, #projet-courant { cursor: pointer; }
+    /* O1 : le nom du projet se touche sur 44 px sans grossir la pastille ; la
+       marge de découpe laisse dépasser cette zone, pas le texte (ellipse). */
+    .projet-courant { position: relative; z-index: 1; overflow: clip; overflow-clip-margin: 16px; }
+    .projet-courant::after { content: ""; position: absolute; inset: -14px 0; }
     /* Les écrans pleins s'arrêtent au-dessus de la barre d'onglets. */
     #panneau-gauche.ouvert-mobile { bottom: var(--bas-ecran); box-shadow: none; padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
     #tiroirs.ouvert { bottom: var(--bas-ecran); padding-top: max(var(--space-2), env(safe-area-inset-top, 0px)); }
@@ -1014,7 +1100,17 @@
     .tiroir-tete #fermer-tiroir { order: -1; min-width: 44px; min-height: 44px; font-size: 0; }
     .tiroir-tete #fermer-tiroir::before { content: "‹"; font-size: 1.6rem; line-height: 1; }
     #panneau-gauche li .geste, #panneau-gauche .tete-gauche .geste { min-width: 44px; min-height: 44px; }
-    #panneau-gauche li .nom-conv { min-height: 44px; }
+    #panneau-gauche li .nom-conv, #panneau-gauche .ligne-projet { min-height: 44px; }
+    #panneau-gauche .titre-section, #panneau-gauche .nom-projet-attente { min-height: 44px; }
+    /* M7 : dans ses 44 px, le titre se pose en bas, contre son trait ; le vide
+       passe au-dessus et remplace la marge. `wrap` : `align-content` pose la
+       ligne en bas en gardant chevron, titre et compte sur la même base. */
+    #panneau-gauche .titre-section { flex-wrap: wrap; align-content: flex-end; }
+    #panneau-gauche .sous-titre:has(> .titre-section) { margin-top: 0; }
+    /* US-109 : le nom garde ses 44 px (chaque bouton est une cible, test au
+       doigt), mais son texte se pose en bas, contre son horodatage : le vide
+       passe au-dessus du nom, entre deux lignes, plus entre le nom et sa date. */
+    #panneau-gauche li .bloc-nom .nom-conv { display: flex; align-items: flex-end; }
   }
 
 /* Le signal « travail en cours » (DESIGN §5, 2026-12-08) : trois points qui

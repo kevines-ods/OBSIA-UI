@@ -1,7 +1,7 @@
 """Garde d'après l'accord de `harnais.ecrire` (contre-relecture de la PR #282).
 
-Au niveau Dangereux, une écriture hors zone vers un secret se **demande** ; la
-personne peut l'accorder de bonne foi. La garde d'après l'accord doit alors
+En Autonome, une écriture hors zone se **demande** ; la personne peut accorder
+de bonne foi celle qui vise un secret. La garde d'après l'accord doit alors
 refuser comme le fait la lecture : hors des zones de la session, tout élément
 caché est un secret (`~/.venv/…/sitecustomize.py` s'exécuterait au prochain
 lancement). Dans une zone, rien ne change : `.venv` d'un worktree s'écrit,

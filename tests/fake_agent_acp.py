@@ -79,9 +79,10 @@ SANS_EFFORT_POUR = os.environ.get("FAKE_ACP_SANS_EFFORT_POUR", "")
 #: Bac selon le niveau (2026-11-16) : les modes que ce faux pont annonce dans
 #: sa réponse `initialize` (`availableModes`) — la forme que vibe présente et
 #: que l'interface vérifie en posant `session/set_mode` (un pont qui accepte
-#: un mode inconnu en silence ne prouve rien). Sans la variable : pas de
-#: `modes` — un pont qui n'annonce rien, comme opencode.
-MODES = [m for m in os.environ.get("FAKE_ACP_MODES", "").split(",") if m]
+#: un mode inconnu en silence ne prouve rien). Sans la variable : le seul mode
+#: `default`, que le vrai pont claude annonce et que l'interface lui impose
+#: (2026-12-23). Vide : pas de `modes`, un pont qui n'annonce rien.
+MODES = [m for m in os.environ.get("FAKE_ACP_MODES", "default").split(",") if m]
 
 
 def options_de_config() -> list:
@@ -248,6 +249,9 @@ def journaliser(params) -> None:
                   "_env": {k: os.environ[k] for k in clefs_reseau if os.environ.get(k)},
                   "_cle_vibe": bool(os.environ.get("MISTRAL_API_KEY")),
                   "_env_opencode": os.environ.get("OPENCODE_CONFIG_CONTENT"),
+                  # Les valeurs MCP passées hors ligne de commande (2026-12-16) :
+                  # les suites n'y mettent que des valeurs factices.
+                  "_env_mcp": {k: v for k, v in os.environ.items() if k.startswith("OBSIA_MCP_SECRET_")},
                   "_contrat": contrat}
     try:
         with open(chemin, "a", encoding="utf-8") as f:
@@ -540,10 +544,15 @@ def traiter(message: dict) -> None:
             })
         # l'usage du contexte est bien émis, comme le fait le vrai agent : ce qui
         # est vérifié, c'est que l'interface ne le prend PAS pour une réponse
+        # O3b : l'usage et la lenteur se règlent d'un tour à l'autre, par un fichier.
+        conduite = {}
+        if os.environ.get("FAKE_ACP_CONDUITE"):
+            with open(os.environ["FAKE_ACP_CONDUITE"], encoding="utf-8") as f:
+                conduite = json.load(f)
         envoyer({
             "jsonrpc": "2.0", "method": "session/update",
             "params": {"sessionId": session, "update": {
-                "sessionUpdate": "usage_update", "used": 1200, "size": 200000,
+                "sessionUpdate": "usage_update", "used": conduite.get("used", 1200), "size": 200000,
                 "cost": {"amount": 0.0, "currency": "EUR"}}},
         })
         if PANNE == "muet_tour":
@@ -560,7 +569,7 @@ def traiter(message: dict) -> None:
         # avoir envoyé ses événements (outils, consommation) — pour que le
         # suivi en direct de la carte soit observable avant la fin du tour.
         import time
-        time.sleep(float(os.environ.get("FAKE_ACP_LENT_APRES", "0") or 0))
+        time.sleep(float(os.environ.get("FAKE_ACP_LENT_APRES", "0") or 0) + conduite.get("lent", 0))
         # Un vrai `claude` a envoyé ce contenu en **liste** de blocs, mêlant un
         # bloc qui n'est pas du texte et le texte de sa réponse. Le protocole
         # l'autorise ; le client ne connaissait que le bloc unique, et

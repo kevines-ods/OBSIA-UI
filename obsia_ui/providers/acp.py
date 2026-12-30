@@ -74,7 +74,7 @@ import subprocess
 import threading
 from typing import Callable, FrozenSet, Iterator, Optional
 
-from .. import agents_cli, bac as module_bac, profil_de_version, sous_agents as module_sous_agents
+from .. import agents_cli, bac as module_bac, isolation, mcp as module_mcp, mentions, profil_de_version, sous_agents as module_sous_agents
 from .base import Fournisseur, FournisseurInjoignable, FournisseurMalConfigure, Morceau
 
 #: La poignée de main (`initialize`, `session/new`) est locale et rapide ; une
@@ -95,12 +95,49 @@ DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120.0
 DELAI_REPONSE = 300.0
 
 
-def environnement_de_l_agent(supplement: Optional[dict] = None) -> dict[str, str]:
-    """L'environnement d'un agent lancé : celui du serveur **sans** ses propres
-    réglages (`OBSIA_UI_*`). Le jeton de l'interface y était : un agent qui
-    lisait son environnement (`printenv`) pouvait appeler l'API à la place de
-    l'utilisateur — accepter ses propres demandes, monter son niveau."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("OBSIA_UI_")}
+#: Ce que tout agent reçoit du serveur (2026-12-25) : de quoi tourner sur le
+#: système, jamais un secret. La base est celle du bac ; s'y ajoutent l'identité
+#: du compte, le bus de session (`systemctl --user`), le chemin du coffre et ce
+#: sans quoi un programme ne démarre pas sous Windows.
+ENV_COMMUNES = module_bac.ENV_GARDEES | {
+    "USER", "LOGNAME", "SHELL", "TZ", "COLORTERM", "DBUS_SESSION_BUS_ADDRESS", "OBSIA_VAULT_PATH",
+    "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "USERNAME",
+    "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES",
+}
+
+#: Ce que chaque agent reçoit en plus : la connexion à son propre fournisseur et
+#: l'emplacement de sa configuration. Jamais celles d'un autre agent.
+ENV_PAR_AGENT: dict[str, frozenset[str]] = {
+    "claude": frozenset({"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                         "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"}),
+    "vibe": frozenset({"MISTRAL_API_KEY", "VIBE_HOME"}),
+    "opencode": frozenset({"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"}),
+}
+
+#: Le réglage qui en ajoute : des noms séparés par des virgules, `PREFIXE_*` admis.
+REGLAGE_ENV_AGENTS = "OBSIA_UI_ENV_AGENTS"
+
+
+def _ajoutee_par_reglage(nom: str) -> bool:
+    """`nom` est-il listé dans `OBSIA_UI_ENV_AGENTS` ? Un `*` seul n'ouvre rien :
+    il rétablirait la transmission de tout l'environnement."""
+    for motif in os.environ.get(REGLAGE_ENV_AGENTS, "").split(","):
+        motif = motif.strip()
+        prefixe = motif[:-1] if motif.endswith("*") else ""
+        if motif and (nom == motif or (prefixe and nom.startswith(prefixe))):
+            return True
+    return False
+
+
+def environnement_de_l_agent(supplement: Optional[dict] = None, agent: str = "") -> dict[str, str]:
+    """L'environnement d'un agent lancé : une liste **permise**, pas celui du
+    serveur moins quelques noms (2026-12-25). Le serveur porte les secrets du
+    fichier commun, sans rapport avec l'agent, qui les lisait par `printenv`.
+    Jamais un réglage de l'interface (`OBSIA_UI_*`), même listé : son jeton
+    laisserait l'agent accepter ses propres demandes et monter son niveau."""
+    permises = ENV_COMMUNES | ENV_PAR_AGENT.get(agent, frozenset())
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("OBSIA_UI_") and (k in permises or _ajoutee_par_reglage(k))}
     # Une configuration en ligne déjà présente dans le shell (OPENCODE_CONFIG_CONTENT
     # de l'opérateur) est fusionnée par clé, pas écrasée en bloc par le supplément.
     return profil_de_version.fusionner_environnement(env, supplement or {})
@@ -244,8 +281,8 @@ class AcpProvider(Fournisseur):
         outil: str = "",
         une_seule_fois: bool = False,
         delai_reponse: Optional[float] = None,
-        # Bac à sable (2026-11-15) : ces deux réglages ne vivent que dans la
-        # voie déléguée — les conversations normales ne changent pas.
+        # Bac à sable (2026-11-15) : ces deux réglages ne sont passés que par la
+        # voie déléguée. Sans `imposer_mode`, le profil de l'outil décide.
         imposer_mode: str = "",
         bac: Optional[dict] = None,
         # Cache permanent du pont claude (2026-11-16) : binaire extrait du
@@ -254,6 +291,9 @@ class AcpProvider(Fournisseur):
         # lancement, `--offline` compris ; le binaire extrait ne le joint
         # plus du tout. Vide : le repli habituel (`npx -y …`).
         argv_pont: Optional[list] = None,
+        # Isolation (2026-12-25) : l'agent part sous un autre utilisateur Linux,
+        # par le lanceur. Ses murs, s'il en a, sont alors dressés de l'autre côté.
+        isolement: Optional[isolation.Lancement] = None,
     ):
         try:
             agent = agents_cli.trouver(nom_agent)
@@ -277,6 +317,7 @@ class AcpProvider(Fournisseur):
             )
 
         self.nom = nom_agent
+        self.isolement = isolement
         #: Les noms par lesquels **ce** harness délègue de lui-même — lus dans
         #: `profil_de_version`, jamais écrits ici (T1). Vide : on ne sait pas,
         #: donc rien ne se marque.
@@ -287,6 +328,8 @@ class AcpProvider(Fournisseur):
         #: tous les ponts passent — session principale comme sous-agent.
         self.environnement = profil_de_version.barriere_environnement(
             outil, dict(environnement or {}))
+        if nom_agent == "claude":
+            self.environnement.update(mentions.REGLAGE_CLAUDE)
         #: Phase 21, tranche B : le niveau demandé, et à qui dire ce que le
         #: pont expose — pour que le panneau sache, sans deviner.
         self.effort = effort
@@ -296,13 +339,15 @@ class AcpProvider(Fournisseur):
         #: qu'un `allow_always` devienne un laissez-passer de session.
         self.une_seule_fois = une_seule_fois
         # Bac à sable (décision 2026-11-15), voie déléguée seulement :
+        #: Le mode de l'appelant, sinon celui du profil (claude : `default`),
+        #: posé dans les conversations aussi.
         #: `imposer_mode` — vibe écrit sans demander en `accept-edits`, et ses
         #: demandes de permission n'existent qu'en mode « ask » ; le mode se
         #: pose à l'ouverture (`session/set_mode`) et se **vérifie** par les
         #: modes que le pont annonce, car vibe accepte un mode inconnu en
         #: silence (mesuré le 2026-11-14) — non annoncé, non vérifiable, pas de
         #: départ.
-        self.imposer_mode = (imposer_mode or "").strip()
+        self.imposer_mode = (imposer_mode or "").strip() or profil_de_version.mode_a_imposer(outil)
         #: `bac` — les murs de bubblewrap : `racine` du coffre (lecture
         #: seule), `ouvert` (le seul dossier inscriptible), et le reste le
         #: module `obsia_ui.bac` le sait. `None` : pas de bac (conversation).
@@ -441,6 +486,8 @@ class AcpProvider(Fournisseur):
         # vrai — le serveur garde le fournisseur d'une conversation. Mesuré le
         # 2026-10-23 : un processus par tour ne gardait **rien** du tour d'avant
         # et repayait tout le bloc fixe du harness à chaque message.
+        if self.isolement is not None:
+            self.isolement.avant_le_tour()
         cnx = self._cnx
         if cnx is not None and cnx["processus"].poll() is not None:
             self.fermer()
@@ -454,18 +501,17 @@ class AcpProvider(Fournisseur):
                 )
             try:
                 # Bac à sable (2026-11-15), voie déléguée seulement : les murs
-                # de bubblewrap autour du pont — coffre en lecture seule, un
-                # seul dossier inscriptible, `$HOME` jetable, `/proc` isolé.
+                # de bubblewrap autour du pont — coffre en lecture seule, le
+                # dossier de travail inscriptible, `$HOME` jetable, `/proc` isolé.
                 # L'environnement est épuré **avant** exec et n'entre jamais
                 # par argv : `ps` ne dit que des chemins. Sans `bwrap`, aucun
                 # sous-agent n'est lançable — `lancable` l'a déjà dit, et ce
                 # refroidissement-ci ne fait que tenir la même ligne.
                 corps = [self.commande, *self.arguments]
-                env = environnement_de_l_agent(self.environnement)
+                env = environnement_de_l_agent(self.environnement, agent=self.nom)
                 if self.bac is not None:
                     corps = module_bac.commande(
                         corps, racine=self.bac.get("racine", ""),
-                        ouvert=self.bac.get("ouvert", ""),
                         dossier_travail=self.dossier_travail,
                         outil=self.bac.get("outil", ""),
                         etiquete=self.bac.get("etiquete", ""),
@@ -484,6 +530,26 @@ class AcpProvider(Fournisseur):
                             == "acp:opencode"
                             and not module_sous_agents.barriere_opencode_presente(env)):
                         raise ValueError(module_sous_agents.REFUS_BARRIERE_OPENCODE)
+                # 2026-12-16 : le pont claude recopie les `mcpServers` sur la
+                # ligne de commande de claude ; leurs jetons passent donc par
+                # l'environnement, que `ps` ne montre pas (`masquer_pour_claude`).
+                serveurs_mcp, secrets_mcp = self.serveurs_mcp, {}
+                if self.nom == "claude":
+                    serveurs_mcp, secrets_mcp = module_mcp.masquer_pour_claude(self.serveurs_mcp)
+                    env = {**env, **secrets_mcp}
+                premiere_ligne = ""
+                if self.isolement is not None:
+                    # Tout ce que l'agent reçoit part sur l'entrée : ni `ps` ni
+                    # l'unité ne le montrent. `sudo` ne reçoit rien du serveur.
+                    # Rien de l'environnement du serveur : sa configuration
+                    # opencode peut porter une clé.
+                    env = {**self.environnement, **secrets_mcp}
+                    premiere_ligne = self.isolement.premiere_ligne(env)
+                    if (self.isolement.bac and self.nom == "opencode"
+                            and not module_sous_agents.barriere_opencode_presente(env)):
+                        raise ValueError(module_sous_agents.REFUS_BARRIERE_OPENCODE)
+                    corps = self.isolement.argv
+                    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
                 processus = subprocess.Popen(
                     corps,
                     stdin=subprocess.PIPE,
@@ -503,6 +569,12 @@ class AcpProvider(Fournisseur):
                     cwd=self.dossier_travail,
                     env=env,
                 )
+                if premiere_ligne:
+                    try:
+                        processus.stdin.write(premiere_ligne)  # type: ignore[union-attr]
+                        processus.stdin.flush()  # type: ignore[union-attr]
+                    except OSError:
+                        pass  # déjà mort : la poignée de main dira pourquoi
             except OSError as exc:
                 raise FournisseurInjoignable(
                     f"L'agent « {self.nom} » ({self._argv}) n'a pas pu être lancé : {exc}"
@@ -755,7 +827,7 @@ class AcpProvider(Fournisseur):
                             # pour cette interface, déjà traduits depuis les fiches
                             # du coffre. Une liste vide n'est pas un oubli : c'est
                             # « aucun outil activé », l'état par défaut.
-                            "mcpServers": self.serveurs_mcp,
+                            "mcpServers": serveurs_mcp,
                         },
                     }
                 )
@@ -788,8 +860,8 @@ class AcpProvider(Fournisseur):
                         raise FournisseurInjoignable(
                             f"Le mode « {self.imposer_mode} » n'a pas pu être vérifié sur "
                             f"l'agent « {self.nom} » : il n'annonce pas ce mode, et poser "
-                            f"un mode qu'il ne dit pas offrir ne prouve rien — le "
-                            f"sous-agent ne part pas."
+                            f"un mode qu'il ne dit pas offrir ne prouve rien — "
+                            f"l'agent ne part pas."
                         )
                     envoyer({
                         "jsonrpc": "2.0",
@@ -798,6 +870,8 @@ class AcpProvider(Fournisseur):
                         "params": {"sessionId": id_session_acp,
                                    "modeId": self.imposer_mode},
                     })
+                    # Attendue : un refus du mode lève ici, avant l'instruction.
+                    attendre_reponse(cnx["prochain"], self.delai_poignee)
                     cnx["prochain"] += 1
                 if self.modele:
                     yield from self._choisir_modele(option, id_session_acp, envoyer, attendre_reponse)
@@ -811,6 +885,10 @@ class AcpProvider(Fournisseur):
             if not ouverte_ici:
                 prompt_systeme = ""
             texte = f"{prompt_systeme.strip()}\n\n{instruction.strip()}".strip()
+            if self.isolement is not None:
+                texte = self.isolement.remettre_les_pieces(texte)
+            # Seul point d'envoi : rien de ce qui est cité ne fait joindre un fichier.
+            texte = mentions.neutraliser(texte, self.dossier_travail)
             # Phase 29 : un arrêt demandé pendant la poignée de main — le
             # prompt ne part pas, et la session ouverte reste pour le suivant.
             if self._annulation.is_set():
@@ -879,6 +957,8 @@ class AcpProvider(Fournisseur):
                 cnx["tour_en_cours"] = ""
             if not (fini and self.persistante):
                 self.fermer()
+            elif self.isolement is not None:
+                self.isolement.apres_le_tour()
 
     def nouveau_tour(self) -> None:
         """Phase 29 : oublie l'arrêt du tour précédent — appelé par le serveur
@@ -906,7 +986,13 @@ class AcpProvider(Fournisseur):
         self._fermeture_demandee.set()
         cnx, self._cnx = self._cnx, None
         if cnx is not None:
+            if self.isolement is not None:
+                self.isolement.arreter(cnx["processus"])
             self._arreter(cnx["processus"])
+            if self.isolement is not None:
+                self.isolement.apres_le_tour()
+        if self.isolement is not None:
+            self.isolement.reprendre_les_pieces()
 
     @property
     def vivant(self) -> bool:
@@ -1103,11 +1189,13 @@ class AcpProvider(Fournisseur):
         try:
             processus.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            processus.kill()
             try:
+                processus.kill()
                 processus.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                pass
+            except (PermissionError, subprocess.TimeoutExpired):
+                pass  # un lanceur isolé n'est pas à nous : systemd l'a déjà arrêté
+        if processus.poll() is None:
+            return  # vivant : fermer un flux qu'un fil lit encore attendrait sa mort
         for flux in (processus.stdout, processus.stderr):
             if flux:
                 try:

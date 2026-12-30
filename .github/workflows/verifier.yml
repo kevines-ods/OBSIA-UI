@@ -1,7 +1,10 @@
 name: Vérifier
 
 on:
+  # Sur `main` seulement : une branche de PR est déjà vérifiée par
+  # `pull_request`, et la vérifier aussi au `push` doublait chaque CI.
   push:
+    branches: [main]
   pull_request:
 
 jobs:
@@ -9,9 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     # 86 suites enchaînées : ~18 min mesurées (run 41918228048). Le plafond du
     # job n'est qu'un filet de dernier recours — chaque suite a le sien dans
-    # `lancer` (`DELAI_SUITE`, 30 min), et c'est lui qui compte l'échec au lieu
-    # de laisser le job mourir sans bilan.
-    timeout-minutes: 60
+    # `lancer` (`DELAI_SUITE`, 45 min), et c'est lui qui compte l'échec au lieu
+    # de laisser le job mourir sans bilan. 90 min depuis le 2026-12-19 : le job
+    # durait déjà ~55 min, la couverture seule ~27.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -25,7 +29,12 @@ jobs:
           node-version: "22"
       - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
         run: pip install -r requirements.txt
-      - name: Les suites, l'émulateur d'écran, la compilation, et la mesure du plancher
+      - name: Les suites, l'émulateur d'écran et la compilation
+        # 4 suites à la fois : les cœurs du runner d'un dépôt public. Chaque
+        # suite garde son processus, son XDG et son délai ; sa sortie se lit
+        # d'un bloc quand elle finit (tests/accumuler_les_echecs.sh).
+        env:
+          PARALLELE: 4
         run: |
           # Les échecs s'accumulent : chaque suite tourne, `bilan` les nomme
           # toutes à la fin. Le mécanisme est éprouvé par
@@ -48,6 +57,10 @@ jobs:
           # continu.
           python3 -m py_compile docs/design/capturer.py
           lancer python3 tests/test_session_et_agent.py
+          # Une écriture de session doublée par une plus récente ne l'écrase pas.
+          lancer python3 tests/test_ordre_des_ecritures.py
+          # Un processus du même utilisateur ne lit pas le jeton du service.
+          lancer python3 tests/test_blindage.py
           lancer python3 tests/test_ecriture_par_permission.py
           lancer python3 tests/test_sessions_multiples.py
           lancer python3 tests/test_fournisseur_openai.py
@@ -59,7 +72,6 @@ jobs:
           lancer python3 tests/test_agents_cli_acp.py
           lancer python3 tests/test_chantiers.py
           lancer python3 tests/test_agent_du_resume.py
-          lancer python3 tests/test_equipes.py
           lancer python3 tests/test_creation_de_session.py
           lancer python3 tests/test_demandes.py
           # Celle-ci interroge le serveur **sans passer par l'écran** : elle
@@ -72,7 +84,6 @@ jobs:
           # comme un vert. Ce sont les seules qui regardent ce que l'écran fait
           # *après* un refus du serveur, et *à côté de quel agent* il le fait.
           lancer python3 tests/test_refus_http.py
-          lancer python3 tests/test_equipe_au_travail.py
           # La phase 10 : le champ de message doit être un contrôle **multi-lignes**
           # (un `<input>` ne peut pas porter de retour à la ligne, donc les deux
           # premiers critères de la phase étaient hors d'atteinte), rien ne doit
@@ -144,9 +155,15 @@ jobs:
           # 2026-11-16 : le fil sur téléphone — menu « + », micro grisé ou
           # actif, catalogue retiré, texte réduit, page Voix (Chromium).
           lancer python3 tests/test_fil_mobile_page.py
+          # 2026-12-24 : une lecture à la fois, et aucun message d'attente ne
+          # survit à un échec de la voix (Chromium).
+          lancer python3 tests/test_voix_page.py
           # 2026-11-16 : les tableaux Markdown des réponses se rendent en
           # vrai tableau — échappés, alignés, défilants sur téléphone.
           lancer python3 tests/test_tableaux_markdown.py
+          # Une navigation de tests/chromium.mjs attend la page chargée : les
+          # attentes fixes des scénarios ne suffisaient plus en parallèle.
+          lancer python3 tests/test_chromium_attend_la_page.py
           # T4-3 : le téléphone prévenu par ntfy — un POST JSON par urllib, le
           # jeton d'écriture lu dans un fichier 0600 hors coffre et hors dépôt,
           # jamais recopié. Adresse ou jeton absents, droits trop larges,
@@ -212,6 +229,7 @@ jobs:
           lancer python3 tests/test_mcp_bac.py
           lancer python3 tests/test_socket_principale_masquee.py
           lancer python3 tests/test_identite_session_relais.py
+          lancer python3 tests/test_relais_interface.py
           lancer python3 tests/test_carte_reseau.py
           lancer python3 tests/test_carte_reseau_page.py
           lancer python3 tests/test_carte_reseau_sous_agents.py
@@ -279,9 +297,13 @@ jobs:
           lancer python3 tests/test_liste_blanche_commandes.py
           lancer python3 tests/test_lectures_sans_carte.py
           lancer python3 tests/test_lecture_bornee.py
-          lancer python3 tests/test_sorties_assumees.py
+          lancer python3 tests/test_trois_niveaux.py
           lancer python3 tests/test_ssh_demande_local.py
           lancer python3 tests/test_delai_permission.py
+          lancer python3 tests/test_carte_en_double.py
+          lancer python3 tests/test_banc_orchestrateur.py
+          # O6 : les messages de l'orchestrateur, validés ou refusés en lot.
+          lancer python3 tests/test_messages_orchestrateur.py
           # … et l'écran qui va avec : cases grisées et l'alerte du nom déjà
           # pris près du champ (Chromium, bureau et téléphone).
           lancer python3 tests/test_interdits_nom_page.py
@@ -293,30 +315,20 @@ jobs:
           # Tranche 1 équipe par tickets : statut de chaque tour transmis aux suivants.
           lancer python3 tests/test_statut_tours_equipe.py
           # Tranche 2 équipe par tickets : historique borné (propres tours entiers + comptes rendus bornés).
-          lancer python3 tests/test_equipe_historique_borne.py
           lancer python3 tests/test_equipe_version_tour.py
-          lancer python3 tests/test_equipe_ligne_version.py
           lancer python3 tests/test_permission_du_membre.py
-          lancer python3 tests/test_equipe_version_membres.py
           lancer python3 tests/test_compte_rendu_attendu.py
-          lancer python3 tests/test_registre_de_progression.py
-          lancer python3 tests/test_boucle_moteur.py
-          lancer python3 tests/test_boucle_plan.py
-          lancer python3 tests/test_boucle_tours.py
           lancer python3 tests/test_registre_impose.py
-          lancer python3 tests/test_boucle_bilan.py
-          lancer python3 tests/test_ligne_de_tour.py
-          lancer python3 tests/test_boucle_blocage.py
-          lancer python3 tests/test_boucle_reprise.py
           lancer python3 tests/test_ticket_skills_mcp_budget.py
           lancer python3 tests/test_competences_sans_doublon.py
           # Tranche 3 équipe par tickets : délégation incluse et nommée même hors équipe.
-          lancer python3 tests/test_equipe_delegation_membre.py
           # Étape 2 plan optimisation : ordre du message système (cache de préfixe).
           lancer python3 tests/test_cache_prefixe.py
           # T4 (+ T1 vibe) : la voie native du harness est coupée au lancement
           # du pont (VIBE_ENABLE_SUBAGENTS, tools opencode) ; subagent.* reconnu.
           lancer python3 tests/test_t4_voie_native.py
+          # Une arobase collée à un chemin ne fait joindre aucun fichier à l'agent.
+          lancer python3 tests/test_mentions_de_fichiers.py
           # Phase 27, US-85 : plus de menu des conversations ; étiquette projet
           # · nom ; conversations d'un projet dépliées au panneau (Chromium).
           lancer python3 tests/test_pas_de_menu_des_conversations.py
@@ -365,6 +377,8 @@ jobs:
           # Phase 30, US-87 : une session neuve subie (pont arrêté, inactivité,
           # réglage, redémarrage) reprend le fil ; une remise à zéro, non.
           lancer python3 tests/test_reprise_du_fil.py
+          # Un tour en erreur se relaie d'un clic, avec la transcription et le carnet (R1).
+          lancer python3 tests/test_relais_au_carnet.py
           # Les MCP lancés avec les vraies valeurs de la machine (mcp.local.json),
           # jamais une valeur d'exemple du gabarit envoyée en silence.
           lancer python3 tests/test_mcp_local.py
@@ -377,6 +391,40 @@ jobs:
           lancer python3 tests/test_carnet_lecture_page.py
           # La discussion lancée d'un carnet : amorce relue au clic (critère 19), Chromium.
           lancer python3 tests/test_carnet_injection_page.py
+          lancer python3 tests/test_relais_page.py
+          # L'heure de reprise de claude lue dans l'erreur du tour, et dite à l'écran (R2).
+          lancer python3 tests/test_heure_de_reprise.py
+          lancer python3 tests/test_heure_de_reprise_page.py
+          # Un sous-agent à sa limite le dit, réveille avec l'heure, et se relance d'un clic (R3).
+          lancer python3 tests/test_sous_agent_a_sa_limite.py
+          # La garde mémoire du service : relevé par minute, fermeture des inactives, refus des neuves.
+          lancer python3 tests/test_garde_memoire.py
+          lancer python3 tests/test_sous_agent_a_sa_limite_page.py
+          # Menu Conversations (M1) : titre de section > nom > horodatage, bureau et téléphone.
+          lancer python3 tests/test_titres_du_menu_page.py
+          # Menu Conversations (M2) : états des conversations au serveur, symboles du menu.
+          lancer python3 tests/test_etats_des_conversations.py
+          lancer python3 tests/test_etats_du_menu_page.py
+          # Menu Conversations (M3) : une conversation par carnet, lignes par carnet.
+          lancer python3 tests/test_une_conversation_par_carnet.py
+          # M4 (US-105) : une conversation sans carnet suit le carnet qu'elle crée.
+          lancer python3 tests/test_rattachement_automatique.py
+          # M5 (US-106) : « Projets en attente », serveur et page.
+          lancer python3 tests/test_projets_en_attente.py
+          # M7 (US-125) : chaque écran au téléphone, sur un coffre chargé.
+          lancer python3 tests/test_ecrans_au_telephone.py
+          # O1 (US-111, US-112) : la configuration d’un projet, serveur et page.
+          lancer python3 tests/test_configuration_projet.py
+          lancer python3 tests/test_configuration_projet_page.py
+          # O3b : au-delà du seuil du projet, un commit du carnet fait repartir à neuf.
+          lancer python3 tests/test_reinitialisation_programmee.py
+          # O2 (US-113) : les constats d’un sous-agent passent par son compte rendu.
+          lancer python3 tests/test_constats_au_compte_rendu.py
+          # M6 (US-107) : « Conversations closes », serveur et page.
+          lancer python3 tests/test_conversations_closes.py
+          lancer python3 tests/test_carnets_du_menu_page.py
+          # Menu Conversations (US-110) : projets repliés, dépliés retenus au serveur.
+          lancer python3 tests/test_projets_deplies.py
           # La page se rafraîchit sans redemander le jeton ; les données, elles,
           # le gardent obligatoire (Chromium pour le rafraîchissement).
           lancer python3 tests/test_page_sans_jeton.py
@@ -393,6 +441,35 @@ jobs:
           lancer python3 tests/test_etag_statiques.py
           lancer python3 tests/test_routes_get.py
           lancer python3 tests/test_routes_post.py
+          # Les flux s'ouvrent par un cookie, jamais par le jeton dans l'URL.
+          lancer python3 tests/test_flux_sans_jeton_url.py
+          # Claude ouvert en « default » : ses permissions passent par l'interface.
+          lancer python3 tests/test_mode_claude.py
+          # Les jetons des MCP passent par l'environnement du pont claude, pas par argv.
+          lancer python3 tests/test_jetons_mcp_hors_ligne_de_commande.py
+          lancer python3 tests/test_variables_des_agents.py
+          # Un agent isolé part sous son utilisateur Linux, par le lanceur ; réglée
+          # mais inutilisable, l'isolation refuse — jamais un repli (Chromium).
+          lancer python3 tests/test_isolation.py
+          # Une note écrite par un agent isolé reste modifiable par la personne, et l'inverse.
+          lancer python3 tests/test_ouvrir_les_notes.py
+          # Les mêmes accès par dossier, tenus par l'interface pour les modèles directs.
+          lancer python3 tests/test_acces_directs.py
+          # En Autonome, une carte pour les seules actions importantes, avec sa raison.
+          lancer python3 tests/test_actions_importantes.py
+          # Une autre machine : une carte d'accès, puis une par modification.
+          lancer python3 tests/test_une_autre_machine.py
+          # 2026-12-27 : une carte se lit sans être initié — raison, explication de
+          # l'agent et conséquence visibles, commande repliée et entière.
+          lancer python3 tests/test_carte_lisible.py
+          # P4 : un mail se lit sans carte ; un envoi dit à qui et quoi, un doublon se signale.
+          lancer python3 tests/test_mails.py
+          # P6 : une tâche planifiée refuse et note une action importante, puis continue ;
+          # une exception s'écrit d'avance, pour une seule tâche.
+          lancer python3 tests/test_taches_planifiees.py
+          # Un agent isolé enregistre ses notes par l'interface : chemins fermés et
+          # liens refusés, un commit par agent, aucun jeton de l'interface remis.
+          lancer python3 tests/test_commiter.py
           # Un corps JSON mal formé est la faute du client : 400, plafond
           # refusé avant lecture — jamais le 500 du filet.
           lancer python3 tests/test_corps_json_refuse.py
@@ -411,6 +488,8 @@ jobs:
           # … et sa carte dans la page : le message nommé, le geste qui ne porte
           # que le tour et le nom, et « Traité » une fois le geste fait.
           lancer python3 tests/test_courrier_traite_page.py
+          # Une tâche planifiée se propose par une carte : deux accords, rien avant.
+          lancer python3 tests/test_carte_des_taches.py
           lancer python3 tests/test_mise_a_jour_page.py
           lancer python3 tests/test_redemarrage_page.py
           lancer python3 tests/test_mettre_a_jour_page.py
@@ -452,6 +531,9 @@ jobs:
           # dit son rang, et un sous-agent qui finit **après** son tour affiche
           # quand même son compte rendu (depuis que l'appel ne bloque plus).
           lancer python3 tests/test_file_sous_agents_page.py
+          # P5 : la relecture d'une PR part sans carte, deux fois au plus, et
+          # seulement si l'interface a vérifié la PR elle-même (faux GitHub).
+          lancer python3 tests/test_relecture_pr.py
           # Une suite qui affiche [ÉCHEC] doit sortir non nulle : un `return`
           # tôt dans main() laissait la CI compter une suite de page pour
           # verte alors qu'elle avait échoué.
@@ -527,6 +609,8 @@ jobs:
           # T3a : les zones d'écriture d'un sous-agent sont celles du contrat
           # (§7.3) — dans le coffre mais hors zone est refusé, comme à la main.
           lancer python3 tests/test_sous_agent_zones.py
+          # Une conversation n'ouvre que les worktrees du dépôt de son projet.
+          lancer python3 tests/test_worktrees_par_projet.py
           # T2b : le compte rendu d'un sous-agent revient à l'agent par un tour
           # suivant — origine dite, aucune interruption, arrêt, plafond.
           lancer python3 tests/test_reveil_sous_agent.py
@@ -542,7 +626,7 @@ jobs:
           # qui disent vrai, message de `lancer` sans l'unité, bannière du
           # journal horodatée. Deux territoires : les épreuves de l'unité se
           # sautent — en le disant — sans gestionnaire utilisateur systemd
-          # (un conteneur de CI, une image sans systemctl) ; les refus du
+          # (ici toujours ; le job `systemd` les exige) ; les refus du
           # lanceur (.env absent, fins de ligne Windows, usage), eux, tournent
           # partout : un refus qui se saute n'est plus un refus.
           lancer python3 tests/test_nouveau_jeton.py
@@ -625,15 +709,76 @@ jobs:
           # Tranche 3 : l'historique des relevés vit hors de CONSTRAINTS.md —
           # le renvoi et le déménagement se tiennent, un renvoi mort se voit.
           lancer python3 tests/test_historique_couverture.py
-          # le plancher lui-même : sans cette ligne, « bloquant » n'était tenu
-          # que par la discipline — l'étape s'appelait « la même que le README »
-          # et ne mesurait pas ce que le README mesure. Vérifié sous le 3.11
-          # de la CI le 2026-10-15 avant de l'écrire ici.
-          lancer python3 tests/mesurer_couverture.py
 
 
           # Rien après : c'est le bilan qui fait échouer l'étape.
           bilan
+  # La couverture rejoue toutes les suites sous le traceur : un job à part, qui
+  # tourne en même temps que `verifier` au lieu de l'allonger d'environ 27 min,
+  # et mesure 4 scripts à la fois (tranche « la CI en parallèle », 2026-12-22).
+  couverture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      # Node 22 : les suites de page pilotent Chromium (voir le job `verifier`).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Installer la seule dépendance (segno, pour le QR — docs/STACK.md)
+        run: pip install -r requirements.txt
+      - name: La mesure du plancher
+        run: |
+          # Le plancher lui-même : sans cette étape, « bloquant » n'était tenu
+          # que par la discipline — l'étape s'appelait « la même que le README »
+          # et ne mesurait pas ce que le README mesure. Par `lancer` : son XDG
+          # jetable et son délai, comme une suite.
+          source tests/accumuler_les_echecs.sh
+          lancer python3 tests/mesurer_couverture.py --parallele 4
+          bilan
+  # L'unité systemd pour de vrai : installée, tuée et relancée, arrêtée, relue.
+  # À part : `lancer` donne à chaque suite un XDG_RUNTIME_DIR jetable, qui coupe
+  # `systemctl --user` — dans `verifier`, ces épreuves se sautent toujours.
+  systemd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Démarrer le gestionnaire utilisateur
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 60); do
+            etat="$(systemctl --user is-system-running 2>/dev/null || true)"
+            case "$etat" in running | degraded) echo "systemd utilisateur : $etat"; exit 0 ;; esac
+            sleep 0.5
+          done
+          echo "::error::le gestionnaire utilisateur n'a pas démarré (${etat:-muet})"
+          exit 1
+      - name: Les épreuves de l'unité
+        env:
+          # Un saut devient un échec.
+          OBSIA_EXIGER_SYSTEMD: "1"
+        run: python3 tests/test_nouveau_jeton.py
+      - name: Le coffre vu par un agent isolé
+        env:
+          OBSIA_EXIGER_SYSTEMD: "1"
+          # Par le gestionnaire du système, comme le vrai lanceur.
+          OBSIA_EPREUVE_SUDO: "1"
+        # Ubuntu refuse les espaces de noms aux comptes ordinaires : les évasions que la
+        # suite essaie échoueraient sans rien prouver.
+        run: |
+          sudo apt-get install -yq bubblewrap > /dev/null
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          python3 tests/test_montage_du_coffre.py
   # La suite du lanceur Python (`lancer.py`) sous Windows : elle ne peut pas
   # tourner dans le job `verifier` (Linux seul), et le faux sops des tests ne
   # s'exécute pas tel quel sous Windows (pas de shebang). `py -3` : le

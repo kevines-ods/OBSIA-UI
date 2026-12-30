@@ -62,7 +62,7 @@ ENTETES_SCRIPT = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Po
 ENTETES_ICONES = {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin"}
 ATTENDU = {
     "/": ("app.html", "text/html; charset=utf-8",
-          {"X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'",
+          {"X-Frame-Options": "DENY", "Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"}),
     "/app.css": ("app.css", "text/css; charset=utf-8",
                  {"X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
@@ -78,14 +78,14 @@ ATTENDU = {
     "/icone-masquable-512.png": ("icone-masquable-512.png", "image/png", ENTETES_ICONES),
     "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", ENTETES_ICONES),
 }
-# Les treize scripts de la page (découpage de app.js, T0 ; carte du courrier,
-# T2) : `app.js` en tête, puis les douze autres, même type et mêmes en-têtes,
+# Les quinze scripts de la page (découpage de app.js, T0 ; carte du courrier,
+# T2 ; page d'un projet, M7 ; orchestration, O4a) : `app.js` en tête, puis les quatorze autres, même type et mêmes en-têtes,
 # figés un par un. Un fichier que la page charge sans que le serveur le déclare
 # rendrait 401, et la vérification d'égalité ci-dessous refuse de laisser la
 # liste du serveur grossir en silence.
-for _script in ("modules.js", "apparence.js", "disposition-chantier.js", "voix.js", "coffre.js",
+for _script in ("modules.js", "apparence.js", "disposition-chantier.js", "voix.js", "coffre.js", "projet.js",
                 "equipes.js", "jauge.js", "coupure.js", "terminal.js", "terminal-voix.js",
-                "courrier.js", "coque.js"):
+                "orchestration.js", "courrier.js", "coque.js"):
     ATTENDU["/" + _script] = (_script, "text/javascript; charset=utf-8", dict(ENTETES_SCRIPT))
 for police in sorted(server.POLICES):
     ATTENDU[f"/fonts/{police}"] = (os.path.join("fonts", police), "font/woff2", {})
@@ -120,7 +120,7 @@ try:
     verifier("tout script que la page charge est servi sans jeton",
              {"/" + nom for nom in charges} <= set(server.FICHIERS_SANS_JETON),
              sorted({"/" + nom for nom in charges} - set(server.FICHIERS_SANS_JETON)))
-    verifier("la page charge bien treize scripts", len(charges) == 13, sorted(charges))
+    verifier("la page charge bien quinze scripts", len(charges) == 15, sorted(charges))
     # Toute exemption du jeton est une décision : la liste du serveur et celle
     # de ce test ne divergent pas en silence.
     verifier("toute route sans jeton du serveur est figée ici",

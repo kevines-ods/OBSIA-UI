@@ -10,7 +10,7 @@ Ce que cette suite doit prouver :
      même demande, aucune seconde session ; passé la fenêtre, ou d'une autre
      origine, une nouvelle.
   3. **Le niveau est plafonné côté serveur** : une demande d'origine `voix`
-     part en `autonome` par défaut, et `dangereux` demandé donne `autonome` ;
+     part en `autonome` par défaut, et `dangereux`, retiré, est un niveau inconnu ;
      aucune demande, quelle que soit l'origine, ne dépasse `autonome`.
   4. **La file se lit** : `GET /demandes` et `GET /demandes/<id>` (état,
      dernier message, accord en attente) ; l'état se déduit de la session.
@@ -507,7 +507,7 @@ def main():
                      f"{du_futur.get('demande')} {apres_futur.get('demande')}")
 
             # --- 3. plafond ----------------------------------------------------
-            for origine, niveau, attendu in (("voix", "dangereux", "autonome"), ("ecran", "dangereux", "autonome"),
+            for origine, niveau, attendu in (("voix", "autonome", "autonome"), ("ecran", "autonome", "autonome"),
                                              ("ecran", None, "prudent"), ("voix", "confiance", "confiance")):
                 c = {"instruction": f"plafond {origine} {niveau}", "origine": origine}
                 if niveau:
@@ -525,6 +525,7 @@ def main():
                 ("origine inconnue", {"instruction": "range mes notes", "origine": "radio"}, 400,
                  "origine_inconnue"),
                 ("niveau inconnu", {"instruction": "x", "origine": "voix", "niveau": "total"}, 400, "niveau_inconnu"),
+                ("ancien Dangereux", {"instruction": "x", "origine": "voix", "niveau": "dangereux"}, 400, "niveau_inconnu"),
                 ("agent absent", {"instruction": "x", "origine": "voix", "agent": "personne"}, 400, "session_refusee"),
                 ("fournisseur Ollama", {"instruction": "x", "origine": "voix", "fournisseur": "ollama"}, 400,
                  "session_refusee"),

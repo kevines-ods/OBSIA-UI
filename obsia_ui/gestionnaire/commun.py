@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import agents_cli, chantiers, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, equipes, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import acces, agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -49,11 +49,15 @@ FICHIERS_SANS_JETON = {
     # relit dans le navigateur (retour d'usage du 2026-10-30). Elle ne doit pas
     # pouvoir être encadrée par un site tiers : elle y lirait son propre jeton
     # et un clic détourné y accepterait une permission (relecture PR #109).
+    # Elle n'exécute que les fichiers de script servis ici : ni script en ligne,
+    # ni gestionnaire `onclick="…"`, ni `eval`, ni script d'un autre site. Un
+    # script de plus est donc un fichier de plus (`SCRIPTS_DE_LA_PAGE`). Les
+    # styles ne sont pas bornés : la page en porte en ligne.
     # Revalidée à chaque chargement : jamais un vieux code face à des routes
     # qui ont changé.
     "/": ("app.html", "text/html; charset=utf-8", {
         "X-Frame-Options": "DENY",
-        "Content-Security-Policy": "frame-ancestors 'none'",
+        "Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-cache",
@@ -82,7 +86,7 @@ FICHIERS_SANS_JETON = {
 }
 
 # Les autres scripts de la page (découpage de `app.js`, tranche T0) : la page en
-# charge douze, `app.js` en tête. Ils ont exactement le statut de `app.js` — même
+# charge quatorze, `app.js` en tête. Ils ont exactement le statut de `app.js` — même
 # type, mêmes en-têtes, servis sans jeton — et leurs en-têtes sont **copiés** de
 # lui plutôt que recopiés à la main, pour qu'une correction de l'un ne laisse pas
 # les autres derrière. Un oubli ici ne rend pas un 404 mais un **401** : la page
@@ -93,11 +97,13 @@ SCRIPTS_DE_LA_PAGE = (
     "disposition-chantier.js",  # disposition par chantier
     "voix.js",                  # lire, dicter, choisir la voix
     "coffre.js",                # le coffre comme point de départ
-    "equipes.js",               # équipes enregistrées
+    "projet.js",                # la page d'un projet en attente
+    "equipes.js",               # rendu du fil, cartes, mise à jour et tests
     "jauge.js",                 # jauge et seuil
     "coupure.js",               # rattraper une coupure du flux
     "terminal.js",              # l'écran du terminal
     "terminal-voix.js",         # le câblage de la voix au terminal
+    "orchestration.js",         # l'interrupteur de l'orchestration (O4a)
     "courrier.js",              # la carte d'un message à envoyer (tranche 2)
     "coque.js",                 # coque grand écran, et l'amorçage
 )
@@ -172,27 +178,37 @@ def _mcp_de_version_detail(config: Config, version: dict) -> tuple[list, dict[st
                 valides.append(serveurs[nom])
     return valides, disparus, a_regler
 
-def _projet_du_carnet(chemin_coffre: str, carnet: str) -> str:
-    """Le nom du projet (champ `projet:`) du chantier en cours que `carnet`
-    désigne, ou la chaîne vide (US-77)."""
-    chantier = chantiers.resoudre(chemin_coffre, carnet) if carnet else None
-    return chantier.nom if chantier else ""
+def projet_de(session) -> str:
+    """Le projet d'une conversation : celui de son carnet, à défaut le nom déclaré."""
+    return chantiers.projet_du_carnet(getattr(session, "chantier", "") or "") or getattr(session, "projet", "") or ""
 
-def zones_de_lecture(config: Config) -> tuple:
+
+def noms_des_agents(config: Config) -> list[str] | None:
+    """Les agents du coffre ; `None` s'ils ne se lisent pas : aucun worktree ne s'ouvre."""
+    try:
+        return [a.nom for a in vault.lister_agents(config.chemin_coffre)]
+    except Exception:
+        return None
+
+
+def zones_de_lecture(config: Config, agent: str = "", projet: str = "") -> tuple:
     """Où un chemin absolu d'une lecture sans carte peut tomber (N1 du
     chantier « autonome sans cartes inutiles ») : le coffre et le dossier des
     worktrees d'agents, résolus. Le dossier de données de l'interface n'y est
     jamais : une zone qui le contiendrait est retirée plutôt que supposée sans
-    lui (relecture adverse de #266)."""
+    lui (relecture adverse de #266). Un projet qui a son dépôt remplace ce
+    dossier par les worktrees que l'agent y a."""
     donnees = os.path.realpath(config.dossier_donnees or "data")
-    zones = [os.path.realpath(z) for z in (config.chemin_coffre, config.dossier_worktrees)
-             if z and os.path.isdir(z)]
+    worktrees = [config.dossier_worktrees]
+    if permissions.a_son_depot(config.chemin_coffre, projet):
+        worktrees = permissions.worktrees_de(config.chemin_coffre, agent, "", noms_des_agents(config), projet)
+    zones = [os.path.realpath(z) for z in (config.chemin_coffre, *worktrees) if z and os.path.isdir(z)]
     return tuple(z for z in zones if donnees != z and not donnees.startswith(z + os.sep))
 
 
 def modele_local(config: Config, fournisseur: str) -> bool:
-    """Le fournisseur de la session est-il un modèle local (niveau Dangereux,
-    secrets) ? Un agent en ligne de commande (ACP) parle à un modèle qu'on ne
+    """Le fournisseur de la session est-il un modèle local (ses sorties
+    ne se masquent pas) ? Un agent en ligne de commande (ACP) parle à un modèle qu'on ne
     voit pas : distant."""
     if fournisseur == "openai_compat":
         return module_niveaux.adresse_locale(config.openai_base_url)
@@ -205,6 +221,13 @@ def modele_local(config: Config, fournisseur: str) -> bool:
         return bool(enregistre) and module_niveaux.adresse_locale(enregistre.get("adresse", ""))
     return False
 
+
+def murs_direct(config: Config, agent: str, fournisseur: str) -> acces.Murs:
+    """Les accès par dossier d'un modèle direct, relus à chaque appel."""
+    return acces.pour_direct(config.dossier_donnees, config.chemin_coffre,
+                             isolation.UTILISATEURS.get(agent, ""), not modele_local(config, fournisseur))
+
+
 def _construire_fournisseur(
     config: Config,
     fournisseur: str,
@@ -215,6 +238,9 @@ def _construire_fournisseur(
     effort: str = "normal",
     noter_effort: Callable[[list[str]], None] | None = None,
     format_reponse: dict | None = None,
+    agent: str = "",
+    sonde: bool = False,
+    conversation: str = "",
 ):
     """Le seul endroit qui sait quel fournisseur correspond à quel nom —
     ajouter un troisième fournisseur un jour n'implique de toucher qu'ici.
@@ -231,6 +257,10 @@ def _construire_fournisseur(
     passe pas aux autres — plutôt que de leur donner un rappel qu'ils ne
     sauraient pas appeler. De même pour `format_reponse` (M3) : seule l'API
     compatible OpenAI sait imposer un schéma à la réponse.
+
+    `agent` : la fiche qui parle. Pour ACP, elle décide de l'utilisateur Linux
+    (`isolation`), et un nom vide est refusé quand elle est réglée. `sonde` : une
+    recherche de modèles, qui ne porte aucun agent.
     """
     if fournisseur == "ollama":
         # US-80 (phase 27) : Ollama est retiré. Une conversation qui l'avait le
@@ -283,8 +313,15 @@ def _construire_fournisseur(
         # a été essayé, puis corrigé : le gain était nul, la perte entière.
         # Le chantier est un **contexte** que l'interface présente (nom, agent,
         # dossier affiché), jamais une clôture.
+        utilisateur = "" if sonde else isolation.utilisateur_de(agent)
+        isolement = None
+        if utilisateur:
+            isolation.exiger(utilisateur, config.chemin_coffre)
+            isolement = isolation.Lancement(utilisateur, modele, config.chemin_coffre, config.dossier_donnees,
+                                             conversation=conversation)
         return AcpProvider(
             modele,
+            isolement=isolement,
             dossier_travail=config.chemin_coffre,
             demander_permission=demander_permission,
             # Phase 21 : les MCP sont ceux de la **version** de la session,
@@ -308,48 +345,6 @@ def _construire_fournisseur(
         )
     raise FournisseurMalConfigure(f"Fournisseur inconnu : « {fournisseur} ».")
 
-def version_de_ligne(registre: module_versions.Registre, nom: str) -> dict | None:
-    """La version qu'une ligne d'équipe `version:<nom>` désigne, ou None.
-
-    Comparée sans casse, comme le registre juge un nom déjà pris
-    (`versions.Registre._deja_pris`) : deux noms qui ne diffèrent que par la
-    casse n'y coexistent pas, la ligne ne peut donc en désigner qu'une.
-    """
-    cle = nom.casefold()
-    return next((v for v in registre.lister() if v["nom"].casefold() == cle), None)
-
-
-def _agent_equipe_json(a: equipes.AgentEquipe, version: dict | None = None) -> dict:
-    """Un agent d'équipe tel qu'il se lit sur le fil.
-
-    La même projection sert à deux endroits — la liste des équipes
-    (`GET /equipes`) et la composition qu'une session rappelée range dans son
-    état (`POST /sessions`). Deux copies de cette forme, c'est une qui se
-    corrige un jour et l'autre qui reste fausse, sans que rien ne le dise.
-
-    `version` est celle que la ligne nomme, déjà résolue : l'agent, le
-    fournisseur et le modèle sont alors les siens. Une ligne `version:` non
-    résolue garde son nom, sans agent.
-    """
-    if version is not None:
-        fournisseur, modele, _ = module_versions.vers_session(version)
-        return {
-            "agent": version["agent"],
-            "fournisseur": fournisseur,
-            "modele": modele,
-            "role": a.role,
-            "version": version["nom"],
-            "version_id": version["id"],
-        }
-    return {
-        "agent": a.agent,
-        "fournisseur": a.fournisseur,
-        "modele": a.modele,
-        "role": a.role,
-        "version": a.version,
-        "version_id": "",
-    }
-
 class Dependances:
     """Ce que le gestionnaire emprunte au serveur qui l'emploie.
 
@@ -364,7 +359,7 @@ class Dependances:
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
         "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour", "redemarrage", "deploiement",
-        "tests",
+        "tests", "orchestrateur",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -387,6 +382,8 @@ class Dependances:
         self.deploiement = deploiement
         # La section « Tests » : l'unité des suites, vue de l'interface.
         self.tests = tests
+        # O4b : le guetteur des carnets, posé par le serveur une fois les autres prêts.
+        self.orchestrateur = None
         self.magasin = magasin
         self.registre_fournisseurs = registre_fournisseurs
         self.env_fournisseurs = env_fournisseurs
@@ -403,7 +400,7 @@ class Dependances:
         # message suivant, quel que soit le pont — un changement de version ne
         # les perd pas, un délégataire ne lit pas ceux du principal
         # (relectures adverses de la PR #283).
-        self.refus_office: dict[tuple[str, str], list[str]] = {}
+        self.refus_office: dict[tuple[str, str], list[tuple[str, str]]] = {}
         self.verrou_refus_office = threading.Lock()
         # T2b : l'état des comptes rendus qui doivent revenir à leur agent.
         self.reveils = reveils if reveils is not None else Reveils()

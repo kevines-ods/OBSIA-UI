@@ -58,6 +58,8 @@ const PLACEMENT_PAR_DEFAUT = {
 };
 const DISPOSITION_PAR_DEFAUT = { preset: "deux-fil-large", colonnes: [["conversations"], ["fil"]] };
 let dispositionCourante = DISPOSITION_PAR_DEFAUT;
+// La dernière disposition posée jusqu'au bout : `coque.js` reprend celle qui ne l'a pas été.
+let dispositionPosee = null;
 // US-69 (phase 24, tranche E4) : le module Conversations est rétractable —
 // ce drapeau dit s'il est replié (contenu caché, barre d'en-tête visible).
 let conversationsRetractees = false;
@@ -163,9 +165,10 @@ for (const m of [
   // Rien à charger : les réglages du contexte gardent leurs propres gestes.
   { id: "contexte", titre: "Contexte", element: "contexte", entree: true, groupe: "travail", charger: () => undefined },
   { id: "agents", titre: "Agents", element: "agents", entree: true, groupe: "travail", charger: () => chargerVersions() },
-  { id: "equipes", titre: "Équipes", element: "equipes", entree: true, groupe: "travail", charger: () => chargerEquipes() },
   // Cadrage 2026-11-06 : entrée Configuration à part, sa propre page.
   { id: "sous-agents", titre: "Sous-agents", element: "sous-agents", entree: true, groupe: "travail", charger: () => chargerSousAgents() },
+  // O4b (US-116) : le modèle de l'orchestrateur et ce qu'il propose.
+  { id: "orchestrateur", titre: "Orchestrateur", element: "orchestrateur", entree: true, groupe: "travail", charger: () => chargerOrchestrateur() },
   // 2026-11-16 : les services de la voix, réglés depuis l'écran.
   { id: "voix-reglages", titre: "Voix", element: "voix-reglages", entree: true, groupe: "travail", bouton: "bouton-voix", charger: () => chargerReglagesVoix() },
   { id: "fichiers", titre: "Fichiers", element: "fichiers", entree: true, groupe: "travail", charger: () => ouvrirCoffre() },
@@ -184,6 +187,8 @@ for (const m of [
   { id: "chantiers", titre: "Chantiers", element: "chantiers", charger: () => chargerChantiers() },
   // US-87 : pas d'entrée de menu — il s'ouvre depuis la liste des carnets d'un chantier.
   { id: "carnet", titre: "Carnet", element: "carnet", charger: () => chargerCarnet() },
+  // US-125 (M7) : pas d'entrée de menu — elle s'ouvre depuis « Projets en attente ».
+  { id: "projet", titre: "Projet", element: "page-projet", charger: () => chargerPageProjet() },
 ]) declarerModule(m);
 
 const GRAND_ECRAN = matchMedia("(min-width: 900px)");
@@ -322,5 +327,6 @@ function appliquerDisposition(disposition) {
   // le bouton coché contredire l'écran. Ici, la coche suit l'appliqué par
   // construction : aucune application ne peut passer sans que le menu suive.
   if (typeof rafraichirMenuApparence === "function") rafraichirMenuApparence();
+  dispositionPosee = disposition;
 }
 

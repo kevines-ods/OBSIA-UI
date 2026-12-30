@@ -148,12 +148,17 @@ function afficherJaugeTexte(jauge, usage) {
 // cadrage : « tant qu'aucun seuil n'est fixé, aucune alerte n'a lieu » ; la
 // fenêtre rapportée par le modèle est une limite connue.
 // Elle ne promet rien : elle constate un compte, elle ne commande pas de geste.
+// O3b (US-114) : passé le seuil du projet, elle dit aussi ce qui va se passer.
 function alerteDeContexte(usage) {
   const mesure = mesureDuContexte(usage);
   if (!mesure || mesure.limite === null) return "";
-  if (mesure.valeur < mesure.limite * PART_DE_L_ALERTE) return "";
+  const projet = !mesure.estime && usage.fenetre && usage.seuil_projet
+    && mesure.valeur * 100 >= usage.seuil_projet * usage.fenetre;
+  if (!projet && mesure.valeur < mesure.limite * PART_DE_L_ALERTE) return "";
   const depasse = mesure.valeur >= mesure.limite;
-  const tete = depasse
+  const tete = projet
+    ? `Le contexte a passé le seuil du projet (${usage.seuil_projet} %). L'agent repartira en session neuve à la fin d'un tour, dès que le dernier commit de son carnet, fait après ce passage, portera « Étape en cours ».`
+    : depasse
     ? `Le contexte a atteint ${mesure.nomLimite}.`
     : `Le contexte approche ${mesure.nomLimite === "le seuil fixé" ? "du seuil fixé" : "de la fenêtre du modèle"}.`;
   return `<div class="alerte-contexte" id="alerte-contexte" role="status">`
@@ -188,27 +193,9 @@ document.getElementById("bouton-reinitialiser").onclick = () => {
   if (!idSessionCourante) return;
   if (!confirm("Êtes-vous sûr de vouloir réinitialiser le contexte ?")) return;
   return tenter(async () => {
-    // M1b-4 : une boucle ouverte ou un bilan en attente — le bilan se montre
-    // avant la remise à zéro, et ne s'écrit au carnet que si on l'accepte.
-    const boucle = dernierEtat && dernierEtat.boucle;
-    const ouverte = boucle && ["plan", "revue", "en_cours"].includes(boucle.phase);
-    let corps;
-    if (dernierEtat && (dernierEtat.bilan_en_attente || ouverte)) {
-      const apercu = await apercuDuBilan();
-      if (apercu) {
-        const accord = confirm(`Avant de réinitialiser : écrire le bilan de la boucle au carnet ?\n\n${apercu.diff}\n\n(Annuler : réinitialiser sans écrire de trace.)`);
-        corps = { accord, empreinte: apercu.empreinte, empreinte_texte: apercu.empreinte_texte };
-      }
-    }
-    const rendu = await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`, corps);
+    await appel("POST", `/sessions/${idSessionCourante}/reinitialisation`);
     oublierPlis(idSessionCourante);
     await rafraichir();
-    // Après la relecture, qui lève les refus : la perte de la trace se dit.
-    // `refusAnnonce` : sinon la fin de `tenter` lève la zone avant tout affichage.
-    if (rendu && rendu.bilan === "refuse") {
-      refusAnnonce = true;
-      annoncerRefus("Contexte réinitialisé : le bilan de la boucle n'est pas écrit au carnet (le journal garde la ligne de clôture).");
-    }
   });
 };
 
@@ -305,6 +292,11 @@ function afficherProjet(etat) {
   // Sans projet, seul un nom choisi s'affiche (relecture PR #103, FAIBLE 2).
   const texte = projet ? (parle ? `${projet} · ${nom}` : projet) : (parle ? nom : "");
   etiquette.hidden = !texte;
+  // O1 (US-111) : le dossier du projet — la page qu'ouvre l'étiquette.
+  const dossier = etat ? (etat.chantier ? projetDeCarnet(etat.chantier) : etat.projet || "") : "";
+  if (etiquette.dataset && (etiquette.dataset.projet || "") !== dossier) {
+    if (dossier) etiquette.dataset.projet = dossier; else delete etiquette.dataset.projet;
+  }
   etiquette.textContent = texte;
   const dit = projet ? `Projet : ${projet}${parle ? ` — conversation : ${nom}` : ""}` : (texte ? `Conversation : ${nom}` : "");
   if (dit) etiquette.setAttribute("aria-label", dit); else etiquette.removeAttribute("aria-label");
@@ -319,12 +311,11 @@ function rendreTache(etat, aucuneSession = false) {
   // tour par son index sans le recopier dans le HTML.
   dernierFil = etat;
   afficherProjet(aucuneSession ? null : etat);
-  const composition = rendreComposition(etat);
   // La jauge est rafraîchie à chaque rendu, et recalculée depuis ce que le serveur
   // vient de dire : elle ne peut pas afficher un compte plus vieux que l'écran.
   afficherJauge(etat.usage_contexte);
   // L'alerte du seuil, elle, entre dans le fil.
-  const alerteContexte = alerteDeContexte(etat.usage_contexte);
+  const alerteContexte = alerteDeContexte(etat.usage_contexte) + mentionDeVersion(etat);
   if (!etat.tours || etat.tours.length === 0) {
     const vide = aucuneSession
       ? "Aucune session en cours. Démarrez-en une pour voir son état ici."
@@ -332,16 +323,16 @@ function rendreTache(etat, aucuneSession = false) {
         + `confier à <strong>${echapper(etat.agent)}</strong> : ça s'affichera ici.`
         // US-81 : sans version, la conversation part sur le modèle annoncé par
         // le serveur — on dit comment en choisir un.
-        + (!etat.version_id && !etat.equipe
+        + (!etat.version_id
           ? `<br>Aucune version de <strong>${echapper(etat.agent)}</strong> n'est disponible : créez-en une au panneau Agents (${typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 899px)").matches ? "onglet Réglages" : "menu Configuration"}) pour choisir son outil et son modèle.`
           : "");
     // L'icône d'OBSIA accueille le fil vide (2026-12-10).
-    zone.innerHTML = alerteContexte + composition + `<div class="panel"><div class="etat-vide"><img class="logo-accueil" src="./icone.svg" alt="" width="64" height="64" aria-hidden="true">${vide}</div></div>`;
+    zone.innerHTML = alerteContexte + `<div class="panel"><div class="etat-vide"><img class="logo-accueil" src="./icone.svg" alt="" width="64" height="64" aria-hidden="true">${vide}</div></div>`;
     return;
   }
   // tous les tours, dans l'ordre (US-9) — une session à un seul tour
   // produit exactement le même rendu qu'avant (une seule itération)
-  zone.innerHTML = alerteContexte + composition + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
+  zone.innerHTML = alerteContexte + etat.tours.map((tour, index) => rendreTour(tour, index, etat.agent)).join("");
 }
 
 // délégation d'évènements : les boutons Accepter/Refuser se recréent à
@@ -352,6 +343,13 @@ function rendreTache(etat, aucuneSession = false) {
 document.getElementById("tache").addEventListener("change", (e) => {
   // Depuis la décision du 2026-11-14, le niveau de la version est l'unique
   // réglage de permission : plus de radio « lecture seule / écriture validée ».
+  const relance = e.target.closest("[data-relancer-version]");
+  if (relance && relance.dataset.relancerVersion) {
+    // R3 : la carte redit ce que peut la version qui reprendrait le ticket.
+    choixRelance[relance.dataset.relancerVersion] = relance.value;
+    if (dernierEtat) rendreTache(dernierEtat);
+    return;
+  }
   const choix = e.target.closest("[data-sous-agent-version]");
   if (!choix || !choix.dataset.sousAgentVersion) return;
   const id = choix.dataset.sousAgentVersion;
@@ -445,6 +443,51 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // R3 (quotas et relais) : relancer un sous-agent à sa limite sur une autre
+  // version. Le bouton se désactive au premier clic ; un second est refusé (409).
+  // Le fil est relu dans tous les cas : un refus qui ne publie rien rend la main.
+  const relance = e.target.closest("[data-relancer-sous-agent]");
+  if (relance && relance.dataset && relance.dataset.relancerSousAgent) {
+    const carte = relance.dataset.relancerSousAgent;
+    const bloc = relance.closest(".relayer-tour");
+    const version = ((bloc && bloc.querySelector("[data-relancer-version]")) || {}).value;
+    if (!version || relance.disabled) return;
+    for (const b of (bloc ? bloc.querySelectorAll("button, select") : [])) b.disabled = true;
+    const id = idSessionCourante;
+    tenter(async () => {
+      try {
+        await appel("POST", `/sessions/${id}/sous-agent/${encodeURIComponent(carte)}/relance`, { version });
+      } finally {
+        await rafraichir();
+      }
+    });
+    return;
+  }
+  // R1 (quotas et relais) : relayer le dernier tour en erreur, puis renvoyer
+  // sa demande — deux gestes du serveur pour un clic de la personne. Les
+  // boutons se désactivent au premier clic. Le tour vu est envoyé : un écran
+  // en retard sur la conversation est refusé (409) au lieu de rejouer une
+  // demande déjà traitée. Le fil est relu dans tous les cas.
+  const relayer = e.target.closest("[data-relayer]");
+  if (relayer && relayer.dataset && relayer.dataset.relayer) {
+    const tour = dernierEtat && (dernierEtat.tours || [])[Number(relayer.dataset.relayerTour)];
+    const bloc = relayer.closest(".relayer-tour");
+    const version = relayer.dataset.relayer === "meme"
+      ? dernierEtat && dernierEtat.version_id
+      : ((bloc && bloc.querySelector("[data-relayer-version]")) || {}).value;
+    if (!tour || !version || relayer.disabled) return;
+    for (const b of (bloc ? bloc.querySelectorAll("button, select") : [])) b.disabled = true;
+    const id = idSessionCourante;
+    tenter(async () => {
+      try {
+        await appel("POST", `/sessions/${id}/relais`, { version, tour: tour.id });
+        await appel("POST", `/sessions/${id}/tours`, { instruction: String(tour.instruction || "") });
+      } finally {
+        await rafraichir();
+      }
+    });
+    return;
+  }
   // 2026-11-19 : « Reprendre » un tour coupé par un redémarrage — un tour
   // neuf, sur la même demande, que la personne a décidé.
   const reprise = e.target.closest("[data-reprendre-tour]");
@@ -510,6 +553,20 @@ document.getElementById("tache").addEventListener("click", (e) => {
         decision: envoi.dataset.courrierDecision,
       });
       await rafraichir();
+    });
+  }
+  // Une tâche planifiée proposée : deux accords, sur la même route. Relue même sur un refus.
+  const tache = e.target.closest("[data-tache-decision]");
+  if (tache) {
+    tenter(async () => {
+      try {
+        await appel("POST", `/sessions/${idSessionCourante}/tache`, {
+          tour: tache.dataset.tacheTour,
+          decision: tache.dataset.tacheDecision,
+        });
+      } finally {
+        await rafraichir();
+      }
     });
   }
   // T3b du courrier : la personne traite un message qu'elle a reçu. Le geste

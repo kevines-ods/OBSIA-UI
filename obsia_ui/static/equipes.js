@@ -1,9 +1,6 @@
-// --- les équipes enregistrées (Phase 8, US-6 à US-8) -----------------------
-// Une équipe vit dans le coffre, un fichier par équipe. L'interface ne fait que
-// la lire et la rappeler : elle ne la crée pas — une équipe se demande **par le
-// fil** — et elle n'écrit jamais ce fichier. Pour corriger une équipe, on corrige
-// le fichier, puis on la rappelle. La liste est relue à chaque ouverture : une
-// équipe écrite à l'instant apparaît sans rien recharger.
+// --- le rendu du fil, les cartes, le coffre, la mise à jour et les tests --------
+// Ce fichier portait les équipes enregistrées (phase 8) ; elles sont retirées
+// avec la boucle d'équipe (O0, 2026-12-22). Son nom est resté.
 // Les serveurs MCP que le coffre déclare (US-22, phase 13), **contrôlés** ici
 // (phase 21, US-57) : ce que le coffre déclare, si la configuration existe, si
 // le serveur répond. On ne les active plus ici — on les coche sur une version
@@ -245,66 +242,6 @@ function surCoffre(ev) {
   if (quoi === "lire") return ouvrirFichier(el.dataset.chemin);
   if (quoi === "copier") return copierChemin(el.dataset.chemin);
   if (quoi === "fermer") return fermerFichier();
-}
-
-function chargerEquipes() {
-  return tenter(async () => {
-    const { equipes } = await appel("GET", "/equipes");
-    const bloc = document.getElementById("equipes");
-    if (!equipes.length) {
-      bloc.innerHTML = `
-        <div class="panel-head">Équipes enregistrées</div>
-        <div class="etat-vide">
-          Le coffre ne porte aucune équipe.<br>
-          Une équipe s'écrit <strong>par le fil</strong> : demandez-la à un agent,
-          il l'écrit dans le coffre — elle apparaîtra ici.
-        </div>`;
-      return;
-    }
-    bloc.innerHTML = `
-      <div class="panel-head">Équipes enregistrées — dites par le coffre</div>
-      <ul class="equipes">${equipes.map((e) => `
-        <li>
-          <div class="tete">
-            <div>
-              <div class="nom">${echapper(e.nom)}</div>
-              <div class="ou">${e.agents.length} agent${e.agents.length > 1 ? "s" : ""} · chantier ${echapper(e.chantier || "non désigné")}</div>
-            </div>
-            <button class="accent" data-equipe="${attribut(e.nom)}">Rappeler</button>
-          </div>
-          <ol class="composition">${e.agents.map((a) => `
-            <li>
-              <div class="agent">${echapper(a.agent)}</div>
-              <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
-            </li>`).join("")}</ol>
-        </li>`).join("")}
-      </ul>`;
-  });
-}
-
-// Rappeler une équipe d'un geste. L'interface ne transmet que le nom choisi dans
-// la liste ci-dessus : la composition — agents, fournisseurs, modèles, ordre,
-// chantier — vient du coffre, pas de la requête. C'est ce qui fait qu'une équipe
-// se rappelle **telle qu'elle a été enregistrée**.
-//
-// Un rappel peut être **refusé**, et il faut le dire. Le coffre est vivant : une
-// équipe peut nommer un agent qu'on a renommé ou supprimé depuis, et le serveur
-// répond alors 400 avec la raison. Un refus muet serait pire qu'une erreur — on
-// cliquerait sans rien comprendre, en croyant l'équipe rappelée.
-//
-// Le refus est annoncé par `tenter`, comme tous les autres, à un seul endroit de
-// l'écran. Et **le panneau reste ouvert**, sans qu'aucune ligne de code n'ait à le
-// prévoir : il se ferme après l'appel, donc un refus laisse la liste en place. Le
-// rappel d'équipe a été le premier geste réparé (PR #31) ; il n'est plus un cas
-// particulier, c'est ce qui fait la différence.
-function rappelerEquipe(nom) {
-  return tenter(async () => {
-    const session = await appel("POST", "/sessions", { equipe: nom });
-    document.getElementById("nouvelle-session").style.display = "none";
-    document.getElementById("equipes").style.display = "none";
-    await chargerSessions();
-    choisirSession(session.id);
-  });
 }
 
 // US-84 (phase 27) : l'heure d'un message, en monospace dans son en-tête.
@@ -630,17 +567,24 @@ function rendreTour(tour, index, agentSession) {
   // Il vient d'un autre agent, par la boîte, et la bulle le nomme pour ce qu'il
   // est — sinon la personne lirait « sous-agent » là où personne n'a délégué.
   const courrier = reveil && Array.isArray(reveil.courrier) ? reveil.courrier : null;
-  const quiReveil = courrier
+  // O6 (US-119) : une relance de l'orchestrateur est signée, jamais confondue
+  // avec un message de la personne ni avec un compte rendu.
+  const relance = reveil && reveil.orchestrateur && typeof reveil.orchestrateur === "object" ? reveil.orchestrateur : null;
+  const quiReveil = relance
+    ? `Orchestrateur · ${relance.corrige ? "réécrit et validé" : "validé"} par vous${heure ? ` · ${heure}` : ""}`
+    : courrier
     ? `Courrier reçu · ${courrier.length} message${courrier.length > 1 ? "s" : ""}${heure ? ` · ${heure}` : ""}`
     : reveil
       ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
       : "";
-  const etiquetteReveil = courrier
+  const etiquetteReveil = relance
+    ? "message de l'orchestrateur"
+    : courrier
     ? `courrier reçu : ${courrier.length} message${courrier.length > 1 ? "s" : ""}`
     : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`;
-  // M1b : un tour de la boucle d'équipe montre son `affichage` — la demande de
-  // la personne, ou la relance du gestionnaire par la boucle —, jamais la
-  // consigne complète envoyée au modèle.
+  // Un tour qui porte un `affichage` montre la demande de la personne, jamais
+  // la consigne complète envoyée au modèle. `qui: "boucle"` ne vient plus que
+  // des tours de l'ancienne boucle d'équipe (retirée en O0), relus du disque.
   const affichage = tour.affichage && typeof tour.affichage === "object" ? tour.affichage : null;
   const vous = affichage
     ? (affichage.qui === "boucle"
@@ -648,6 +592,11 @@ function rendreTour(tour, index, agentSession) {
         + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`
       : `<div class="bulle-vous" role="group" aria-label="Vous"><div class="qui">Vous${heure ? ` · ${heure}` : ""}</div>`
         + `<div class="bulle-texte">${echapper(String(affichage.texte || ""))}</div></div>`)
+    : relance
+    ? `<div class="bulle-reveil" role="group" aria-label="${attribut(etiquetteReveil)}"><div class="qui">${quiReveil}</div>`
+      + `<div class="bulle-texte">${echapper(String(relance.texte || ""))}</div>`
+      + `<div class="aide">Pourquoi : ${echapper(String(relance.cause || ""))} (${echapper(EVENEMENTS_ORCHESTRATEUR[relance.evenement] || String(relance.evenement || ""))}, niveau ${echapper(String(relance.niveau || ""))})</div>`
+      + `</div>`
     : reveil
     ? `<div class="bulle-reveil" role="group" aria-label="${attribut(etiquetteReveil)}"><div class="qui">${quiReveil}</div>`
       // 2026-11-18 : le message remis à l'agent recopie la tâche, déjà portée
@@ -668,7 +617,7 @@ function rendreTour(tour, index, agentSession) {
   // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
   if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
     && !(tour.delegations_non_conduites || []).length) {
-    return vous + erreurEnHtml(tour.erreur, `e${index}`) + boutonReprise(tour, index);
+    return vous + erreurEnHtml(tour.erreur, `e${index}`) + limiteEnHtml(tour) + boutonReprise(tour, index) + boutonsRelais(tour, index);
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
   // de plusieurs (Phase 3, US-9) : rien ne change dans son propre rendu,
@@ -692,7 +641,7 @@ function rendreTour(tour, index, agentSession) {
   // « Écouter » n'existe que si la synthèse vocale est configurée, et seulement
   // sur un tour qui a quelque chose à lire : un bouton muet est un mensonge.
   if (tour.reponse && voixEtat.ecoute && voixEtat.ecoute.disponible) {
-    html += `<button class="ecouter" type="button" data-ecouter="${index}">Écouter</button>`;
+    html += `<button class="ecouter" type="button" data-ecouter="${index}" aria-disabled="${lecturePreparee}">Écouter</button>`;
   }
   html += `</div>`;
 
@@ -729,21 +678,25 @@ function rendreTour(tour, index, agentSession) {
   }
 
   if (tour.erreur) {
-    html += erreurEnHtml(tour.erreur, `e${index}`);
+    html += erreurEnHtml(tour.erreur, `e${index}`) + limiteEnHtml(tour);
   }
 
   if (tour.permission) {
     const p = tour.permission;
     if (p.statut === "en_attente") {
       const chemins = (p.chemins || []).map((c) => `<span class="path">${echapper(c)}</span>`).join(", ");
-      html += `<div class="action-card">
-        <div>L'agent demande à agir${p.genre ? ` (${echapper(p.genre)})` : ""} — <strong>${echapper(p.titre)}</strong>${chemins ? ` sur ${chemins}` : ""}</div>
-        ${p.niveau ? `<div class="action-niveau">Demandée sous le niveau ${echapper(p.niveau)}${dernierEtat && dernierEtat.niveau && dernierEtat.niveau !== p.niveau ? ` — la conversation est maintenant en ${echapper(dernierEtat.niveau)}` : ""}.</div>` : ""}
-        ${p.motif ? `<div class="action-motif">⚠ ${echapper(p.motif)}</div>` : ""}
-        ${p.commande || p.apercu ? pliInfos(`p${index}`, "Aperçu de la demande",
-            `${p.commande ? `<div>Commande :</div><pre class="action-apercu">${echapper(p.commande)}</pre>` : ""}`
-            + `${p.apercu ? `<pre class="action-apercu">${echapper(p.apercu)}</pre>` : ""}`,
-            `${p.commande || ""}\n${p.apercu || ""}`) : ""}
+      const change = dernierEtat && dernierEtat.niveau && p.niveau && dernierEtat.niveau !== p.niveau;
+      html += `<div class="action-card carte-accord">
+        <div class="carte-titre"><strong>L'agent ${echapper(tour.agent || "")} demande votre accord</strong></div>
+        ${ligneDeCarte("Pourquoi cette carte", p.motif || (p.niveau ? `au niveau ${p.niveau}, ce genre de demande attend votre accord` : ""))}
+        ${p.commande ? ligneExplication(p.explication) : ligneDeCarte("Ce que l'agent veut faire", enUneLigne(p.titre, 200))}
+        ${(p.champs || []).map((c) => ligneDeCarte(echapper(c.libelle), c.texte)).join("")}
+        ${chemins ? `<div>Fichiers : ${chemins}</div>` : ""}
+        ${(p.consequences || []).map((c) => `<div class="action-motif">⚠ ${echapper(c)}</div>`).join("")}
+        ${change ? `<div class="action-niveau">Demandée au niveau ${echapper(p.niveau)} ; la conversation est maintenant en ${echapper(dernierEtat.niveau)}.</div>` : ""}
+        ${p.commande ? pliCommande(`p${index}c`, p.commande, p.commande_longueur) : ""}
+        ${p.contenu ? pliCommande(`p${index}d`, p.contenu, p.contenu_longueur, "demande") : ""}
+        ${p.apercu ? pliInfos(`p${index}`, "Aperçu de la demande", `<pre class="action-apercu">${echapper(p.apercu)}</pre>`, p.apercu) : ""}
         <div>
           <button data-decision="refuser" data-permission="${attribut(p.id)}">Refuser</button>
           <button class="accent" data-decision="accepter" data-permission="${attribut(p.id)}">Accepter</button>
@@ -780,6 +733,7 @@ function rendreTour(tour, index, agentSession) {
   // deux tours (le bouton disparaît dès que le suivant existe).
   const dernierTour = !dernierEtat || !dernierEtat.tours || index === dernierEtat.tours.length - 1;
   html += boutonReprise(tour, index);
+  html += boutonsRelais(tour, index);
   if ((tour.plafond_harnais || tour.boucle_harnais) && tour.termine && dernierTour) {
     const raison = tour.boucle_harnais ? "Boucle d'outils détectée" : "Plafond d'appels atteint";
     html += `<div class="avis-tour" role="note">${raison}.
@@ -807,6 +761,7 @@ function rendreTour(tour, index, agentSession) {
   // s'affiche ici, à la place du bloc dans le fil — le texte de la réponse ne
   // le contient plus.
   if (tour.courrier) html += carteDeMessage(tour.courrier, tour.id);
+  if (tour.tache) html += carteDeTache(tour.tache, tour.id);
   // T3 de la carte réseau : une liste, à part de la carte d'écriture.
   // Protégé : un script manquant ne doit pas faire tomber tout le fil.
   if (tour.cartes_reseau && tour.cartes_reseau.length && typeof cartesReseau === "function") {
@@ -818,6 +773,19 @@ function rendreTour(tour, index, agentSession) {
   // elle ne propose le geste que pour les messages qui ne sont pas déjà traités.
   if (tour.reveil && tour.reveil.courrier) {
     html += carteDeCourrierRecu(tour.reveil.courrier, tour.reveil.traites, tour.id);
+  }
+
+  // M4 (US-105) : la fin de ce tour a rattaché la conversation au carnet
+  // qu'elle a créé — ou dit pourquoi elle ne l'a pas fait (jamais deviné).
+  html += coupureEnHtml(tour);
+  if (tour.rattachement && typeof tour.rattachement === "object") {
+    const r = tour.rattachement;
+    if (r.refus) {
+      const carnets = (r.carnets || []).map((c) => `<code>${echapper(String(c))}</code>`).join(", ");
+      html += `<div class="rattachement rattachement-refuse" role="note">${echapper(String(r.refus))}${carnets ? ` Carnets : ${carnets}.` : ""}</div>`;
+    } else if (r.carnet) {
+      html += `<div class="rattachement" role="note">Conversation rattachée au chantier <strong>${echapper(String(r.projet || ""))}</strong> — carnet ${echapper(String(r.titre || r.carnet))}</div>`;
+    }
   }
 
   // T1 : une délégation que l'interface n'a pas conduite. Le harness a lancé
@@ -912,6 +880,30 @@ function boutonReprise(tour, index) {
     <button type="button" data-reprendre-tour="${attribut(String(index))}">Reprendre</button></div>`;
 }
 
+// Quotas et relais, R1 (US-95) : le dernier tour en erreur se relaie d'un clic —
+// vers une autre version du même agent, ou vers la même dans une session
+// neuve. Jamais sans ce clic. Le tour d'un autre agent, un réveil, un tour
+// affiché autrement que son instruction ou un tour coupé par un redémarrage
+// (« Reprendre ») n'en portent pas.
+function boutonsRelais(tour, index) {
+  const s = dernierEtat;
+  if (!s || !tour.erreur || !tour.termine || tour.interrompu || tour.reveil || tour.affichage) return "";
+  if (!s.tours || index !== s.tours.length - 1) return "";
+  if (tour.agent && tour.agent !== s.agent) return "";
+  const autres = (versionsConnues || []).filter((v) => v.agent === s.agent && v.id !== s.version_id
+    && !v.outil_disparu && !v.orpheline);
+  const choix = autres.length
+    ? `<select data-relayer-version aria-label="Version qui reprend">${autres.map((v) => `<option value="${attribut(v.id)}">${echapper(v.nom)}</option>`).join("")}</select>
+      <button type="button" data-relayer="autre" data-relayer-tour="${attribut(String(index))}">Continuer avec cette version</button>`
+    : "";
+  const meme = s.version_id
+    ? `<button type="button" data-relayer="meme" data-relayer-tour="${attribut(String(index))}">Repartir à neuf, même version</button>`
+    : "";
+  if (!choix && !meme) return "";
+  return `<div class="avis-tour relayer-tour" role="group" aria-label="Relayer la conversation">Reprendre cette demande ailleurs — la transcription et le carnet suivent :
+    ${choix} ${meme}</div>`;
+}
+
 // Le message d'un tour repris : la demande d'origine, et ce qui l'a coupée —
 // l'agent vérifie ce qui est déjà fait plutôt que de tout refaire.
 function instructionDeReprise(tour) {
@@ -934,6 +926,18 @@ function avisEnHtml(avis, cle) {
   return pliInfos(cle, debut, `<div class="avis-tour" role="note">${echapper(avis)}</div>`, avis);
 }
 
+// R2 (quotas et relais, US-97) : la limite lue par le serveur, hors du pli de
+// l'erreur. Une heure qu'il n'a pas su lire n'est pas devinée ici : la phrase
+// brute s'affiche à sa place.
+function limiteEnHtml(tour) {
+  const l = tour.limite;
+  if (!l || typeof l !== "object") return "";
+  const dit = l.heure
+    ? `Limite atteinte, reprise possible à ${echapper(l.heure)}.`
+    : `Limite atteinte, heure de reprise non lue : « ${echapper(l.texte || "")} ».`;
+  return `<div class="avis-tour limite-tour" role="status">${dit}</div>`;
+}
+
 // Une erreur du tour, même règle : longue, elle se replie sous son libellé.
 function erreurEnHtml(erreur, cle) {
   const texte = String(erreur || "");
@@ -948,9 +952,31 @@ function pliInfos(cle, resume, corpsHtml, texteBrut) {
     + `<summary>${echapper(resume)}</summary>${corpsHtml}</details>`;
 }
 
+// Une carte se lit sans être initié (demande de l'utilisateur, 2026-12-27) : la
+// raison et la conséquence viennent de l'interface, qui a lu la commande ;
+// l'explication vient de l'agent, et la carte le dit, car il peut se tromper.
+function ligneDeCarte(libelle, texte) {
+  return texte ? `<div><span class="carte-libelle">${libelle} :</span> ${echapper(texte)}</div>` : "";
+}
+function ligneExplication(explication) {
+  return explication ? ligneDeCarte("Ce que l'agent dit faire", explication)
+    : `<div class="carte-libelle">L'agent n'a pas expliqué cette action.</div>`;
+}
+// Toujours née repliée, même courte. Une coupure se dit hors du pli : accepter
+// sans avoir pu tout lire est un choix, pas une surprise.
+function pliCommande(cle, commande, longueur, quoi = "commande") {
+  const lignes = commande.split("\n").length;
+  const coupee = longueur > commande.length
+    ? `<div class="action-motif">⚠ ${quoi === "commande" ? "Commande" : "Demande"} trop longue pour être montrée en entier : ${commande.length.toLocaleString("fr-FR")} caractères sur ${longueur.toLocaleString("fr-FR")}.</div>` : "";
+  return `${coupee}<details class="pli-info" data-pli="${attribut(cle)}"${ouvertSi(cle)}><summary>Voir la ${quoi} (${lignes} ligne${lignes > 1 ? "s" : ""})</summary>`
+    + `<pre class="action-apercu">${echapper(commande)}</pre></details>`;
+}
+
 // Phase 22, B1 : la carte d'un sous-agent. Le choix de version survit aux
 // rendus (la page se redessine à chaque événement du fil).
 const choixSousAgent = {};
+// R3 : la version choisie pour relancer une carte à sa limite, gardée de même.
+const choixRelance = {};
 // Depuis la décision du 2026-11-14, le **niveau de la version** est
 // l'unique réglage de permission : plus de choix « peut écrire » sur la carte.
 // `cartesSousAgent` garde la dernière carte rendue pour que le clic sache à
@@ -958,8 +984,40 @@ const choixSousAgent = {};
 const cartesSousAgent = {};
 const ISSUES_SOUS_AGENT = {
   termine: "terminé", refusee: "refusé", arrete: "arrêté", expiree: "délai dépassé",
-  erreur: "en échec", interrompu: "interrompu",
+  erreur: "en échec", interrompu: "interrompu", limite: "limite atteinte",
 };
+
+// R3 (quotas et relais, US-98) : un sous-agent à sa limite le dit avec l'heure
+// lue par le serveur, et se relance d'un clic sur une autre version — même
+// ticket. Le choix et le bouton restent hors du pli : décider ne demande pas
+// de déplier. Une carte déjà relancée ne propose plus rien.
+function issueSousAgent(c) {
+  if (c.statut !== "limite") return ISSUES_SOUS_AGENT[c.statut] || c.statut;
+  const heure = c.limite && c.limite.heure;
+  return heure ? `limite atteinte, reprise à ${heure}` : "limite atteinte, heure de reprise non lue";
+}
+
+function relanceSousAgent(c) {
+  if (c.statut !== "limite") return "";
+  if (c.relancee) {
+    return `<div class="aide" data-sous-agent-relancee="${attribut(c.id)}">Relancé sur une autre version.</div>`;
+  }
+  const autres = (c.versions || []).filter((v) => v.lancable && v.id !== c.version_id);
+  if (!autres.length) return `<div class="aide">Aucune autre version lançable pour reprendre ce ticket.</div>`;
+  // Relecture de R3 (MOYEN) : le clic valide d'office — il porte donc sur ce
+  // que la carte normale montre avant « Valider » : MCP, droit, bac, web.
+  const v = autres.find((x) => x.id === choixRelance[c.id]) || autres[0];
+  const ouIlVit = [mcpDeVersion(v), droitDEcrire(v), situationDuBac(v), webBloque(v)].filter(Boolean).join("\n");
+  return `<div class="avis-tour relayer-tour" role="group" aria-label="Relancer le sous-agent">
+    <select data-relancer-version="${attribut(c.id)}" aria-label="Version qui reprend">${autres.map((x) =>
+      `<option value="${attribut(x.id)}"${x.id === v.id ? " selected" : ""}>${echapper(x.nom)}</option>`).join("")}</select>
+    <button type="button" data-relancer-sous-agent="${attribut(c.id)}">Relancer avec cette version</button>
+    ${pliInfos(`${c.id}-r`, "Où vit ce sous-agent", `
+    <div>MCP : ${echapper(mcpDeVersion(v))}</div>
+    <div data-relancer-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
+    <div class="aide" data-relancer-bac="${attribut(c.id)}">${echapper(situationDuBac(v))}</div>
+    ${webBloque(v) ? `<div class="aide">${echapper(webBloque(v))}</div>` : ""}`, ouIlVit)}</div>`;
+}
 
 function versionChoisie(c) {
   const id = choixSousAgent[c.id] ?? c.version_id;
@@ -1002,14 +1060,16 @@ function mcpDeVersion(v) {
 
 // Bac selon le niveau (2026-11-16) : la carte dit, par version, où vit le
 // sous-agent et par où passe son réseau. Dans le bac : coffre en lecture
-// seule, un seul dossier en écriture, réseau par le relais (journal). Hors
-// bac : zones permises du contrat du coffre, réseau direct.
+// seule, aucun fichier écrit, réseau par le relais (journal). Hors bac :
+// worktrees de l'agent, jamais le coffre (O2), réseau direct.
 function situationDuBac(v) {
   if (!v) return "";
+  // Isolation (2026-12-25) : sous quel utilisateur Linux il partira.
+  const sous = v.utilisateur_linux ? ` — sous l'utilisateur Linux ${v.utilisateur_linux}` : "";
   if (v.bac) {
-    return "Dans le bac (coffre en lecture, écrit dans EN-VRAC/<version>/, réseau par le relais)";
+    return "Dans le bac (coffre en lecture, aucun fichier écrit, réseau par le relais)" + sous;
   }
-  return "Hors bac (écrit dans les zones permises, réseau direct)";
+  return "Hors bac (écrit dans les worktrees de son agent, jamais dans le coffre, réseau direct)" + sous;
 }
 
 // Tranche B2 : le texte « Droit d'écrire » de la carte, selon la version
@@ -1024,8 +1084,7 @@ function droitDEcrire(v) {
   const NIVEAUX = {
     prudent: "Prudent : lecture seule — rien ne s'écrit, aucune commande ne part.",
     confiance: "Confiance : écriture de fichiers, chaque écriture validée ici, sur la carte — jamais de terminal.",
-    autonome: "Autonome : écriture de fichiers libre (dans les limites du contrat du coffre), terminal où chaque commande est validée ici, sur la carte.",
-    dangereux: "Dangereux : écriture et terminal sans validation, dans les limites du contrat du coffre.",
+    autonome: "Autonome : écriture de fichiers et commandes libres, dans les limites du contrat du coffre. Seules les actions importantes sont validées ici, sur la carte.",
   };
   return NIVEAUX[v.niveau] || NIVEAUX.prudent;
 }
@@ -1078,8 +1137,12 @@ function rendreEcritures(c) {
   const entrees = c.ecritures || [];
   if (!entrees.length) return "";
   const blocs = entrees.map((e) => {
-    const tete = `<div><code>${echapper(e.chemin || "")}</code>
-      <span class="aide">${e.genre === "commande" ? "commande du terminal" : `zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}`}</span></div>`;
+    const tete = e.genre === "commande"
+      ? `${e.motif ? ligneDeCarte("Pourquoi cette carte", e.motif) : ""}${ligneExplication(e.explication)}
+        ${e.etat === "attente" ? (e.consequences || []).map((c) => `<div class="action-motif">⚠ ${echapper(c)}</div>`).join("") : ""}
+        ${pliCommande(`${c.id}-${e.id}`, e.chemin || "", e.longueur)}`
+      : `<div><code>${echapper(e.chemin || "")}</code>
+      <span class="aide">zone ${echapper(e.zone || "")} · +${Number(e.plus || 0)} −${Number(e.moins || 0)}</span></div>`;
     const diff = e.diff
       ? `<details><summary>Voir l'aperçu</summary><pre class="diff" data-ecriture-diff="${attribut(e.id)}">${echapper(e.diff)}</pre></details>`
       : "";
@@ -1103,6 +1166,13 @@ function tacheDeLaCarte(c) {
   return pliInfos(`${c.id}-t`, `Tâche : ${enUneLigne(tache)}`, `<div class="bulle-texte">${echapper(tache)}</div>`, tache);
 }
 
+// P5 (US-129) : la relecture d'une PR part sans carte, ou dit pourquoi elle en
+// demande une. La phrase vient du serveur, qui a vérifié la PR.
+function mentionRelecture(c) {
+  const raison = (c.relecture || {}).raison;
+  return raison ? `<div class="aide" data-sous-agent-relecture="${attribut(c.id)}">${echapper(raison)}</div>` : "";
+}
+
 function rendreSousAgent(c) {
   cartesSousAgent[c.id] = c;
   const chemins = (c.chemins || []).map((p) => `<span class="path">${echapper(p)}</span>`).join(", ");
@@ -1110,15 +1180,18 @@ function rendreSousAgent(c) {
   // version** (voir `situationDuBac`), plus une ligne global sur la carte.
   const tete = `<div><strong>Sous-agent</strong> proposé par ${echapper(c.appelant || "l'agent")}</div>
     ${tacheDeLaCarte(c)}
-    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}`;
+    ${chemins ? `<div>Chemins : ${chemins}</div>` : ""}
+    ${mentionRelecture(c)}`;
   const arreter = `<button data-sous-agent="${attribut(c.id)}" data-geste="arreter">Arrêter</button>`;
   if (c.statut === "en_file") {
     // T2 : la place est une file. Le rang dit où l'on est, pour qu'une attente
     // longue se lise comme une attente et non comme une panne.
     const rang = Number(c.rang || 0);
-    const ou = rang > 1 ? `${rang}e dans la file` : "En file";
+    const ou = rang > 1
+      ? `${rang}e dans la file : un autre sous-agent travaille pour cette conversation, celui-ci attend qu'il ait fini.`
+      : rang === 1 ? "Départ en cours…" : "En file…";
     return `<div class="action-card sous-agent">${tete}
-      <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)} : un autre sous-agent travaille, celui-ci attend qu'il ait fini.</div>
+      <div class="aide" data-sous-agent-rang="${attribut(c.id)}">${echapper(ou)}</div>
       <div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>
       <div>${arreter}</div></div>`;
   }
@@ -1135,6 +1208,7 @@ function rendreSousAgent(c) {
     return `<div class="action-card sous-agent">${tete}
       <label>Version : <select data-sous-agent-version="${attribut(c.id)}">
         ${v ? "" : `<option value="" selected disabled>choisir…</option>`}${options}</select></label>
+      ${c.origine_version && v && v.id === c.version_id ? `<div class="aide">${echapper(c.origine_version)}</div>` : ""}
       ${pliInfos(`${c.id}-o`, "Où vit ce sous-agent", `
       <div>MCP : <span data-sous-agent-mcp="${attribut(c.id)}">${echapper(mcpDeVersion(v))}</span></div>
       <div data-sous-agent-droit="${attribut(c.id)}">${echapper(droitDEcrire(v))}</div>
@@ -1155,7 +1229,7 @@ function rendreSousAgent(c) {
       ${suiviEnPli(c)}
       <div>${arreter}</div></div>`;
   }
-  const issue = ISSUES_SOUS_AGENT[c.statut] || c.statut;
+  const issue = issueSousAgent(c);
   // T2b : quand le compte rendu n'a pas pu revenir à l'agent, la carte le dit —
   // sinon la personne croit l'agent au courant alors qu'il n'a rien reçu.
   const nonRemis = c.reveil
@@ -1168,83 +1242,12 @@ function rendreSousAgent(c) {
     : `<div class="aide" data-sous-agent-ecriture-trace="${attribut(c.id)}">${echapper(traceEcriture(c))}</div>`;
   return `<details class="sous-agent-fini"${ouvertSi(`s${c.id}`)} data-pli="s${attribut(c.id)}"><summary>Sous-agent — ${echapper(issue)}</summary>
     ${tacheDeLaCarte(c)}
+    ${mentionRelecture(c)}
     ${traceFin}
     ${nonRemis}
     ${rendreEcritures(c)}
-    <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>`;
+    <div class="panel-body">${echapper(c.compte_rendu || "")}</div></details>${relanceSousAgent(c)}`;
 }
-
-// Où en est **un** agent de l'équipe (Phase 9, US-9). Trois sources, aucune
-// inventée — et la première qui parle est celle qui a le dernier mot :
-//
-//   * la **présence** vient du serveur (`presence_agents`), qui relit le coffre à
-//     chaque appel : un agent retiré depuis le rappel est **manquant**, et tant
-//     qu'il l'est, rien ne lui sera confié — c'est la règle, pas une info ;
-//   * l'**activité** vient des tours de la session, qui portent chacun leur
-//     agent : un tour non terminé attribué à cet agent, c'est **lui** qui
-//     travaille. Un tour délégué porte le nom de son délégué, donc c'est bien le
-//     délégué qui s'allume, pas celui qui a délégué ;
-//   * le **modèle** vient du fichier de l'équipe, et c'est celui-là que le tour
-//     utilise : « travaille, sur son modèle » n'est pas une formule, c'est ce que
-//     fait le serveur depuis la phase 3 (US-10).
-//
-// Un agent sans aucun tour est « au repos ». C'est ce qu'il est : l'habiller d'un
-// « en attente » ou d'un « prêt » serait inventer une intention que personne n'a
-// eue. Et l'ordre de lecture compte : un agent manquant n'est **pas** « au repos »
-// — l'un ne demande rien, l'autre demande qu'on le remette dans le coffre.
-function etatDeLAgent(nom, etat) {
-  if ((etat.presence_agents || {})[nom] === "manquant") {
-    return { cle: "manquant", dit: "manque au coffre" };
-  }
-  const siens = (etat.tours || []).filter((t) => t.agent === nom);
-  if (siens.some((t) => !t.termine)) {
-    return { cle: "travaille", dit: "travaille, sur son modèle" };
-  }
-  if (siens.some((t) => t.erreur)) return { cle: "echoue", dit: "a échoué" };
-  if (siens.length) return { cle: "fini", dit: "a fini" };
-  return { cle: "repos", dit: "au repos" };
-}
-
-// La composition d'une équipe rappelée (Phase 8), **avec l'état de chacun**
-// (Phase 9) : ce qui a été rangé, dans l'ordre du fichier du coffre, et où en est
-// chacun. C'est la preuve visible du rappel — les mêmes agents, sur les mêmes
-// modèles, dans le même ordre, sur le même chantier — plus ce que l'écran doit
-// dire et que le fichier ne peut pas savoir : qui travaille, et qui manque.
-function rendreComposition(etat) {
-  const equipe = etat.equipe;
-  if (!equipe) return "";
-  const agents = equipe.agents || [];
-  const rangs = agents.map((a, i) => {
-    const sien = etatDeLAgent(a.agent, etat);
-    const nombre = (etat.tours || []).filter((t) => t.agent === a.agent).length;
-    return `
-    <li class="agent-equipe ${sien.cle}" data-agent="${attribut(a.agent)}">
-      <div class="agent">${i + 1}. ${echapper(a.agent)}</div>
-      <div class="etat-agent">${echapper(sien.dit)}${nombre ? ` — ${nombre} tour${nombre > 1 ? "s" : ""}` : ""}</div>
-      <div class="sur">${echapper(a.fournisseur)} · ${echapper(a.modele)}${a.role ? ` · ${echapper(a.role)}` : ""}</div>
-    </li>`;
-  }).join("");
-  // Un agent de l'équipe qui n'est plus dans le coffre est **nommé**, avec ce
-  // qu'il reste à faire. Le dire seulement au moment où l'on essaie de s'en
-  // servir serait trop tard : on aurait laissé croire l'équipe entière.
-  const manquants = agents
-    .filter((a) => (etat.presence_agents || {})[a.agent] === "manquant")
-    .map((a) => a.agent);
-  const alerte = manquants.length
-    ? `<div class="equipe-incomplete">Un agent de cette équipe n'est plus dans le coffre : `
-      + `<strong>${manquants.map(echapper).join(", ")}</strong>. Rien ne lui sera confié tant qu'il est absent — `
-      + `remettez-le dans le coffre, ou corrigez le fichier de l'équipe, puis rappelez-la. `
-      + `L'interface ne fait pas démarrer cette équipe tronquée en silence.</div>`
-    : "";
-  return `
-    <div class="panel">
-      <div class="panel-head">Équipe rappelée — ${echapper(equipe.nom)}</div>
-      <ol class="equipe-rappel">${rangs}</ol>
-      ${alerte}
-      <div class="composition-chantier">chantier : ${echapper(etat.chantier || "non désigné")}</div>
-    </div>`;
-}
-
 
 // La section « Mise à jour » (cadrage du menu, U1) : ce que le serveur lit du
 // clone qui le sert, en lecture seule. Le commit en service est le HEAD du
@@ -1591,4 +1594,9 @@ function chargerTests() {
     };
     bloc.innerHTML = tete + `<div class="panel-body mise-a-jour">` + blocTests(e) + `</div>`;
   });
+}
+
+// O3b (US-115) : ce qui est au-dessus de cette ligne, l'agent ne l'a plus en tête.
+function coupureEnHtml(tour) {
+  return tour.coupure ? `<div class="rattachement coupure-contexte" role="note">${echapper(String(tour.coupure))}</div>` : "";
 }

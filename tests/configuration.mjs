@@ -33,10 +33,10 @@ const ETAT = `(() => {
     menuOuvert: vu("menu-configuration"),
     ongletReglages: vu("onglet-reglages"),
     expanded: bouton ? bouton.getAttribute("aria-expanded") : null,
-    entrees: ["bouton-contexte", "bouton-mcp", "bouton-equipes", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"].filter(vu),
+    entrees: ["bouton-contexte", "bouton-mcp", "bouton-agents", "bouton-sous-agents", "bouton-appairer", "bouton-fournisseurs", "bouton-fichiers", "bouton-apparence"].filter(vu),
     idsFichiers: document.querySelectorAll("#bouton-fichiers").length,
     focus: document.activeElement ? document.activeElement.id : "",
-    panneaux: ["mcp", "equipes", "appairage", "fichiers"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
+    panneaux: ["mcp", "sous-agents", "appairage", "fichiers"].filter((id) => getComputedStyle(document.getElementById(id)).display !== "none"),
     coche: [...document.querySelectorAll("#menu-configuration [aria-pressed='true']")].map((e) => e.id),
     // Les rôles de menu (menu, menuitem…) sont exclus ; les « group » des deux
     // sections (2026-12-09) ne changent pas le motif disclosure.
@@ -123,8 +123,8 @@ async function main() {
     await releve("clavier-franchit-bas");
     await evaluer(`document.getElementById("bouton-contexte").focus()`);
     await touche("ArrowDown", "ArrowDown", 40);
-    // Contexte est en tête depuis la phase 19 : un ↓ de plus mène à Équipes,
-    // l'entrée que ce scénario choisit depuis toujours.
+    // Contexte est en tête depuis la phase 19 : un ↓ de plus mène à
+    // Sous-agents depuis qu'Équipes est partie (O0, 2026-12-22).
     await touche("ArrowDown", "ArrowDown", 40);
     await touche("Enter", "Enter", 13);
     await attendre(500);

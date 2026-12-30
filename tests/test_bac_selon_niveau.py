@@ -5,13 +5,13 @@ La décision du 2026-11-14 était « un coffre en lecture seule pour les
 sous-agents en lecture seule » ; la consigne de la tranche T-bac l'avait
 élargie à « tout sous-agent dans bwrap ». Règle désormais :
 
-  - niveau **prudent** → bac (coffre en lecture seule, seul
-    `EN-VRAC/<version>/` en écriture, réseau par le relais) ;
+  - niveau **prudent** → bac (coffre en lecture seule, seul le dossier de
+    travail jetable en écriture, réseau par le relais) ;
   - **vibe** → toujours dans le bac, quel que soit son niveau (il contourne
     un refus de lecture par le shell) ;
-  - claude et opencode en confiance / autonome / dangereux → **hors bac** :
-    écriture jugée par `classer` dans les zones habituelles de la voie
-    déléguée (`interdite_a_cette_voie` compris), réseau direct.
+  - claude et opencode en confiance / autonome → **hors bac** :
+    écriture jugée par `classer` dans les worktrees de l'agent, jamais dans
+    le coffre (`ecrit_dans_le_coffre`, O2), réseau direct.
 
 Cette suite prouve :
 
@@ -40,6 +40,9 @@ import sys
 import tempfile
 import threading
 import time
+
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -73,7 +76,7 @@ def verifier(nom, condition, detail=""):
 def main():
     # ------------------------------------------------ 1. la matrice du bac
     for outil, attendu in (("acp:claude", False), ("acp:opencode", False)):
-        for niveau_ in ("confiance", "autonome", "dangereux"):
+        for niveau_ in ("confiance", "autonome"):
             verifier(f"{outil} {niveau_} : hors bac",
                      sous_agents.declenche_le_bac(
                          {"outil": outil, "niveau": niveau_}) is False)
@@ -82,7 +85,7 @@ def main():
                  sous_agents.declenche_le_bac({"outil": outil, "niveau": "prudent"}) is True)
         verifier(f"{outil} sans niveau : dans le bac (prudent par défaut)",
                  sous_agents.declenche_le_bac({"outil": outil}) is True)
-    for niveau_ in ("prudent", "confiance", "autonome", "dangereux"):
+    for niveau_ in ("prudent", "confiance", "autonome"):
         verifier(f"vibe {niveau_} : toujours dans le bac",
                  sous_agents.declenche_le_bac(
                      {"outil": "acp:vibe", "niveau": niveau_}) is True)
@@ -104,7 +107,7 @@ def main():
                  ok is False and "bwrap" in raison, raison)
         ok, raison = sous_agents.lancable({"outil": "acp:opencode", "niveau": "prudent"})
         verifier("sans bwrap, opencode prudent est refusé", ok is False, raison)
-        ok, raison = sous_agents.lancable({"outil": "acp:vibe", "niveau": "dangereux"})
+        ok, raison = sous_agents.lancable({"outil": "acp:vibe", "niveau": "autonome"})
         verifier("sans bwrap, vibe est refusé (toujours dans le bac)", ok is False, raison)
         sous_agents.bac.disponible = garde_disponible
         # Sans emplacement sûr de chantier : même partition.
@@ -177,6 +180,7 @@ def pipeline():
     # — pour vibe, le pont est `vibe-acp`, un autre binaire (mesuré).
     for nom in ("opencode", "vibe", "vibe-acp"):
         lignes = ["os.environ['FAKE_ACP_JOURNAL'] = %r\n" % journal,
+                  "os.environ['FAKE_ACP_EVENEMENTS'] = %r\n" % (journal + ".evenements"),
                   "os.environ['FAKE_ACP_JOURNAL_ENV'] = '1'\n",
                   "sys.path.insert(0, %r)\n" % ICI,
                   "import fake_agent_acp\nfake_agent_acp.main()\n"]
@@ -190,6 +194,7 @@ def pipeline():
         "OBSIA_UI_TOKEN": "jeton-bn", "OBSIA_VAULT_PATH": coffre,
         "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
         "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         # Les faux ponts gardent la tête du PATH ; le reste suit l'ambiant :
         # le runner de la CI garde node et chromium hors de /usr/bin
         # (setup-node les met dans /opt/hostedtoolcache), et l'épreuve de
@@ -293,6 +298,7 @@ def pipeline():
         sous = [j for j in lus() if "mcpServers" in j and j.get("_cwd") != coffre]
         return sous[-1] if sous else {}
 
+    vraie_commande = _bac.commande
     try:
         demarrer()
         # L'agent appelant (opencode, conversation normale).
@@ -331,6 +337,12 @@ def pipeline():
                  json.dumps(par_nom.get("veille", {}), ensure_ascii=False)[:200])
 
         _, s = appel("POST", "/sessions", {"version": v_app["id"]})
+        etiquettes = []
+
+        def commande_notee(cible, **clefs):
+            etiquettes.append(clefs.get("etiquete", ""))
+            return vraie_commande(cible, **clefs)
+        _bac.commande = commande_notee
 
         # La carte dit le bac **par version**, avant même la validation.
         os.environ["FAKE_ACP_APPEL"] = json.dumps(
@@ -353,18 +365,28 @@ def pipeline():
         attendre(s["id"], lambda tour: carte(tour).get("statut") in ("refusee",), essais=100)
         os.environ.pop("FAKE_ACP_APPEL", None)
 
-        # ========================= un hors bac de confiance écrit dans une zone
-        # HORS de son dossier ouvert : le juge des zones l'accorde (EN-VRAC
-        # entier, voies déléguées comprises). Le bac ne borne plus : ce n'est
-        # pas lui qui parle — c'est le contrat.
+        # ========================= un hors bac de confiance écrit dans un
+        # worktree de son agent, et nulle part dans le coffre (O2).
         _, s1 = appel("POST", "/sessions", {"version": v_app["id"]})
-        temoin_zone = os.path.join(coffre, "EN-VRAC", "ailleurs", "temoin.md")
+        temoin_vrac = os.path.join(coffre, "EN-VRAC", "temoin.md")
+        t = cible(s1["id"], "-", "éditeur", temoin_vrac)
+        verifier("un sous-agent de confiance hors bac n'écrit pas dans EN-VRAC/, et rien n'est proposé",
+                 not os.path.exists(temoin_vrac) and carte(t).get("statut") == "termine"
+                 and not carte(t).get("ecritures"),
+                 f"carte={carte(t)}"[:300])
+        _, s1 = appel("POST", "/sessions", {"version": v_app["id"]})
+        temoin_zone = os.path.join(racine, "worktrees", "visionnaire-essai", "temoin.md")
         os.makedirs(os.path.dirname(temoin_zone), exist_ok=True)
         t = cible(s1["id"], "-", "éditeur", temoin_zone)
-        verifier("un sous-agent de confiance hors bac écrit dans une zone hors de son dossier ouvert",
+        verifier("un sous-agent de confiance hors bac écrit dans un worktree de son agent",
                  os.path.exists(temoin_zone),
                  f"{temoin_zone} absent ; carte={carte(t).get('statut')}")
         j = journal_du_sous_agent()
+        with open(journal + ".evenements", encoding="utf-8") as f:
+            recus = [e["texte"] for e in map(json.loads, f)
+                     if e["nature"] == "session/prompt" and e["pid"] == j.get("_pid")]
+        verifier("hors bac : la consigne reçue nomme ce worktree",
+                 any(f"- {os.path.realpath(os.path.dirname(temoin_zone))}\n" in r for r in recus), str(recus)[:600])
         verifier("hors bac : aucun proxy de relais dans l'environnement du sous-agent",
                  not any(k in (j.get("_env") or {}) for k in ("HTTP_PROXY", "HTTPS_PROXY",
                                                               "http_proxy", "https_proxy")),
@@ -388,22 +410,21 @@ def pipeline():
                  (j.get("_env") or {}).get("HTTPS_PROXY", "").startswith("http://"),
                  json.dumps(j.get("_env"), ensure_ascii=False)[:300])
 
-        # ============== vibe, même de confiance : borné au dossier ouvert
+        # ============== vibe, même de confiance : aucun fichier écrit
         _, s3 = appel("POST", "/sessions", {"version": v_app["id"]})
-        # (a) l'écriture HORS du dossier ouvert de la version : refusée, même
-        # en zone — dans le bac, le juge ne connaît que ce dossier.
-        temoin_dehors = os.path.join(coffre, "EN-VRAC", "ailleurs", "hors-veille.md")
+        # (a) dans un worktree de l'agent : refusée, il n'est pas inscriptible
+        # depuis le bac.
+        temoin_dehors = os.path.join(racine, "worktrees", "visionnaire-essai", "hors-veille.md")
         t = cible(s3["id"], "-", "veille", temoin_dehors)
-        verifier("vibe de confiance dans le bac : une écriture hors de son dossier ouvert est refusée",
+        verifier("vibe de confiance dans le bac : une écriture dans un worktree est refusée",
                  not os.path.exists(temoin_dehors),
                  f"{temoin_dehors} existe ! carte={carte(t).get('statut')}")
-        # (b) l'écriture DANS le dossier ouvert de la version (« veille ») :
-        # accordée (carte de confiance) et réellement écrite.
+        # (b) dans l'ancien dossier ouvert de la version : refusée (O2).
         openness_x = os.path.join(coffre, "EN-VRAC", "veille", "dedans.md")
         t = cible(s3["id"], "-", "veille", openness_x)
-        verifier("vibe de confiance dans le bac : une écriture dans son dossier ouvert passe",
-                 os.path.exists(openness_x),
-                 f"{openness_x} absent ; carte={carte(t).get('statut')} "
+        verifier("vibe de confiance dans le bac : une écriture dans EN-VRAC/ est refusée",
+                 not os.path.exists(openness_x),
+                 f"{openness_x} existe ! ; carte={carte(t).get('statut')} "
                  f"ecritures={[e.get('etat') for e in carte(t).get('ecritures', [])]}")
         j = journal_du_sous_agent()
         verifier("vibe dans le bac reçoit le relais (proxy)",
@@ -432,7 +453,13 @@ def pipeline():
                  (derniere.get("statut"), str(derniere.get("compte_rendu"))[:150]))
         verifier("vibe en bac sans la clé : rien n'a été écrit",
                  not os.path.exists(temoin_sans))
+        from obsia_ui import relais
+        verifier("chaque départ au bac a son étiquette au relais : sa version, et un lancement à lui",
+                 len(etiquettes) >= 2 and len(set(etiquettes)) == len(etiquettes)
+                 and all(relais.LANCEMENT.search(e) and relais.LANCEMENT.sub("", e) in ("prudent", "veille") for e in etiquettes),
+                 str(etiquettes))
     finally:
+        _bac.commande = vraie_commande
         arreter()
         for cle in ("FAKE_ACP_SOUS_ECRIT", "FAKE_ACP_APPEL", "FAKE_ACP_MODES"):
             os.environ.pop(cle, None)
@@ -457,9 +484,9 @@ def pipeline():
         tombees = [v["nom"] for v in du_scenario if not v.get("ok")]
         reussies = {v["nom"] for v in du_scenario if v.get("ok")}
         for nom in ("la version prudente dit « Dans le bac (coffre en lecture, "
-                    "écrit dans EN-VRAC/&lt;version&gt;/, réseau par le relais) »",
-                    "la version de confiance dit « Hors bac (écrit dans les zones "
-                    "permises, réseau direct) »"):
+                    "aucun fichier écrit, réseau par le relais) »",
+                    "la version de confiance dit « Hors bac (écrit dans les "
+                    "worktrees de son agent, jamais dans le coffre, réseau direct) »"):
             verifier(nom, nom in reussies, " ; ".join(tombees), )
 
     print()

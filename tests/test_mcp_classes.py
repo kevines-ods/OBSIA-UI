@@ -35,23 +35,20 @@ def verifier(libelle: str, condition: bool, detail="") -> None:
 
 A, D = niveaux.ACCORDER, niveaux.DEMANDER
 ATTENDU = {
-    "mcp_lecture":         {"prudent": D, "confiance": A, "autonome": A, "dangereux": A},
-    "mcp_ecriture_locale": {"prudent": D, "confiance": D, "autonome": A, "dangereux": A},
-    "mcp_effet_externe":   {"prudent": D, "confiance": D, "autonome": D, "dangereux": D},
-    "mcp_non_declare":     {"prudent": D, "confiance": D, "autonome": D, "dangereux": D},
+    "mcp_lecture":         {"prudent": D, "confiance": A, "autonome": A},
+    "mcp_ecriture_locale": {"prudent": D, "confiance": D, "autonome": A},
+    "mcp_effet_externe":   {"prudent": D, "confiance": D, "autonome": D},
+    "mcp_non_declare":     {"prudent": D, "confiance": D, "autonome": D},
 }
 for categorie, par_niveau in ATTENDU.items():
     for niveau, attendu in par_niveau.items():
-        for local in (True, False):
-            obtenu = niveaux.decider(niveau, categorie, lecture_seule=False,
-                                     modele_local=local, harnais=True)
-            verifier(f"{categorie} en {niveau} (local={local}) → {attendu}",
-                     obtenu == attendu, f"obtenu {obtenu}")
+        obtenu = niveaux.decider(niveau, categorie, lecture_seule=False)
+        verifier(f"{categorie} en {niveau} → {attendu}", obtenu == attendu, f"obtenu {obtenu}")
 
 verifier("lecture seule : la lecture MCP reste accordée en confiance",
-         niveaux.decider("confiance", "mcp_lecture", lecture_seule=True, modele_local=False) == A)
+         niveaux.decider("confiance", "mcp_lecture", lecture_seule=True) == A)
 verifier("lecture seule : l'écriture locale MCP se demande même en autonome",
-         niveaux.decider("autonome", "mcp_ecriture_locale", lecture_seule=True, modele_local=False) == D)
+         niveaux.decider("autonome", "mcp_ecriture_locale", lecture_seule=True) == D)
 
 # --- la classe se lit dans la fiche -----------------------------------------
 coffre = tempfile.mkdtemp(prefix="obsia-mcp-classes-")

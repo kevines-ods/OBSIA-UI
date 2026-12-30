@@ -18,6 +18,7 @@ import http.client
 import io
 import os
 import sys
+import shutil
 import tempfile
 import threading
 import urllib.request
@@ -26,7 +27,6 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.dirname(ICI)
 sys.path.insert(0, ICI)
 sys.path.insert(0, RACINE)
-STATIQUE = os.path.join(RACINE, "obsia_ui", "static")
 
 ECHECS = []
 
@@ -39,10 +39,17 @@ def verifier(nom, condition, detail=""):
 
 racine = tempfile.mkdtemp(prefix="obsia-etag-")
 coffre = os.path.join(racine, "coffre")
+# Une copie : cette suite modifie l'icône, et la CI en tourne d'autres en même
+# temps qui lisent la vraie (test_fichiers_sans_jeton, rouge le 2026-12-26).
+STATIQUE = os.path.join(racine, "static")
+shutil.copytree(os.path.join(RACINE, "obsia_ui", "static"), STATIQUE)
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
 os.environ.update({"OBSIA_UI_TOKEN": "le-vrai-jeton", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
                    "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": os.path.join(racine, "donnees")})
 from obsia_ui import config, server  # noqa: E402
+from obsia_ui.gestionnaire import socle  # noqa: E402
+
+socle.DOSSIER_STATIQUE = STATIQUE
 
 with contextlib.redirect_stderr(io.StringIO()):
     srv = server.construire_serveur(config.charger())

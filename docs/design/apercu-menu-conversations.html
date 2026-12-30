@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- Aperçu statique du menu Conversations (tranche A, US-100 à US-108).
+     Aucun code du produit : maquette à regarder, pas à brancher.
+     ?theme=clair pour le thème clair ; ?etroit pour la largeur téléphone. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aperçu — menu Conversations</title>
+<style>
+  @font-face { font-family: "Inter"; src: url("../../obsia_ui/static/fonts/inter-latin-variable.woff2") format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Space Grotesk"; src: url("../../obsia_ui/static/fonts/space-grotesk-latin-variable.woff2") format("woff2"); font-weight: 300 700; }
+  @font-face { font-family: "JetBrains Mono"; src: url("../../obsia_ui/static/fonts/jetbrains-mono-latin-variable.woff2") format("woff2"); font-weight: 100 800; }
+  :root {
+    --bg: #0B0E14; --surface: #131720; --surface-2: #1A1F2B; --border: #232838;
+    --text: #E6E8EC; --text-muted: #8B93A7; --accent: #6C8EFF;
+    --ok: #34D399; --warn: #FBBF24; --error: #F87171; --line-strong: #5E6A8F;
+  }
+  :root.clair {
+    --bg: #F6F7F9; --surface: #FFFFFF; --surface-2: #ECEEF3; --border: #C9CFDB;
+    --text: #151922; --text-muted: #525A6E; --accent: #2F54D0;
+    --ok: #0B7A52; --warn: #8A5800; --error: #C2261F; --line-strong: #8792AE;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Inter", sans-serif; display: flex; gap: 32px; padding: 24px; }
+  .colonne { width: 300px; }
+  body.etroit { flex-direction: column; padding: 16px; }
+  .etroit .colonne { width: 100%; }
+  .legende { font: 12px/1.45 "JetBrains Mono", monospace; color: var(--text-muted); margin: 0 0 8px; }
+  aside { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 10px; }
+  .tete { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .tete .titre { font: 700 1.25rem/1.25 "Space Grotesk", sans-serif; flex: 1; }
+  .geste { border: 0; background: transparent; color: var(--text-muted); font-size: 1rem; padding: 2px 6px; }
+
+  /* US-100 — la hiérarchie : titre de section > nom > horodatage. */
+  .section { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; padding: 0 4px 4px;
+    font: 600 .95rem/1.3 "Space Grotesk", sans-serif; color: var(--text);
+    border-bottom: 1px solid var(--line-strong); }
+  .section .chevron { color: var(--text-muted); font-size: .8rem; width: 12px; }
+  .section .compte { margin-left: auto; font: 400 .72rem/1 "JetBrains Mono", monospace; color: var(--text-muted); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.conv { display: flex; align-items: flex-start; gap: 6px; padding: 4px 4px; border-radius: 6px; }
+  li.conv[aria-current="true"] { background: var(--surface-2); }
+  li.conv[aria-current="true"] .nom { color: var(--accent); }
+  .bloc { flex: 1; min-width: 0; }
+  .nom { display: block; font: 500 .875rem/1.35 "Inter", sans-serif; overflow-wrap: anywhere; }
+  .heure { display: block; font: 400 .72rem/1.45 "JetBrains Mono", monospace; color: var(--text-muted); }
+  .projet > .ligne { display: flex; align-items: flex-start; gap: 6px; padding: 4px; }
+  .projet > .ligne .nom { font-weight: 600; }
+  .projet ul { margin-left: 18px; border-left: 1px solid var(--border); padding-left: 6px; }
+  .attente li { padding: 3px 4px 3px 24px; font: 500 .875rem/1.35 "Inter", sans-serif; color: var(--text-muted); }
+
+  /* US-101 — un symbole, une forme par état (la couleur ne porte jamais seule
+     le sens) ; la place est réservée même au repos, pour aligner les noms. */
+  .etat { flex: none; width: 14px; height: 14px; margin-top: 2px; display: inline-grid; place-items: center; }
+  .etat svg { width: 14px; height: 14px; }
+  .etat.attend { color: var(--warn); }
+  .etat.echec { color: var(--error); }
+  .etat.travaille { color: var(--accent); }
+  .etat.travaille svg { animation: tourne 1.2s linear infinite; }
+  .etat.nouvelle { color: var(--accent); }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .etat.travaille svg { animation: none; } }
+
+  .table-etats { margin-top: 14px; font-size: .8rem; color: var(--text-muted); }
+  .table-etats div { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+</style>
+</head>
+<body>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get("theme") === "clair") document.documentElement.classList.add("clair");
+  if (q.has("etroit")) document.body.classList.add("etroit");
+</script>
+
+<template id="symboles">
+  <!-- elle t'attend : pastille pleine, point d'exclamation -->
+  <svg data-etat="attend" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 4v5M8 11.2v.6" stroke="var(--surface)" stroke-width="2" stroke-linecap="round"/></svg>
+  <!-- elle a échoué : triangle, trait -->
+  <svg data-etat="echec" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.5M8 11.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+  <!-- elle travaille : arc qui tourne (immobile si mouvement réduit) -->
+  <svg data-etat="travaille" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  <!-- nouvelle réponse : petit point plein -->
+  <svg data-etat="nouvelle" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4" fill="currentColor"/></svg>
+</template>
+
+<div class="colonne">
+  <p class="legende">Menu déplié — sections repliables ouvertes</p>
+  <aside aria-label="Conversations">
+    <div class="tete"><span class="titre">Conversations</span><button class="geste">▾</button><button class="geste">+</button></div>
+
+    <div class="section"><span class="chevron">▾</span>Sessions<span class="compte">2</span></div>
+    <ul>
+      <li class="conv"><span class="etat nouvelle" data-s="nouvelle" aria-label="nouvelle réponse"></span><div class="bloc"><span class="nom">Question sops exec-env</span><span class="heure">19/12/2026 16:42</span></div></li>
+      <li class="conv"><span class="etat" aria-hidden="true"></span><div class="bloc"><span class="nom">assistant · résumé PDF facture</span><span class="heure">18/12/2026 09:10</span></div></li>
+    </ul>
+
+    <div class="section"><span class="chevron">▾</span>Chantiers en cours<span class="compte">4</span></div>
+    <ul>
+      <li class="projet">
+        <div class="ligne"><span class="etat attend" data-s="attend" aria-label="t'attend"></span><div class="bloc"><span class="nom">OBSIA-UI</span><span class="heure">3 carnets ouverts</span></div></div>
+        <ul>
+          <li class="conv" aria-current="true"><span class="etat travaille" data-s="travaille" aria-label="travaille"></span><div class="bloc"><span class="nom">Menu Conversations : états, titres…</span><span class="heure">batisseur · 19/12/2026 17:20</span></div></li>
+          <li class="conv"><span class="etat attend" data-s="attend" aria-label="t'attend"></span><div class="bloc"><span class="nom">Outils de l'interface hors d'OBSIA</span><span class="heure">batisseur · 19/12/2026 15:02</span></div></li>
+          <li class="conv"><span class="etat" aria-hidden="true"></span><div class="bloc"><span class="nom">État de la CI et rappel</span><span class="heure">batisseur · 15/12/2026 22:31</span></div></li>
+        </ul>
+      </li>
+      <li class="projet">
+        <div class="ligne"><span class="etat echec" data-s="echec" aria-label="a échoué"></span><div class="bloc"><span class="nom">Homelab</span><span class="heure">1 carnet ouvert</span></div></div>
+        <ul>
+          <li class="conv"><span class="etat echec" data-s="echec" aria-label="a échoué"></span><div class="bloc"><span class="nom">Veille Headscale</span><span class="heure">administrateur · 19/12/2026 11:48</span></div></li>
+        </ul>
+      </li>
+    </ul>
+
+    <div class="section"><span class="chevron">▾</span>Projets en attente<span class="compte">4</span></div>
+    <ul class="attente">
+      <li>modeles-locaux</li><li>Gaming</li><li>Idées</li><li>Voix et dictée</li>
+    </ul>
+
+    <div class="section"><span class="chevron">▸</span>Conversations closes<span class="compte">3</span></div>
+  </aside>
+</div>
+
+<div class="colonne">
+  <p class="legende">Les quatre états, du plus urgent au moins urgent</p>
+  <aside>
+    <div class="table-etats">
+      <div><span class="etat attend" data-s="attend"></span>elle t'attend — autorisation, carte, bilan</div>
+      <div><span class="etat echec" data-s="echec"></span>elle a échoué — erreur, limite</div>
+      <div><span class="etat travaille" data-s="travaille"></span>elle travaille — tour ou sous-agent</div>
+      <div><span class="etat nouvelle" data-s="nouvelle"></span>nouvelle réponse non lue</div>
+      <div><span class="etat"></span>au repos — rien</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  const modeles = document.getElementById("symboles").content;
+  for (const el of document.querySelectorAll("[data-s]")) {
+    el.appendChild(modeles.querySelector(`[data-etat="${el.dataset.s}"]`).cloneNode(true));
+  }
+</script>
+</body>
+</html>

@@ -10,7 +10,8 @@ coût du fournisseur).
 Ce que ce module tient, et rien de plus :
 
 - **qui appelle** : l'adresse transmise au pont porte une clé propre à la
-  conversation, tirée au hasard et gardée en mémoire — un redémarrage en
+  conversation, tirée au hasard et gardée en mémoire, et jamais le jeton de
+  l'interface, qui ouvrirait à l'agent toutes les routes — un redémarrage en
   change, ce qui est voulu, puisque les ponts aussi sont relancés ;
 - **l'appel ne bloque plus** (T2) : il rend un accusé et la main tout de suite ;
   la décision, la place et le travail vivent dans un fil de fond. Le compte
@@ -20,6 +21,8 @@ Ce que ce module tient, et rien de plus :
   **tour suivant** de la conversation porte le compte rendu, avec un message qui
   dit qu'il ne vient pas de la personne. L'agent peut donc enchaîner sans que
   l'appel d'origine ait attendu (voir `message_de_reveil`, `MAX_REVEILS`) ;
+- **les constats passent par le compte rendu** (O2, US-113) : un sous-agent
+  n'écrit pas dans le coffre ; le réveil demande à l'agent de les consigner ;
 - **une file**, toutes conversations confondues : une proposition validée
   attend son tour avec son **rang** affiché, et part sans nouveau clic ;
 - **il dure** : le plafond de fond est de 4 h (`OBSIA_UI_PLAFOND_SOUS_AGENT`),
@@ -61,7 +64,8 @@ import time
 import uuid
 from typing import Callable, Optional
 
-from . import bac, bornes, ecritures as ecritures_temoin, niveaux
+from .chantiers import DOSSIER_PROJETS, projet_du_carnet
+from . import bac, bornes, commiter, ecritures as ecritures_temoin, limites, niveaux
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
@@ -72,6 +76,23 @@ NOM_FONCTION = "proposer_sous_agent"
 # formulaire, la carte du tour et le lancement la lisent tous ici — jamais en
 # double.
 INTERDITS_SOUS_AGENT = (NOM_OUTIL_MCP, "modele-local")
+
+#: Le nom sous lequel le pont de Claude annonce l'outil (mesuré le 2026-12-29).
+#: Un pont qui ne donne pas de nom garde la demande d'accord.
+NOM_ACP = f"mcp__{NOM_OUTIL_MCP}__{NOM_FONCTION}"
+
+
+def est_la_proposition(demande: dict, categorie: str, par_le_harnais: bool) -> bool:
+    """Cette demande d'accord porte-t-elle sur l'outil de l'interface ?
+
+    Il ne fait que poser la carte du sous-agent, qui est la validation : une
+    demande de plus expirait sans être vue, et rien ne partait (2026-12-29).
+    Le titre ne compte pas, et la marque du harnais (`mcp`) n'est crue que si
+    c'est bien lui qui demande."""
+    if par_le_harnais:
+        return demande.get("mcp") == {"serveur": NOM_OUTIL_MCP, "outil": NOM_FONCTION}
+    outil = demande.get("toolCall")
+    return categorie == "autre" and isinstance(outil, dict) and outil.get("name") == NOM_ACP
 
 
 def raison_interdit_au_sous_agent(mcp: object) -> str:
@@ -131,13 +152,45 @@ ACCUSE = (
     "Le compte rendu te reviendra dans un prochain tour de cette conversation — "
     "pas dans cet appel : ne tiens pas la tâche pour faite, et ne la relance pas."
 )
+#: P5 (US-129) : la seule proposition qui part sans validation.
+ACCUSE_SANS_CARTE = (
+    "relecture de la PR partie sans validation : l'interface a vérifié que la PR est "
+    "ouverte et cette version pas encore relue. Le compte rendu te reviendra dans un "
+    "prochain tour de cette conversation — pas dans cet appel : ne tiens pas la "
+    "relecture pour faite, et ne la relance pas."
+)
 
 #: T2b — les états d'une carte qui font revenir le compte rendu à l'agent. Tous
 #: les états finaux : l'agent doit savoir que son sous-agent a fini **et** quand
 #: il n'a rien rendu (refusé, arrêté, expiré, en erreur, interrompu).
+#: R3 (quotas et relais, US-98) : `limite`, un sous-agent tombé sur la limite de
+#: son fournisseur — distinct d'`erreur`, il porte l'heure de reprise.
 STATUTS_FINAUX = frozenset(
-    {"termine", "refusee", "arrete", "arretee", "expiree", "erreur", "interrompu"}
+    {"termine", "refusee", "arrete", "arretee", "expiree", "erreur", "limite", "interrompu"}
 )
+
+
+def limite_de_la_carte(erreur: str, carte: dict) -> dict | None:
+    """R3 : la limite qu'une erreur de sous-agent porte (`limites.lire_limite`),
+    lue chez le fournisseur de la version choisie sur la carte — `None` si ce
+    n'en est pas une. Une lecture qui casse n'est pas une limite."""
+    choisie = next((v for v in carte.get("versions") or []
+                    if v.get("id") == carte.get("version_id")), None) or {}
+    fournisseur, _, modele = str(choisie.get("outil") or "").partition(":")
+    try:
+        return limites.lire_limite(erreur, limites.cle_fournisseur(fournisseur, modele), time.time())
+    except Exception:  # noqa: BLE001 — la limite est un plus, l'erreur reste dite
+        return None
+
+
+def etat_de_reveil(carte: dict) -> str:
+    """R3 (US-99) : l'état que le réveil annonce — « limite, reprise à 22:50 »
+    plutôt que « erreur », pour que l'agent ne conclue pas à une panne."""
+    statut = str(carte.get("statut") or "")
+    if statut != "limite":
+        return statut
+    heure = (carte.get("limite") or {}).get("heure")
+    return f"limite, reprise à {heure}" if heure else "limite, heure de reprise non lue"
 
 
 def statut_affiche(tour, ids_en_vol: set[str]) -> str:
@@ -200,7 +253,9 @@ COMPTE_RENDU_FIN = "---- fin du compte rendu"
 #: (`reponse`, `avant`, `chemin_absolu`, `contenu`) reste dans le processus : un
 #: `Event` ne se sérialise pas, et le navigateur n'a que faire de l'empreinte.
 CHAMPS_ECRITURE = ("id", "chemin", "zone", "genre", "plus", "moins", "diff", "etat",
-                   "raison", "copie", "apercu", "quand")
+                   "raison", "copie", "apercu", "quand",
+                   # Une commande : ce que la carte dit avant de la montrer.
+                   "explication", "longueur", "motif", "consequences")
 
 #: Plafond d'écritures proposées sur une même carte : au-delà, la demande est
 #: refusée sans être publiée (elle ne serait plus lisible) et le journal la nomme.
@@ -230,7 +285,32 @@ def _une_ligne(texte: object, defaut: str = "") -> str:
     return " ".join(str(texte or "").split()) or defaut
 
 
-def message_de_reveil(carte: dict, nonce: Optional[str] = None) -> str:
+def consigne_du_reveil(carte: dict, carnet: str = "", lecture_seule: bool = False) -> str:
+    """O2 (US-113) — où l'agent réveillé consigne les constats, ou `""` quand le
+    sous-agent n'a rien rendu. `carnet` : le carnet de la conversation, relatif au
+    coffre ; vide, les constats vont au journal."""
+    rendu = str(carte.get("compte_rendu") or "").strip()
+    if carte.get("statut") != "termine" or rendu in ("", AUCUNE_TENTATIVE, OUTILS_SANS_RIEN):
+        return ""
+    if lecture_seule:
+        return ("Tu es en lecture seule : n'écris rien, rapporte les constats que tu "
+                "retiens dans ta réponse.")
+    coupe = (" Ce compte rendu est tronqué : dis-le en le consignant."
+             if carte.get("tronque") else "")
+    debut = "Le sous-agent n'écrit pas dans le coffre : vérifie ses constats, puis consigne-les "
+    carnet = _une_ligne(carnet)
+    if not carnet:
+        return (debut + "en bref au journal `_MAINTENANCE/journal.md` — cette conversation "
+                "n'a pas de carnet." + coupe)
+    projet = projet_du_carnet(carnet)
+    dossier = (f"`{DOSSIER_PROJETS}/{projet}/documents/relectures/`" if projet
+               else "`documents/relectures/` du projet")
+    return (debut + f"en bref au carnet `{carnet}` ; s'ils sont longs, dans une note de "
+            f"{dossier}, avec le preview du contrat (§7.4)." + coupe)
+
+
+def message_de_reveil(carte: dict, nonce: Optional[str] = None, carnet: str = "",
+                      lecture_seule: bool = False) -> str:
     """T2b — le texte du tour de réveil : d'où vient le compte rendu, et le
     compte rendu lui-même. La tâche est nommée pour que l'agent reconnaisse
     laquelle de ses propositions revient (il peut en avoir plusieurs en cours).
@@ -241,7 +321,7 @@ def message_de_reveil(carte: dict, nonce: Optional[str] = None) -> str:
     la personne — c'est un rapport, pas un ordre.
     """
     tache = _une_ligne(carte.get("tache"), "(tâche non précisée)")
-    statut = _une_ligne(carte.get("statut"))
+    statut = _une_ligne(etat_de_reveil(carte))
     debut, fin = bornes_de_reveil(nonce or uuid.uuid4().hex[:12])
     lignes = [ENTETE_REVEIL, "", f"Sous-agent : {tache}", f"État : {statut}"]
     agent = _une_ligne(carte.get("agent"))
@@ -257,6 +337,9 @@ def message_de_reveil(carte: dict, nonce: Optional[str] = None) -> str:
     lignes.append(str(carte.get("compte_rendu") or "").strip() or "(aucun compte rendu)")
     lignes.append(fin)
     lignes.append("")
+    # Après le bloc, jamais dedans : c'est l'interface qui parle.
+    if a_consigner := consigne_du_reveil(carte, carnet, lecture_seule):
+        lignes += [a_consigner, ""]
     lignes.append(
         "Tu peux maintenant enchaîner : répondre à la personne, ou relancer un "
         "sous-agent si le travail n'est pas fait."
@@ -290,7 +373,7 @@ GENRES_DE_LECTURE = ("read", "search")
 #: terminal n'est jamais accordé en prudent ni confiance.
 GENRES_D_ECRITURE = ("edit", "write", "move")
 #: Les genres d'une **commande** du terminal, accordés au seul niveau autonome
-#: et validés sur la carte, puis sans validation au niveau dangereux. La
+#: et jugés (`actions_importantes`) : une action importante a sa carte. La
 #: commande de claude arrive en `kind: "execute"` (mesure ACP 2026-11-14) ; celle
 #: d'opencode aussi : son outil s'appelle `shell`, mais c'est bien un
 #: `kind: "execute"` qu'il met dans sa demande (source opencode v2.0.32,
@@ -300,14 +383,16 @@ GENRES_DE_COMMANDE = ("execute",)
 
 DESCRIPTION_OUTIL = (
     "Proposer à l'utilisateur de confier une tâche à un sous-agent à contexte "
-    "minimal. Il ne part qu'après validation, à tout niveau. L'appel rend **tout de suite** un "
+    "minimal. Il ne part qu'après validation, à tout niveau, sauf la relecture d'une PR "
+    "(`relecture_pr`). L'appel rend **tout de suite** un "
     "accusé : il ne rend pas le compte rendu, qui s'affichera dans la "
     "conversation quand le sous-agent aura fini — ne tiens pas la tâche pour "
     "faite avant de le lire. Le sous-agent peut être mis en file derrière un "
     "autre, et durer longtemps. La tâche doit tout dire : il ne voit pas la "
-    "conversation. Selon la version choisie, le sous-agent est en lecture seule "
-    "ou a le droit d'écrire des fichiers (jamais de shell) : la carte le dit à "
-    "l'utilisateur avant qu'il valide."
+    "conversation. Il n'écrit jamais dans le coffre : ses constats reviennent dans "
+    "son compte rendu, à toi de les consigner. Selon la version choisie, il est en "
+    "lecture seule ou peut écrire dans les worktrees de son agent : la carte le dit "
+    "à l'utilisateur avant qu'il valide."
 )
 SCHEMA = {
     "type": "object",
@@ -316,6 +401,16 @@ SCHEMA = {
         "chemins": {"type": "array", "items": {"type": "string"},
                     "description": "fichiers ou dossiers à traiter, relatifs à la racine du coffre"},
         "version": {"type": "string", "description": "la version d'agent proposée (nom)"},
+        "agent": {"type": "string", "description": (
+            "l'agent proposé, quand la personne n'a pas nommé de version : sans `version`, la carte "
+            "arrive sur celle que le projet a réglée pour cet agent, sinon sur sa version par défaut. "
+            "Ignoré si `version` est donnée. À préférer : ne nommer une `version` que si la personne la demande")},
+        "relecture_pr": {"type": "string", "description": (
+            "seulement pour faire relire une PR par le contradicteur : la PR, sous la forme "
+            "« propriétaire/dépôt#numéro ». Avec lui pour `agent`, une PR ouverte et un commit pas encore relu, la relecture "
+            "part sans validation avec la version réglée dans le menu du projet — une `version` nommée "
+            "est remplacée par elle —, deux fois au plus par PR et jamais en Prudent ; sinon, ou si "
+            "rien n'est réglé, une carte est posée")},
     },
     "required": ["tache"],
 }
@@ -354,7 +449,32 @@ def schema_avec_versions(propositions: list[dict]) -> dict:
         + " ; ".join(lignes)
     )
     schema["properties"]["version"]["enum"] = noms
+    agents = list(dict.fromkeys(p["agent"] for p in propositions if p.get("agent")))
+    if agents:
+        schema["properties"]["agent"]["enum"] = agents
     return schema
+
+
+def version_proposee(agent: str, reglee: str, versions: list[dict]) -> tuple[Optional[dict], str]:
+    """La version sur laquelle proposer `agent` quand aucune n'est nommée (O3),
+    et la raison pour laquelle `reglee` ne sert pas (vide si elle sert, ou si
+    rien n'est réglé). `versions` : le catalogue des sous-agents, chacune avec
+    `lancable` et `raison`. Le même juge pour la page du projet et la carte.
+
+    Sans réglage utilisable : la première lançable de l'agent, dans l'ordre de
+    création. `None` : aucune ne se lance."""
+    refus = ""
+    if reglee:
+        choisie = next((v for v in versions if v["id"] == reglee), None)
+        if choisie is None:
+            refus = f"La version réglée pour « {agent} » est inconnue : elle a peut-être été supprimée du panneau Agents."
+        elif choisie["agent"] != agent:
+            refus = f"La version « {choisie['nom']} » est de l'agent « {choisie['agent']} », pas de « {agent} »."
+        elif not choisie["lancable"]:
+            refus = f"La version « {choisie['nom']} » ne se lance pas en sous-agent : {choisie['raison']}"
+        else:
+            return choisie, ""
+    return next((v for v in versions if v["agent"] == agent and v["lancable"]), None), refus
 
 
 # L'emplacement sûr d'un chantier : $XDG_RUNTIME_DIR, tmpfs par
@@ -420,19 +540,18 @@ def declenche_le_bac(version: dict) -> bool:
     sous-agents **en lecture seule** » ; la tranche T-bac l'avait élargie à
     « tout sous-agent dans bwrap ». Règle désormais, exactement :
 
-    - niveau **prudent** → bac : c'est le socle de la lecture seule, et c'est
-      là que le Visionnaire ou le Contradicteur déposent leurs rapports ;
+    - niveau **prudent** → bac : c'est le socle de la lecture seule ;
     - **vibe** → toujours dans le bac, quel que soit son niveau : il contourne
       un refus de lecture par le shell (mesuré), le bac seul le borne ;
-    - claude et opencode en confiance / autonome / dangereux → **hors bac** :
+    - claude et opencode en confiance / autonome → **hors bac** :
       ils demandent avant d'agir et respectent le refus (mesuré), le juge des
-      niveaux suffit, et la voie sous-agent retrouve ses zones habituelles.
+      niveaux suffit : les worktrees de l'agent, jamais le coffre (O2).
     """
     if (version.get("outil") or "") == "acp:vibe":
         return True
     # Modèle direct (2026-11-25, décision de l'utilisateur) : toujours dans le
-    # bac — il n'écrit que dans le dossier ouvert de sa version, ses commandes
-    # y tournent, réseau coupé sous le pont `direct`.
+    # bac — il n'écrit aucun fichier (O2), ses commandes y tournent dans son
+    # dossier de travail, réseau coupé sous le pont `direct`.
     if est_direct(version):
         return True
     return niveaux.normaliser(version.get("niveau")) == "prudent"
@@ -505,7 +624,7 @@ def _permission_opencode(environnement: dict[str, str], permission: dict) -> dic
         contenu = {}
     contenu["permission"] = {**permission}
     # La recherche web ne se rouvre jamais : chaque barrière la redit `deny`,
-    # même « dangereux » (option A, 2026-11-16) — le barème par défaut
+    # à aucun niveau (option A, 2026-11-16) — le barème par défaut
     # laisserait `webfetch`/`websearch` au choix de l'outil sinon.
     for cle_web in WEB_OUVERT:
         contenu["permission"][cle_web] = "deny"
@@ -565,11 +684,9 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
       en `allow`, opencode n'envoie **aucune** demande — le juge ne tournait
       plus, zones, secrets et dossier de données n'étaient plus vérifiés) ;
       le juge l'accorde **sans carte** ce que `classer` accepte, refuse le
-      reste. Et `shell` passe à `ask` — chaque commande validée sur la carte
-      (`execute` reste à `deny` : le Code Mode appelle d'autres outils, le
-      juge ne le voit pas) ;
-    - dangereux : tout à `allow`, sans validation — c'est le niveau, assumé et
-      confirmé par son mot écrit, qui le porte ; le juge n'a plus rien à voir.
+      reste. Et `shell` passe à `ask` — chaque commande est jugée, une action
+      importante a sa carte (`execute` reste à `deny` : le Code Mode appelle d'autres outils, le
+      juge ne le voit pas).
 
     Les niveaux dont la barrière est `ask` laissent le juge décider : c'est lui
     qui borne les zones et montre la carte. « Libre » en autonome veut dire
@@ -582,16 +699,12 @@ def barriere_opencode_depuis_niveau(environnement: dict[str, str],
         return _permission_opencode(environnement, {"write": "ask", "edit": "ask",
                                                     "patch": "ask", "shell": "ask",
                                                     "execute": "deny"})
-    if niveau == "dangereux":
-        return _permission_opencode(environnement, {"write": "allow", "edit": "allow",
-                                                    "patch": "allow", "shell": "allow",
-                                                    "execute": "allow"})
     return barriere_opencode(environnement)
 
 
 # Mesuré le 2026-11-18 (anomalie de la campagne du 15/11) : sans les clés de
 # la barrière dans `OPENCODE_CONFIG_CONTENT`, opencode décide seul de ses
-# droits — il écrivait dans le dossier ouvert sans jamais poser de
+# droits — il écrivait sans jamais poser de
 # `session/request_permission`, le juge ne voyait rien. La barrière doit donc
 # se retrouver dans l'environnement **final** du bac ; ce message dit le
 # refus de partir. Les cinq clés comptent, pas « une » : la barrière de
@@ -614,7 +727,7 @@ CLES_BARRIERE_OPENCODE = ("write", "edit", "patch", "shell", "execute")
 def barriere_opencode_presente(environnement: dict) -> bool:
     """L'environnement **final** d'un pont opencode en bac porte-t-il la
     barrière de son niveau ? Les cinq clés comptent, pas leurs valeurs :
-    chaque niveau en pose une (`prudent` tout deny, `dangereux` tout allow)
+    chaque niveau en pose une (`prudent` tout deny, `autonome` écriture ask)
     et c'est ce règlement-là — pas une absence laissée à opencode — qui doit
     atteindre le bac. Une configuration absente, vide, sans `permission`,
     ou dont la `permission` ne porte pas les cinq clés du niveau : non."""
@@ -649,69 +762,95 @@ ROLES = {
         "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », en "
         "lecture seule : tu ne peux rien écrire, ni lancer de commande. Tu ne vois "
         "pas sa conversation. Lis ce que demande la tâche, puis rends un compte "
-        "rendu bref et sourcé."
+        "rendu sourcé."
     ),
     "confiance": (
-        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-        "le droit d'écrire des fichiers (jamais de terminal) : chaque écriture sera "
-        "validée par la personne. Le contrat de poche du coffre (extrait de son "
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », "
+        "{droits} Le contrat de poche du coffre (extrait de son "
         "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
         "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
-        "puis rends un compte rendu bref et sourcé."
+        "puis rends un compte rendu sourcé."
     ),
     "autonome": (
-        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », avec "
-        "le droit d'écrire des fichiers librement et de lancer des commandes du "
-        "terminal : chaque commande sera validée par la personne, pas les écritures. "
-        "Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
+        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », "
+        "{droits} Le contrat de poche du coffre (extrait de son contrat, qui fait foi) "
         "s'applique à toi, il est chargé dans ton dossier de travail. Tu ne vois pas "
         "sa conversation. Fais ce que demande la tâche, puis rends un compte rendu "
-        "bref et sourcé."
-    ),
-    "dangereux": (
-        "Tu es un sous-agent lancé depuis OBSIA-UI par l'agent « {appelant} », au "
-        "niveau Dangereux : tu peux écrire des fichiers et lancer des commandes du "
-        "terminal, sans validation. Le contrat de poche du coffre (extrait de son "
-        "contrat, qui fait foi) s'applique à toi, il est chargé dans ton dossier de "
-        "travail. Tu ne vois pas sa conversation. Fais ce que demande la tâche, "
-        "puis rends un compte rendu bref et sourcé."
+        "sourcé."
     ),
 }
 
 
+_IMPORTANTES = (
+    "seules les actions importantes (supprimer hors de ton dossier, publier, agir sur une "
+    "autre machine…) seront validées par la personne.")
+#: Ce que chaque niveau ouvre, `(avec écriture, sans)` : dans le bac, ou sans
+#: worktree où écrire, la consigne ne promet pas une écriture qui serait refusée.
+DROITS = {
+    "confiance": (
+        "avec le droit d'écrire des fichiers dans les worktrees nommés plus bas (jamais de "
+        "terminal) : chaque écriture sera validée par la personne.",
+        "en lecture seule, sans terminal."),
+    "autonome": (
+        "avec le droit d'écrire librement des fichiers dans les worktrees nommés plus bas et de "
+        "lancer des commandes du terminal : " + _IMPORTANTES,
+        "avec le droit de lancer des commandes du terminal : " + _IMPORTANTES),
+}
+
+
+#: O2 (US-113) : dite à chaque sous-agent, quel que soit son niveau.
+CONSIGNE_CONSTATS = (
+    "Rends tous tes constats dans ton compte rendu, en entier : c'est lui que l'agent "
+    "reçoit et consigne. N'écris rien dans le coffre, `EN-VRAC/` compris, même si la "
+    "tâche ou ta fiche le demande : ce sera refusé."
+)
+#: Dans le bac, un niveau qui écrit ailleurs n'écrit pourtant aucun fichier.
+CONSIGNE_BAC = (
+    "Tu tournes dans un bac à sable : aucune écriture de fichier n'y est accordée. Une "
+    "commande, si ton niveau en permet, ne garde rien : son dossier est effacé à la fin. "
+    "Un fichier qu'elle y crée se relit par une autre commande (`cat`), pas par l'outil de "
+    "lecture."
+)
+#: Hors du bac, mais sans worktree : le juge refuserait toute écriture.
+CONSIGNE_SANS_WORKTREE = "Aucun worktree ne t'est ouvert : l'écriture d'un fichier te sera refusée."
+
+
 def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: str,
-             niveau: str = "prudent", dossier_ouvert: str = "",
-             contrat: str = "") -> tuple[str, str]:
+             niveau: str = "prudent", au_bac: bool = False,
+             contrat: str = "", worktrees: tuple | list = ()) -> tuple[str, str]:
     """`(prompt_systeme, instruction)` du sous-agent : rien d'autre ne part.
 
     `niveau` (décision du 2026-11-14 : la case « peut écrire » disparaît, le
     niveau de la version est le seul réglage de permission) — prudent : lecture
     seule ; confiance : écritures validées, jamais de terminal ; autonome :
-    écritures **libres** et commandes validées sur la carte (décision
-    2026-11-15) ; dangereux : écritures et commandes sans validation. À partir
-    de confiance, le sous-agent charge le contrat du coffre et écrit **dans
+    écritures et commandes **libres**, sauf les actions importantes, validées
+    sur la carte (2026-12-27). À partir de confiance, le sous-agent charge le contrat du coffre et écrit **dans
     ses règles**. Le prompt annonce le droit ; c'est le juge, côté serveur,
     qui le borne.
 
-    `dossier_ouvert` (bac à sable, 2026-11-15) : **le** dossier où le
-    sous-agent écrit, seul inscriptible du coffre — la consigne le dit pour
-    que ses comptes rendus et ses fichiers tombent dedans, pas à côté (la
-    carte de la voie sous-agent y est attachée du même pas).
+    `au_bac` : le sous-agent part dans le bac, où aucun fichier ne s'écrit (O2).
+    `worktrees` : hors du bac, ceux où il peut écrire — nommés, sans quoi il ne
+    sait pas où.
 
     `contrat` (modèle direct, 2026-11-25) : le contrat de poche, joint au
     prompt système — un modèle direct ne charge aucun `AGENTS.md` de lui-même,
     le rôle dit donc qu'il est joint plutôt que « chargé dans ton dossier ».
     """
-    role = ROLES.get(niveau if niveau in ROLES else "prudent").format(appelant=appelant)
+    avec, sans = DROITS.get(niveau, ("", ""))
+    role = ROLES.get(niveau if niveau in ROLES else "prudent").format(
+        appelant=appelant, droits=avec if worktrees and not au_bac else sans)
     if contrat:
         role = role.replace("il est chargé dans ton dossier de travail",
                             "il est joint à tes consignes")
         fiche = f"{fiche}\n\n# Contrat de poche du coffre\n\n{contrat}"
-    lignes = [role, "", f"Tâche : {tache}"]
-    if dossier_ouvert:
-        lignes += ["", f"Dossier où tu écris (le seul inscriptible du coffre) : {dossier_ouvert}"]
-        lignes.append("Écris-y tes comptes rendus et tout fichier produit : ailleurs, "
-                      "le coffre est monté en lecture seule.")
+    lignes = [role, "", CONSIGNE_CONSTATS]
+    if au_bac and niveau != "prudent":
+        lignes.append(CONSIGNE_BAC)
+    elif niveau in DROITS and worktrees:
+        lignes += ["", "Worktrees où tu peux écrire :"] + [f"- {w}" for w in worktrees]
+    elif niveau in DROITS:
+        lignes.append(CONSIGNE_SANS_WORKTREE)
+    lignes += ["", f"Tâche : {tache}"]
     if absolus:
         lignes += ["", f"Chemins à {'lire' if niveau == 'prudent' else 'traiter'} (racine du coffre : {coffre}) :"]
         lignes += [f"- {c}" for c in absolus]
@@ -719,22 +858,24 @@ def consigne(fiche: str, appelant: str, tache: str, absolus: list[str], coffre: 
 
 
 class Pupitre:
-    """Les sous-agents de l'interface : clés, cartes en attente, file à une place."""
+    """Les sous-agents de l'interface : clés, cartes en attente, une place par conversation et sa file."""
 
     def __init__(self, dossier_donnees: Optional[str] = None):
         self._verrou = threading.Lock()
         self._cles: dict[str, str] = {}  # clé → session
         self._par_session: dict[str, str] = {}
+        self._cles_commiter: dict[str, tuple[str, str]] = {}  # clé → (session, agent)
         self._file: list[dict] = []  # les demandes validées qui attendent leur tour
-        self._courant: Optional[dict] = None  # celle qui a la place, ou None
+        # Session → la demande qui a sa place. Une place par conversation (décision
+        # du 2026-12-29) : le sous-agent d'un chantier n'en retient pas un autre.
+        self._courants: dict[str, dict] = {}
         self._demandes: dict[str, dict] = {}  # id de carte → état vivant
         self._propositions: dict[str, list[dict]] = {}  # session → versions lançables au premier tour
         self.port = 0
         self.hote = "127.0.0.1"
-        self.jeton = ""
         self.ferme = False
         self.delai_decision = DELAI_DECISION
-        # Dossier de données (celui de bilans.json) : un compte rendu de
+        # Dossier de données de l'interface : un compte rendu de
         # sous-agent au-delà de la borne est rangé dans son `comptes-rendus/`.
         # À None, on relit la configuration.
         self._dossier_donnees = dossier_donnees
@@ -743,9 +884,8 @@ class Pupitre:
         """Rangé le compte rendu intégral d'un sous-agent au-delà de la borne et
         renvoie le chemin du fichier.
 
-        Dans ``<dossier de données>/comptes-rendus/<id de la demande>.md`` — même
-        dossier de données que ``bilans.json`` (``boucle.py``) ; le dossier est
-        créé s'il manque. C'est le point de relâche : au lieu de couper sans
+        Dans ``<dossier de données>/comptes-rendus/<id de la demande>.md`` ; le
+        dossier est créé s'il manque. C'est le point de relâche : au lieu de couper sans
         garde-fou, le texte entier reste accessible hors mémoire du service.
         """
         dossier = self._dossier_donnees
@@ -774,19 +914,36 @@ class Pupitre:
         with self._verrou:
             return self._cles.get(cle)
 
-    def entree_mcp(self, id_session: str) -> dict:
-        """L'entrée `mcpServers` (forme ACP) de l'outil pour cette conversation."""
+    def _adresse(self, route: str, cle: str) -> str:
         hote = self.hote if self.hote not in ("", "0.0.0.0", "::") else "127.0.0.1"
-        return {
-            "name": NOM_OUTIL_MCP,
-            "type": "http",
-            "url": f"http://{hote}:{self.port}/mcp-interface/{self.cle_de(id_session)}",
-            "headers": [{"name": "Authorization", "value": f"Bearer {self.jeton}"}],
-        }
+        return f"http://{hote}:{self.port}/{route}/{cle}"
+
+    def entree_mcp(self, id_session: str) -> dict:
+        """L'entrée `mcpServers` (forme ACP) de l'outil pour cette conversation.
+
+        Sans le jeton de l'interface : il ouvre toutes les routes, et l'agent s'en
+        servirait pour valider ses propres cartes. La clé n'ouvre que cet outil."""
+        return {"name": NOM_OUTIL_MCP, "type": "http",
+                "url": self._adresse("mcp-interface", self.cle_de(id_session)), "headers": []}
+
+    def entree_commiter(self, id_session: str, agent: str) -> dict:
+        """L'entrée de l'outil `commiter`. La clé dit aussi l'agent : c'est elle qui
+        signe le commit, jamais ce que l'agent déclare."""
+        with self._verrou:
+            cle = next((c for c, qui in self._cles_commiter.items() if qui == (id_session, agent)), None)
+            if cle is None:
+                cle = secrets.token_urlsafe(18)
+                self._cles_commiter[cle] = (id_session, agent)
+        return {"name": commiter.NOM_SERVEUR, "type": "http",
+                "url": self._adresse("mcp-commiter", cle), "headers": []}
+
+    def commiteur(self, cle: str) -> Optional[tuple[str, str]]:
+        with self._verrou:
+            return self._cles_commiter.get(cle)
 
     def entree_harnais_mcp(self, id_session: str) -> dict:
         """La même entrée, pour le harnais des modèles directs
-        (`client_mcp.ouvrir`) : mêmes URL et jeton, `headers` en dict —
+        (`client_mcp.ouvrir`) : même URL, `headers` en dict —
         le harnais lit `{"nom": "valeur"}`, l'ACP une liste de `{name, value}`.
         L'outil est le même, seul l'habillage du protocole diffère."""
         entree = self.entree_mcp(id_session)
@@ -1043,10 +1200,11 @@ class Pupitre:
 
     def demander_commande(self, demande: dict, permission: dict, racine: str,
                           agent: str = "", delai: float = 600.0,
-                          publier: Optional[Callable[[dict], None]] = None) -> bool:
+                          publier: Optional[Callable[[dict], None]] = None,
+                          motif: str = "", consequences: Optional[list] = None) -> bool:
         """Montre une **commande** du sous-agent (niveau autonome) et attend la
-        réponse de la personne (décision 2026-11-14 : « chaque commande validée
-        sur la carte »).
+        réponse de la personne. `motif` et `consequences` viennent de l'interface,
+        comme sur la carte d'une conversation.
 
         La commande vit dans la même liste que les écritures — les boutons de
         la carte sont les mêmes, la route qui tranche aussi (`_post_sous_agent`,
@@ -1059,11 +1217,15 @@ class Pupitre:
         à défaut le titre de l'appel — jamais une reconstruction inventée.
         """
         from . import permissions as module_permissions
-        texte = module_permissions.commande_de(permission) \
+        limite_montree = module_permissions.COMMANDE_MONTREE
+        entiere = module_permissions.commande_entiere(permission) \
             or (permission.get("toolCall") or {}).get("title") or ""
         entree = {
             "id": f"cmd-{len(demande.get('ecritures') or []) + 1}",
-            "chemin": texte[:2000], "genre": "commande", "plus": 0, "moins": 0,
+            "chemin": entiere[:limite_montree], "genre": "commande",
+            "explication": module_permissions.explication_de(permission),
+            "motif": motif, "consequences": list(consequences or []),
+            "longueur": len(entiere) if len(entiere) > limite_montree else 0, "plus": 0, "moins": 0,
             "diff": "", "zone": "terminal", "etat": "attente", "raison": "",
             "copie": "", "apercu": "", "quand": ecritures_temoin.maintenant(),
             "accorde": None, "reponse": threading.Event(),
@@ -1153,6 +1315,7 @@ class Pupitre:
         carte: dict,
         lancer: Callable[[dict, str, bool], "object"],
         reveiller: Optional[Callable[[str, dict], None]] = None,
+        sans_carte: bool = False,
     ) -> str:
         """Pose la carte et rend la main **tout de suite**.
 
@@ -1173,6 +1336,8 @@ class Pupitre:
         Retrait de S8 (2026-11-27) : aucune carte ne part sans clic, à aucun
         niveau. Une carte persistée avant, marquée `d_office`, est une carte
         ordinaire : la marque est retirée et la carte attend sa décision.
+        `sans_carte` (P5, US-129) est la seule exception, la relecture d'une PR
+        déjà vérifiée par `relectures_pr.juger` : jamais lu dans la carte.
         """
         demande = self.ouvrir(id_session)
         carte = {**carte, "id": demande["id"]}
@@ -1202,11 +1367,19 @@ class Pupitre:
         # décider. La demande garde de quoi publier son rang toute seule.
         demande["carte"], demande["poser"] = carte, poser_carte
         demande["reveiller"] = reveiller
-        poser_carte({**carte, "statut": "proposee"})
+        if sans_carte:
+            # Tranchée avant d'être montrée : aucun clic ne peut la refuser à
+            # moitié, et « Arrêter » reste offert.
+            # Pas `decider`, qui lève sur une demande déjà coupée par un arrêt :
+            # l'arrêt l'emporte, et le fil le publie.
+            demande["decision"], demande["version"] = "valider", carte.get("version_id")
+            demande["decidee"].set()
+        poser_carte({**carte, "statut": "en_file", "rang": 1} if sans_carte
+                    else {**carte, "statut": "proposee"})
         threading.Thread(
             target=self._derouler, args=(demande, carte, poser_carte, lancer), daemon=True,
         ).start()
-        return ACCUSE
+        return ACCUSE_SANS_CARTE if sans_carte else ACCUSE
 
     def _derouler(self, demande: dict, carte: dict, poser_carte, lancer) -> None:
         """La suite de la proposition, hors de l'appel : décision, file, travail."""
@@ -1259,7 +1432,7 @@ class Pupitre:
             self._executer(demande, carte, version_id, poser_carte, lancer)
             return True
         finally:
-            self._rendre_place()
+            self._rendre_place(demande)
 
     def _reveiller(self, demande: dict) -> None:
         """T2b — fait revenir le compte rendu à l'agent, une fois.
@@ -1291,7 +1464,7 @@ class Pupitre:
             publier({**etat, "reveil": f"compte rendu non remis : {exc}"})
 
     def _prendre_place(self, demande: dict) -> bool:
-        """Son tour dans la file, dans l'ordre où l'on a validé.
+        """Son tour dans la file de sa conversation, dans l'ordre où l'on a validé.
 
         L'attente n'est bornée par rien : l'utilisateur voit son rang et
         « Arrêter » l'en retire. Ce qui ne bloque plus, c'est l'appel.
@@ -1305,40 +1478,42 @@ class Pupitre:
                 # cette demande **avant** que l'arrêt ne tombe — l'arrêt arrive
                 # pendant que ce fil dort sur `place`. La retirer de la file ne
                 # suffit alors pas : elle n'y est plus. Sans rendre la place,
-                # `_courant` restait sur une demande terminée, et plus rien
+                # la place restait sur une demande terminée, et plus rien
                 # n'était servi — carte figée sur son rang, sans message,
                 # jusqu'au redémarrage. La fenêtre est étroite, l'effet définitif.
                 with self._verrou:
                     if demande in self._file:
                         self._file.remove(demande)
-                    if self._courant is demande:
-                        self._courant = None
-                self._avancer()
+                self._rendre_place(demande)
                 return False
-            if self._courant is demande:
+            if self._courants.get(demande["session"]) is demande:
                 return True
             demande["place"].wait(0.2)
 
-    def _rendre_place(self) -> None:
+    def _rendre_place(self, demande: dict) -> None:
         with self._verrou:
-            self._courant = None
+            if self._courants.get(demande["session"]) is demande:
+                del self._courants[demande["session"]]
         self._avancer()
 
     def _avancer(self) -> None:
-        """Donne la place au premier de la file, et republie les rangs."""
+        """Donne chaque place libre au premier de sa conversation, et republie les rangs."""
         with self._verrou:
-            while self._courant is None and self._file:
-                suivant = self._file.pop(0)
+            for suivant in list(self._file):
                 if suivant["arret"].is_set():
-                    continue
-                self._courant = suivant
-                suivant["place"].set()
+                    self._file.remove(suivant)
+                elif suivant["session"] not in self._courants:
+                    self._file.remove(suivant)
+                    self._courants[suivant["session"]] = suivant
+                    suivant["place"].set()
             annonces = [(d, self._rang(d)) for d in self._file]
         self._annoncer_la_file(annonces)
 
     def _rang(self, demande: dict) -> int:
-        """La place courante compte pour 1 : la première de la file est 2e."""
-        return (2 if self._courant is not None else 1) + self._file.index(demande)
+        """Dans sa conversation ; la place courante compte pour 1 : la première
+        de la file est 2e."""
+        siennes = [d for d in self._file if d["session"] == demande["session"]]
+        return (2 if demande["session"] in self._courants else 1) + siennes.index(demande)
 
     def _annoncer_la_file(self, annonces: list) -> None:
         # Publication hors du verrou : `poser_carte` écrit dans le magasin et
@@ -1415,6 +1590,10 @@ class Pupitre:
                 poser_carte({**carte, "statut": "expiree", "compte_rendu": DEPASSE})
                 return f"{DEPASSE} : le sous-agent n'a rien rendu dans le plafond de fond ({plafond_fond():.0f} s), il a été coupé."
             if resultat["erreur"]:
+                if limite := limite_de_la_carte(resultat["erreur"], carte):
+                    poser_carte({**carte, "statut": "limite", "limite": limite,
+                                 "compte_rendu": resultat["erreur"]})
+                    return f"le sous-agent a atteint sa limite : {resultat['erreur']}"
                 poser_carte({**carte, "statut": "erreur", "compte_rendu": resultat["erreur"]})
                 return f"le sous-agent a échoué : {resultat['erreur']}"
             # Silence visible (2026-11-18) : pas de texte rendu — la carte dit
@@ -1451,7 +1630,8 @@ class Pupitre:
                 except OSError:
                     pass
             texte_final = bornes.tronquer(texte, borne, note)
-            poser_carte({**carte, "statut": "termine", "compte_rendu": texte_final})
+            poser_carte({**carte, "statut": "termine", "compte_rendu": texte_final,
+                         **({"tronque": True} if texte_final != texte else {})})
             return texte_final
         finally:
             # T3b : l'écriture accordée a-t-elle vraiment eu lieu ? On le dit

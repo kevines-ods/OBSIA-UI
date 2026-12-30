@@ -6,7 +6,8 @@ dernière session de chaque chantier.
   1. « Sessions » ne liste que les sessions sans chantier.
   2. « Chantiers en cours » liste les chantiers du coffre, le nom du chantier
      en titre (US-73) ; le bouton porte data-chantier et, avec une session,
-     data-ouvrir-session (la dernière session, s3 — pas s2).
+     data-ouvrir-session — depuis M3 (US-104), une conversation par carnet :
+     la seconde demande sur alpha (s3) ramène à la première (s2).
   3. Un clic sur une ligne de « Chantiers en cours » rouvre la dernière
      session du chantier dans le fil.
   4. Une session sous chantier n'apparaît plus dans « Sessions ».
@@ -157,11 +158,11 @@ def main():
         titres = lc.get("titres") or []
         verifier(
             "2. « Chantiers en cours » liste les chantiers, nom en titre, dernière session en clic (US-73)",
-            s3 in ids_sessions_chantiers and s2 not in ids_sessions_chantiers
+            s3 == s2 and s3 in ids_sessions_chantiers
             and any(c and "alpha" in c for c in ids_chantiers_bruts)
             and "alpha" in titres,
             f"idsSession={ids_sessions_chantiers}, idsChantier={ids_chantiers_bruts}, "
-            f"titres={titres}, attendu s3={s3} présent, s2={s2} absent, titre « alpha »",
+            f"titres={titres}, attendu s3 = s2 ({s3} / {s2}) présent, titre « alpha »",
         )
 
         # 3. Un clic sur une ligne de « Chantiers en cours » rouvre la dernière

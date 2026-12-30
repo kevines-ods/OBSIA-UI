@@ -38,7 +38,7 @@ import tempfile
 import threading
 import uuid
 
-from .niveaux import CONFIRMATION_DANGEREUX
+from . import niveaux as module_niveaux
 
 FICHIER = "versions.json"
 #: Préfixe d'un outil qui est un pont ACP : `acp:opencode`.
@@ -74,10 +74,8 @@ NOM_MAX = 60
 
 
 #: Les niveaux qu'une version peut porter par défaut (décision 2026-11-14 :
-#: pour un sous-agent, le niveau est le seul réglage de permission). Dangereux
-#: ne se pose qu'en écrivant son mot (niveaux.CONFIRMATION_DANGEREUX) : un
-#: formulaire ou un clic ne doit pas pouvoir l'armé par accident.
-NIVEAUX_DE_VERSION = ("prudent", "confiance", "autonome", "dangereux")
+#: pour un sous-agent, le niveau est le seul réglage de permission).
+NIVEAUX_DE_VERSION = module_niveaux.NIVEAUX
 
 #: Les deux catalogues d'une version (cadrage 2026-11-06) : « agent » ouvre
 #: une conversation, « sous-agent » n'est proposée que par `proposer_sous_agent`.
@@ -126,7 +124,7 @@ def _outils_harnais(valeur: object, outil: str, ancien: bool = False) -> bool:
 def _acces_distant(valeur: object, outil: str, ancien: bool = False) -> bool:
     """La case « accès distant » (pont `admin`, 2026-11-24, décision de
     l'utilisateur) : seule une version **directe** la prend — ses commandes
-    joignent les machines du homelab par ssh, sans carte, par le relais.
+    joignent les machines du homelab par ssh, par le relais.
     Absente (`None`), elle garde l'ancienne valeur ; seul un vrai booléen
     coche. Posée par le formulaire, jamais par une demande d'agent."""
     if outil.startswith(PREFIXE_ACP):
@@ -215,14 +213,10 @@ class Registre:
             if v.get("effort") not in ("aucun", "faible", "normal", "eleve"):
                 v["effort"] = "normal"
             # Une version d'avant les niveaux d'autorisation est prudente.
-            # Dangereux, lui, ne se relit que **confirmé** (tranche D) : un
-            # fichier écrit à la main en « dangereux » retombe prudent — la
-            # confirmation est un geste d'API, pas une ligne qu'on édite.
-            if v.get("niveau") not in NIVEAUX_DE_VERSION or (
-                    v.get("niveau") == "dangereux"
-                    and v.get("confirmation") != CONFIRMATION_DANGEREUX):
-                v["niveau"] = "prudent"
-            v.pop("confirmation", None)
+            # L'ancien Dangereux passe en Autonome (2026-12-27), s'il avait été
+            # confirmé ; écrit à la main, il tournait en Prudent et y reste.
+            confirme = v.pop("confirmation", None) == "dangereux"
+            v["niveau"] = (module_niveaux.relire if confirme else module_niveaux.normaliser)(v.get("niveau"))
             # Une version de sous-agent d'avant le 2026-11-14 portait la case
             # « peut écrire » : la migration se fait **à la lecture** (le fichier
             # du même nom garde ses données, il ne se réécrit pas pour ça) —
@@ -261,19 +255,8 @@ class Registre:
         os.makedirs(dossier, exist_ok=True)
         descripteur, temporaire = tempfile.mkstemp(dir=dossier, prefix=".versions.", suffix=".tmp")
         try:
-            # La marque de confirmation se repose **ici, la seule voie d'écriture**
-            # (relecture de la PR #203) : la lecture la retire, `creer`/`editer`
-            # la posaient, et chaque autre geste — renommer, MCP, effort, défaut
-            # — l'effaçait, faisant retomber un Dangereux confirmé en prudent.
-            # Elle n'est jamais exposée : la lecture la retire, et c'est elle
-            # que `lister` sert ; ici, seule la copie qui part au fichier la porte.
-            versions_ecrites = [
-                dict(v, confirmation=CONFIRMATION_DANGEREUX)
-                if v.get("niveau") == "dangereux" else v
-                for v in versions
-            ]
             with os.fdopen(descripteur, "w", encoding="utf-8") as f:
-                json.dump({"versions": versions_ecrites, "defaut": defaut,
+                json.dump({"versions": versions, "defaut": defaut,
                            "defauts_agents": defauts_agents}, f, ensure_ascii=False, indent=2)
             os.replace(temporaire, self.chemin)
         except BaseException:
@@ -304,18 +287,13 @@ class Registre:
         return any(v["nom"].casefold() == nom.casefold() and v["id"] != sauf for v in versions)
 
     def creer(self, nom: object, agent: str, outil: str, modele: object,
-              niveau: object = None, catalogue: object = None,
-              confirmation: object = None, outils_harnais: object = None,
+              niveau: object = None, catalogue: object = None, outils_harnais: object = None,
               acces_distant: object = None) -> dict:
         """`agent` et `outil` arrivent **déjà vérifiés** par le serveur. Le
-        niveau d'autorisation (décision 2026-11-14) est le seul réglage de
-        permission ; Dangereux exige son mot écrit — le même que pour une
-        session (niveaux.CONFIRMATION_DANGEREUX) : l'écriture et le terminal y
-        passent sans validation, un accident ne doit pas pouvoir l'armer."""
+        niveau d'autorisation (décision 2026-11-14) est le seul réglage de permission."""
         nom = self._nom(nom)
         modele = modele.strip() if isinstance(modele, str) else ""
         niveau = _niveau(niveau)
-        self._confirmer_dangereux(niveau, confirmation)
         with self._verrou:
             versions = self._lire()
             if self._deja_pris(versions, nom):
@@ -325,23 +303,9 @@ class Registre:
                        "niveau": niveau, "catalogue": _catalogue(catalogue),
                        "outils_harnais": _outils_harnais(outils_harnais, outil),
                        "acces_distant": _acces_distant(acces_distant, outil)}
-            if niveau == "dangereux":
-                # La marque de confirmation : c'est elle qui, à la relecture,
-                # distingue un Dangereux **posé par l'API** d'un « dangereux »
-                # écrit à la main (qui retombe prudent).
-                version["confirmation"] = CONFIRMATION_DANGEREUX
             versions.append(version)
             self._ecrire(versions)
         return version
-
-    @staticmethod
-    def _confirmer_dangereux(niveau: str, confirmation: object) -> None:
-        """Dangereux ne se pose qu'en écrivant « dangereux » (aligné sur les
-        sessions, `gestionnaire._regler_niveau`) : pas d'accident de select."""
-        if niveau == "dangereux" and confirmation != CONFIRMATION_DANGEREUX:
-            raise VersionInvalide(
-                "Le niveau Dangereux se confirme en écrivant « dangereux » : "
-                "l'écriture et le terminal y passent sans validation.")
 
     def renommer(self, identifiant: str, nom: object) -> dict | None:
         nom = self._nom(nom)
@@ -358,16 +322,13 @@ class Registre:
 
     def editer(self, identifiant: str, nom: object, agent: str, outil: str,
                modele: object, niveau: object = None,
-               catalogue: object = None, confirmation: object = None,
+               catalogue: object = None,
                outils_harnais: object = None, acces_distant: object = None) -> dict | None:
         """Mise à jour complète d'une version (phase 24, tranche E2, US-66) :
         le formulaire d'édition envoie les champs en une écriture. `agent` et
         `outil` arrivent **déjà vérifiés** par le serveur, comme à la création.
         Ce que l'édition ne reçoit pas — `effort`, `mcp`, `mcp_disparus` — est
-        conservé tel quel. Le niveau absent garde celui de la version ; un
-        passage **vers** Dangereux exige son mot écrit (le garder ne le
-        redemande pas : une relecture d'un fichier déjà dangereux ne doit pas
-        se réécouter à chaque geste)."""
+        conservé tel quel. Le niveau absent garde celui de la version."""
         nom = self._nom(nom)
         modele = modele.strip() if isinstance(modele, str) else ""
         with self._verrou:
@@ -394,12 +355,7 @@ class Registre:
                     + " Décochez-le d'abord.")
             ancien = version.get("niveau", "prudent")
             version["niveau"] = _niveau(niveau, ancien)
-            self._confirmer_dangereux(
-                version["niveau"] if version["niveau"] != ancien else "", confirmation)
             version.pop("ecrire", None)
-            version.pop("confirmation", None)
-            if version["niveau"] == "dangereux":
-                version["confirmation"] = CONFIRMATION_DANGEREUX
             nouveau_catalogue = _catalogue(catalogue, version.get("catalogue", "agent"))
             # Cadrage 2026-11-06 : la version par défaut ouvre des conversations ;
             # la basculer en sous-agent la rendrait inutilisable partout.

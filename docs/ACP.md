@@ -102,7 +102,7 @@ npx -y @agentclientprotocol/claude-agent-acp@0.91.0
 D'où trois choses dans le code :
 
 - `Repli(interpreteur, arguments)` dans `agents_cli.py` : le pont **tel qu'on le
-  prendrait** quand il n'est pas là. **La version est épinglée** (`0.91.0`,
+  prendrait** quand il n'est pas là. **La version est épinglée** (`VERSION_PONT_CLAUDE`,
   jamais `latest`) — une dépendance qu'on ne choisit pas est une surprise ;
 - ce repli n'est **jamais** choisi en lançant quoi que ce soit : la détection ne
   fait que `shutil.which` sur l'interpréteur. Un `GET /agents-cli` qui tirerait
@@ -132,6 +132,21 @@ Et `0.91.0` **était `latest`** le jour de l'épinglage : l'épinglage protège 
 la dérive, pas de la péremption. Le relevé se refait à chaque montée de version
 du projet, et cette phrase dit **où et quand** — pour que le numéro ne reste pas
 orphelin.
+
+**Relevés** :
+
+- 2026-10-15 — `0.91.0`, `latest` ce jour-là, éprouvée (ci-dessus).
+- 2026-12-23 — `0.119.2` (`npm view`). Cause : la 0.91.0 n'annonçait plus les
+  modèles du jour (ni Opus 5.6, ni Sonnet 5.6) — la liste vient du pont, pas
+  de l'interface. Éprouvée le même jour : `initialize` puis `session/new`, dont
+  l'option `model` liste les nouveaux. Deux écarts relevés au passage : le mode
+  de permission par défaut annoncé passe de `default` à `auto`, et l'option
+  `agent` disparaît au profit de `fast`. En `auto`, claude tranche lui-même ses
+  permissions sans toujours les demander à l'interface : elle pose donc
+  `default` à l'ouverture (`profil_de_version.MODES_A_IMPOSER`), et rien ne part
+  si le pont ne l'annonce pas ou le refuse (`tests/test_mode_claude.py`). Le cache du bac
+  (`obsia_ui/cache_npm.py`) ne tient plus une entrée d'une autre version pour
+  chaude : la montée repréchauffe, le binaire d'avant ne sert plus.
 
 Un corollaire, et c'est un défaut trouvé avant d'exister : la poignée de main
 d'un pont pris à la demande **n'est pas une poignée de main**, c'est un
@@ -168,6 +183,22 @@ cinquième point plus bas).
 ← …des notifications… puis
 ← {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{…}}}
 ```
+
+### Une arobase collée à un chemin joint le fichier
+
+Mesuré le 2026-12-28 par les vrais ponts, avec un fichier témoin cité dans le
+message et aucun outil appelé, donc ni carte ni juge :
+
+| Agent | Fichier hors du dossier de travail | Dans le dossier | Réglage pour couper |
+| --- | --- | --- | --- |
+| claude 2.1.282, 2.1.300, 2.1.355 | joint | non mesuré | `CLAUDE_CODE_DISABLE_FILE_MENTIONS`, dès 2.1.299 |
+| vibe | texte : non ; image : oui (lu dans son code) | joint | aucun |
+| opencode | non | non | sans objet |
+
+L'interface coupe la mention dans tout ce qu'elle envoie (`obsia_ui/mentions.py`) :
+une espace est glissée après l'arobase. Elle pose aussi le réglage de claude.
+L'agent ouvre le fichier par ses outils s'il en a besoin, et cet appel est jugé.
+Un nom relatif n'est coupé que s'il existe, pour laisser `@dataclass` intact.
 
 ### Où l'agent travaille, et où il ne travaille pas
 
@@ -287,7 +318,8 @@ Trois choses à retenir, et l'ordre compte :
 
 Le troisième cas est le repli : il sert quand l'agent n'offre aucune option du
 genre demandé, ou quand personne n'a tranché. Les trois ont été vus, aucun n'est
-supposé.
+supposé. L'agent ne peut donc pas savoir, pendant son tour, que sa demande a
+**expiré** : l'interface le lui dit au message suivant (2026-12-29).
 
 **Ce que ça a appris au-delà du protocole.** *(1)* L'écriture est bien celle de
 l'agent : après l'accord, le fichier apparaît dans le bac à sable **sans que le
@@ -321,7 +353,7 @@ Jetables, gardées hors du dépôt (dans `/tmp`) ; ce qu'elles ont appris est ic
    pont qui n'est pas une sous-commande parle bien le même protocole. C'est
    cette sonde qui a fait tomber la première version du tableau ci-dessus.
 5. `probe_claude_bridge.py` — `initialize` seul sur
-   `npx -y @agentclientprotocol/claude-agent-acp@0.91.0`, **sans l'installer** :
+   `npx -y @agentclientprotocol/claude-agent-acp@<VERSION_PONT_CLAUDE>`, **sans l'installer** :
    elle a montré la poignée de main en 9,6 s (le téléchargement).
 6. `probe_claude_turn.py` — `initialize` + `session/new` + un vrai
    `session/prompt` par ce même repli, pour savoir si « à la demande » veut

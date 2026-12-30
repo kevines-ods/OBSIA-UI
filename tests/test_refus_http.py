@@ -68,7 +68,6 @@ SCENARIOS_ATTENDUS = [
     "tour refusé",
     "tour accepté",
     "refus levé",
-    "refus d'équipe",
     "réseau injoignable",
     "corps non JSON",
     "enchaînement",
@@ -90,19 +89,9 @@ GESTES_ATTENDUS = [
     # **locaux** (ouvrir un écran plein, revenir au fil), mesurés dans Chromium
     # par `tests/test_barre_onglets.py`.
     "barre-onglets:click",
-    # M1b-4 : le bilan de la boucle — l'écrire ou le refuser.
-    "bilan-ecrire:click",
-    "bilan-refuser:click",
     # 2026-11-18 (#244) : geste **local** — cocher un MCP réservé sans shell
     # grise « outils du harnais » (éprouvé par tests/test_gmail_sans_shell.py).
     "bloc-version-mcp:change",
-    # M1b : la boucle d'équipe — l'ouvrir, puis trancher le plan.
-    "boucle-abandonner:click",
-    "boucle-approuver:click",
-    "boucle-laisser:click",
-    "boucle-ouvrir:click",
-    "boucle-reprendre:click",
-    "boucle-reviser:click",
     "bouton-agents:click",
     # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
     "bouton-ajouter-favori:click",
@@ -133,6 +122,9 @@ GESTES_ATTENDUS = [
     "bouton-configuration:keydown",
     # Phase 19 : ouvrir la section Contexte (rien n'y part au serveur).
     "bouton-contexte:click",
+    # M6 (US-107) : le titre « Conversations closes » replie ou déplie la
+    # section, local ; ses lignes passent par le panneau (panneau-gauche:click).
+    "bouton-conversations-closes:click",
     # Phase 18, tranche F : la coque grand écran. Ouvrir le tiroir des
     # conversations (☰), replier un panneau, le « + » : des gestes locaux ;
     # le panneau de gauche porte ouvrir, renommer, supprimer et le chantier.
@@ -156,7 +148,6 @@ GESTES_ATTENDUS = [
     "bouton-enregistrer-fournisseur:click",
     # 2026-11-16 : Configuration → Voix, enregistrer et tester.
     "bouton-enregistrer-voix:click",
-    "bouton-equipes:click",
     # Phase 14 : deux gestes de lecture, et c'est tout — il n'existe pas de geste
     # du coffre qui écrive. Refusés, ces deux-là doivent nommer leur route comme
     # les autres : lire un fichier n'est pas une raison de se taire sur un échec.
@@ -177,7 +168,14 @@ GESTES_ATTENDUS = [
     # 2026-11-16 : le « + » de la barre de conversation, local.
     "bouton-options:click",
     "bouton-options:keydown",
+    # O4b (US-116) : le module « Orchestrateur », son modèle et son journal.
+    "bouton-orchestrateur:click",
+    # O4a (US-123) : l'interrupteur de l'orchestration, au menu Configuration.
+    "bouton-orchestration:click",
     "bouton-plus-session:click",
+    # M5 (US-106) : le titre « Projets en attente » replie ou déplie la section,
+    # local ; ses projets passent par le panneau (panneau-gauche:click).
+    "bouton-projets-attente:click",
     # Phase 12 : le seul geste qui écrit dans la session sans passer par un tour.
     # Refusé, il doit nommer sa route comme les autres — un geste qui vide un fil et
     # se taît quand il échoue serait le pire des deux mondes.
@@ -227,7 +225,6 @@ GESTES_ATTENDUS = [
     # écriture dans l'état de l'interface ; refusée, elle nomme sa route et le
     # choix affiché revient au niveau réel (tests/test_niveau_session.py).
     "choix-niveau:change",
-    "equipes:click",
     # Les modèles favoris (cadrage des versions d'agent, 2026-12-09).
     "favori-outil:change",
     # Phase 20 : fermer le tiroir temporaire (✕) — un geste local, qui ne
@@ -253,9 +250,6 @@ GESTES_ATTENDUS = [
     "liste-niveau:click",
     "liste-placement:change",
     # Phase 13 : embarquer ou retirer un serveur MCP pour cette interface.
-    # Choix agent/version (2026-12-04) : le sous-menu de l'agent de base d'un
-    # sous-agent — un geste local, sauf la lecture des modèles de l'outil.
-    "menu-agent-base:click",
     "menu-apparence:click",
     "menu-apparence:keydown",
     "menu-configuration:click",
@@ -284,6 +278,23 @@ GESTES_ATTENDUS = [
     "nouveau-version:change",
     # Relecture 2026-12-09 : ouvrir « Options » relit le choix — local.
     "nouvelle-options:toggle",
+    # O4c : ouvrir la conversation ou les réglages d'un projet — gestes locaux.
+    "orchestrateur-accords:submit",
+    "orchestrateur-file:click",
+    # O6 : cocher est local ; un lot refusé par le serveur passe par `tenter`.
+    "orchestrateur-messages:change",
+    "orchestrateur-messages:submit",
+    "orchestrateur-modele:submit",
+    "orchestrateur-outil:change",
+    "orchestrateur-projets:click",
+    "orchestrateur-relire:click",
+    # M7 (US-125) : agent, « Changer » et version d'un projet en attente ; le
+    # refus de la création se lit dans la page (test_projets_en_attente).
+    "page-projet:click",
+    # O3 : déplier un sous-menu de réglages — un geste local.
+    # O3b : le seuil ; son refus se lit dans la page, comme celui de l'équipe.
+    "page-projet:submit",
+    "page-projet:toggle",
     "panneau-gauche:click",
     # DESIGN §1 bis (2026-12-08) : au téléphone, le titre de la conversation
     # ouvre la liste d'un toucher — un geste **local**.
@@ -392,10 +403,10 @@ def main() -> int:
     )
 
     # Ce fichier ne juge que **ses** scénarios : le harnais est commun aux
-    # tranches, et une vérification d'équipe qui tomberait ne dirait rien du refus.
+    # tranches, et une vérification voisine qui tomberait ne dirait rien du refus.
     # Ce qu'il ne juge pas, il le **montre** quand même — un échec voisin qui
-    # disparaîtrait sous le tapis serait pire qu'un échec ; c'est
-    # `tests/test_equipe_au_travail.py` qui a la charge de le refuser.
+    # disparaîtrait sous le tapis serait pire qu'un échec ; c'est la suite qui
+    # cite ce scénario qui a la charge de le refuser.
     siennes = [v for v in rapport["verifications"] if v["scenario"] in SCENARIOS_ATTENDUS]
     autres = [v for v in rapport["verifications"] if v["scenario"] not in SCENARIOS_ATTENDUS]
     verifier(

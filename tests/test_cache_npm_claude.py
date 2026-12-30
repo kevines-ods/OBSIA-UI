@@ -70,8 +70,10 @@ LIGNES_FAUX_NPX = [
     "racine = os.path.join(cache, '_npx', 'abcd1234', 'node_modules')",
     "marque = os.path.join(racine, '@agentclientprotocol', 'claude-agent-acp')",
     "os.makedirs(marque, exist_ok=True)",
+    "paquet = sys.argv[-1]",
+    "version = paquet.rsplit('@', 1)[1] if paquet.count('@') > 1 else ''",
     "with open(os.path.join(marque, 'package.json'), 'w') as f:",
-    "    f.write('pont')",
+    "    json.dump({'name': '@agentclientprotocol/claude-agent-acp', 'version': version}, f)",
     "bins = os.path.join(racine, '.bin')",
     "os.makedirs(bins, exist_ok=True)",
     "bin_claude = os.path.join(bins, 'claude-agent-acp')",
@@ -109,8 +111,7 @@ def verifier(nom, condition, detail=""):
 
 def main():
     coffre = os.path.join(FAUX_XDG, "coffre")
-    ouvert = os.path.join(coffre, "EN-VRAC", "claude")
-    os.makedirs(ouvert)
+    os.makedirs(coffre)
     chantier = os.path.join(FAUX_XDG, "chantier")
     os.makedirs(chantier)
 
@@ -164,6 +165,32 @@ def main():
     verifier("préchauffage : cache chaud, npx ne repart pas",
              ok2 and apres == avant, f"{avant} → {apres}")
 
+    # 2026-12-23 — un cache d'une **autre version** n'est pas chaud : monter
+    # `VERSION_PONT_CLAUDE` laissait le paquet d'avant servir les sous-agents
+    # (la marque se cherchait au nom, sans version, et le binaire était le
+    # premier trié de `_npx/*`).
+    perime = os.path.join(FAUX_XDG, "donnees-perimees")
+    vieux = os.path.join(cache_npm.chemin(perime), "_npx", "0000vieux", "node_modules")
+    os.makedirs(os.path.join(vieux, "@agentclientprotocol", "claude-agent-acp"))
+    with open(os.path.join(vieux, "@agentclientprotocol", "claude-agent-acp",
+                           "package.json"), "w", encoding="utf-8") as f:
+        json.dump({"name": "@agentclientprotocol/claude-agent-acp",
+                   "version": "0.0.1"}, f)
+    os.makedirs(os.path.join(vieux, ".bin"))
+    vieux_bin = os.path.join(vieux, ".bin", "claude-agent-acp")
+    with open(vieux_bin, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\necho vieux\n")
+    os.chmod(vieux_bin, 0o755)
+    verifier("version périmée : le cache n'est pas chaud",
+             not cache_npm.chaud(perime))
+    verifier("version périmée : aucun binaire rendu avant le préchauffage",
+             cache_npm.binaire(perime) == "", cache_npm.binaire(perime))
+    ok_p, raison_p = cache_npm.prechauffer(perime)
+    verifier("version périmée : le préchauffage repart et réussit", ok_p, raison_p)
+    rendu = cache_npm.binaire(perime)
+    verifier("version périmée : le binaire rendu est celui de la version épinglée",
+             bool(rendu) and "0000vieux" not in rendu, rendu)
+
     # npx absent : raison claire (un PATH sans npx du tout)
     chemin_sauve = os.environ["PATH"]
     sans_npx = os.path.join(FAUX_XDG, "sans-npx")
@@ -212,14 +239,12 @@ def main():
     r.demarrer()
     sock = r.chemin
 
-    murs = bac.commande(["/bin/true"], racine=coffre, ouvert=ouvert,
-                        dossier_travail=chantier, outil="acp:claude",
+    murs = bac.commande(["/bin/true"], racine=coffre, dossier_travail=chantier, outil="acp:claude",
                         etiquete="claude", socket_rela=sock, cache_npm=cache)
     verifier("murs de claude : le cache est monté en lecture seule",
              ("--ro-bind", cache, cache) in zip(murs, murs[1:], murs[2:]),
              str([murs[i] for i in range(len(murs)) if murs[i] == cache][:2]))
-    murs_open = bac.commande(["/bin/true"], racine=coffre, ouvert=ouvert,
-                             dossier_travail=chantier, outil="acp:opencode",
+    murs_open = bac.commande(["/bin/true"], racine=coffre, dossier_travail=chantier, outil="acp:opencode",
                              etiquete="opencode", socket_rela=sock,
                              cache_npm=cache)
     verifier("murs d'opencode : pas de cache npm monté",
@@ -256,8 +281,7 @@ def main():
                                                   cache_npm=cache),
                           "PATH": "/usr/bin:/bin",
                           "HOME": FAUX_XDG})
-    corps = bac.commande(["python3", sonde], racine=coffre, ouvert=ouvert,
-                         dossier_travail=chantier, outil="acp:claude",
+    corps = bac.commande(["python3", sonde], racine=coffre, dossier_travail=chantier, outil="acp:claude",
                          etiquete="claude", socket_rela=sock, cache_npm=cache)
     sortie = subprocess.run(corps, capture_output=True, text=True,
                             env=env_bac, timeout=120)
@@ -269,14 +293,14 @@ def main():
              sortie.stdout[-200:] + sortie.stderr[-300:])
     if mesures:
         verifier("dans le bac : le paquet du cache se lit",
-                 mesures[0].get("paquet_lu") == "pont", str(mesures[0]))
+                 '"version": "%s"' % cache_npm.VERSION in (mesures[0].get("paquet_lu") or ""),
+                 str(mesures[0]))
         verifier("dans le bac : écrire dans le cache échoue (lecture seule)",
                  (mesures[0].get("ecriture") or "").startswith("refusé:"),
                  str(mesures[0].get("ecriture")))
 
     # le binaire extrait, lui-même, dans le bac — sans npx autour
-    corps_pont = bac.commande([pont_bin], racine=coffre, ouvert=ouvert,
-                              dossier_travail=chantier, outil="acp:claude",
+    corps_pont = bac.commande([pont_bin], racine=coffre, dossier_travail=chantier, outil="acp:claude",
                               etiquete="pont extrait", socket_rela=sock,
                               cache_npm=cache)
     sortie_pont = subprocess.run(corps_pont, capture_output=True, text=True,

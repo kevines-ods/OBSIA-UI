@@ -262,6 +262,8 @@ verifier("même version tronquée : agent (retour) == écran (carte)",
          rendu_grand == carte_grand["compte_rendu"], f"{rendu_grand!r} vs {carte_grand['compte_rendu']!r}")
 
 rendu_petit, carte_petit = _compte_rendu("P" * 1000)
+verifier("la carte dit la coupe, et seulement quand il y en a une (O2)",
+         carte_grand.get("tronque") is True and "tronque" not in carte_petit, f"{carte_petit!r}")
 verifier("compte rendu sous-agent petit (sous la borne) : inchangé",
          rendu_petit == "P" * 1000 and carte_petit["compte_rendu"] == "P" * 1000,
          f"{rendu_petit!r} / {carte_petit['compte_rendu']!r}")

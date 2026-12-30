@@ -5,13 +5,41 @@ par la VM `ia` automatiquement**, sans que personne n'ait à le demander. Le
 déploiement manuel — celui des traces `_MAINTENANCE/apercu-deploiement-*.md` —
 est l'exception qui garde son nom ; la règle est le mécanisme ci-dessous.
 
-## Pourquoi pas la CI GitHub
+## Seulement si la CI est verte
 
-La CI (webhook Actions) est bloquée jusqu'au 30 novembre 2026. Le déclencheur
-est donc **local à la VM** : une unité *timer* systemd **utilisateur** interroge
-le sommet distant de `main` et ne déploie que s'il diffère du HEAD du clone de
-service. Aucun secret n'y circule : le clone lit son amont `https` comme le fait
+Le déclencheur est **local à la VM** : une unité *timer* systemd **utilisateur**
+interroge le sommet distant de `main` et ne déploie que s'il diffère du HEAD du
+clone de service. GitHub n'a donc aucun accès à la machine. Aucun secret n'y circule : le clone lit son amont `https` comme le fait
 n'importe quel `git fetch`.
+
+Depuis le 2026-12-24, le passage lit aussi les contrôles GitHub **du commit
+visé**, sans jeton (dépôt public). Quatre sont exigés : `verifier`, `couverture`,
+`systemd` et `windows-lanceur`. `plancher` ne tourne que sur les PR.
+
+| La CI du commit | Ce que fait le passage | Sortie |
+|---|---|---|
+| verte : les quatre ont réussi | il déploie | 0 |
+| en cours, ou pas encore créée | rien ; le passage suivant relit | 0 |
+| toujours en cours après trois heures (`OBSIA_UI_CI_ATTENTE_MAX`, en secondes) | rien, mais le passage échoue : la CI est à regarder | 1 |
+| rouge : échec, annulation ou saut d'un contrôle exigé | rien ; relancer la CI ou fusionner un correctif | 1 |
+| illisible : GitHub injoignable, limite de requêtes, réponse inattendue | rien ; le passage suivant relit | 1 |
+
+La trace le dit **une fois** par sommet et par état. Une demande déposée par
+l'interface attend tant que la CI est en cours ; elle est refusée, avec la
+raison, si la CI est rouge, illisible ou sans verdict. Une fusion est donc servie quelques
+minutes plus tard qu'avant : le temps de la CI.
+
+**En urgence**, `deployer.sh forcer` déploie sans lire la CI, même en mode
+manuel, et la trace dit « forcé ». Il lui faut les réglages de l'unité, et il
+doit tourner hors de l'interface, que le redémarrage arrête avec son terminal :
+
+    systemd-run --user \
+      -E PATH="$PATH" -E OBSIA_UI_ENV=<fichier de réglages> \
+      -E OBSIA_UI_DATA=<clone de service>/data -E OBSIA_UI_TRACE=<fichier de trace> \
+      <clone de service>/deploiement/deployer.sh forcer
+
+Un tour en cours le reporte, comme un passage ordinaire : ajouter
+`-E OBSIA_UI_ATTENTE_MAX=0` pour ne pas attendre.
 
 ## Les trois pièces
 
@@ -38,7 +66,8 @@ première trace. Le pilotage (venv, jeton par sops, unité `--user`) reste entie
 3. égal au HEAD local → **rien** : pas de redémarrage, pas de trace (le cas le
    plus fréquent sur cinq passages sur six) ;
 4. arbre sale ou hors de `main` → **refus net** : le clone de service n'est pas
-   un espace de travail ;
+   un espace de travail ; puis CI du commit visé non verte → **pas de
+   déploiement** (ci-dessus) ;
 5. avance **ff-only**, puis `requirements.txt` changé sur le saut → les
    dépendances du venv sont réinstallées : le pip du venv s'il est là, sinon —
    un venv `uv` n'a pas de pip — `uv pip install --python "$VENV/bin/python"`,
@@ -121,6 +150,17 @@ service ne doit plus son PATH au `DefaultEnvironment` d'un `user.conf` posé à
 la main : après re-install de l'unité, plus rien ne dépend d'un réglage
 extérieur au dépôt.
 
+**Le jeton et les agents du même compte.** Le service ferme son `/proc` aux
+autres processus de l'utilisateur (`obsia_ui/blindage.py`), et le lanceur appelle
+`sops exec-env --same-process` : aucun intermédiaire ne garde le jeton dans un
+environnement lisible. Un sops qui ne connaît pas l'option sert encore, et le
+journal le dit. Conséquence : `ss -p`, `strace` et `py-spy` demandent désormais
+`sudo` pour voir le service. Le lanceur le reconnaît par `ss --cgroup` (éprouvé
+avec iproute2 6.1) : un `ss` trop vieux donne un faux « Le serveur ne répond
+pas », et le lanceur le dit. Le terminal intégré ne reçoit plus les `OBSIA_UI_*` ;
+`OBSIA_VAULT_PATH` et le reste de l'environnement y sont toujours. Limite : un agent hors bac peut toujours lancer
+`sops` avec la clé age du compte ; seul un compte séparé ferme cette voie.
+
 Arrêt du déploiement automatique :
 
     systemctl --user disable --now obsia-ui-deploiement.timer
@@ -133,7 +173,10 @@ désigné par `OBSIA_UI_ENV` et le port du lanceur), `OBSIA_UI_TRACE` (**le fich
 trace, exigé** — elle n'a plus de valeur devinée depuis la correction du
 2026-11-18 : la racine du coffre ne se déduit pas du chemin du clone, le service
 de `ia` tourne depuis `~/.local/share`), `OBSIA_UI_UV` (le binaire uv des
-dépendances, sinon celui du PATH), `OBSIA_UI_VERROU` (le lockfile du verrou).
+dépendances, sinon celui du PATH), `OBSIA_UI_VERROU` (le lockfile du verrou),
+`OBSIA_UI_CI_API` (la racine de l'API du dépôt où lire les contrôles, sinon
+déduite de l'amont GitHub ; un amont hors de GitHub sans ce réglage ne se
+déploie que par `forcer`).
 
 `installer-timer` porte, dans l'unité qu'il écrit, la trace et l'adresse
 réglées dans le shell qui installe (`Environment=OBSIA_UI_TRACE=…`,
@@ -170,10 +213,128 @@ vérification du même jour : la sortie d'un lanceur qui meurt (stderr **et**
 trace, « INCOMPLET »), la relance du retour arrière qui meurt, le retour
 arrière vérifié, et la garde sops de `installer-timer`.
 
+## Isoler les agents (facultatif)
+
+Chaque agent claude, vibe ou opencode peut tourner sous un utilisateur Linux à lui :
+c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo` et
+`bwrap`. La table agent → utilisateur est dans `obsia_ui/isolation.py`.
+
+1. **Installer**, depuis le compte de l'interface. À relancer pour mettre à jour
+   claude, vibe ou opencode, dont les agents isolés ont leur propre copie (l'interface
+   arrêtée si un agent isolé tourne ; le script le dit) :
+
+        sudo bash deploiement/isolation/installer.sh <coffre> obsia-lecture
+
+2. **Connecter** les agents. Les connexions de l'interface ne servent jamais aux
+   agents isolés. opencode n'a rien à connecter pour ses modèles gratuits.
+
+        cd / && sudo -u obsia-lecture -H /opt/obsia-agents/vibe/bin/python /usr/local/libexec/obsia-ui/connecter-vibe.py
+        cd / && sudo -u obsia-lecture -H /opt/obsia-agents/bin/claude setup-token
+
+   Le jeton de claude se range dans le fichier **commun** chiffré, sous
+   `OBSIA_UI_JETON_CLAUDE_OBSIA_LECTURE` (le nom de l'utilisateur, en majuscules). La
+   saisie ne s'affiche pas :
+
+        read -rsp 'Jeton : ' J && printf '"%s"' "$J" | sops set --value-stdin ~/.config/obsia/secrets.enc.yaml '["OBSIA_UI_JETON_CLAUDE_OBSIA_LECTURE"]'; unset J
+
+   Déjà rangé dans le fichier du service, il y reste valable : le panneau Fournisseurs
+   le garde quand il réécrit ce fichier. Jamais dans les deux : l'interface ne démarrerait pas.
+3. **Régler** `OBSIA_UI_ISOLATION=obsia-lecture` dans le fichier de réglages, puis
+   redémarrer l'interface.
+
+| Ce qui manque | Ce que fait l'interface |
+|---|---|
+| l'installation, le lanceur, l'utilisateur, la connexion | l'agent ne part pas, la raison s'affiche ; jamais de repli sous le compte de l'interface |
+| l'agent dans la table | il ne démarre pas tant que l'isolation est réglée |
+| un nom connu dans `OBSIA_UI_ISOLATION` (faute de frappe) | l'interface ne démarre pas, et le dit |
+
+**Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.
+`deploiement/isolation/retirer.sh` défait l'installation.
+
+**Ce qu'un agent isolé voit du coffre** : tout en lecture seule, son `.git` et `.stversions` invisibles,
+car l'historique rendrait lisible une note fermée à l'agent. `obsia-lecture` et tout
+sous-agent n'y écrivent rien. Les autres écrivent dans les dossiers ouverts, sauf les
+consignes et réglages d'agents, les tâches planifiées, le courrier et `code/` (réservé à
+`obsia-code`). C'est le lanceur installé qui pose ces murs : après une mise à jour de
+l'interface qui le change, relancer `installer.sh`.
+Les dossiers des tâches planifiées, du courrier et des skills personnels sont créés s'ils
+manquent, sinon l'agent ne part pas. Un autre nom fermé qui n'existe pas encore au départ
+de l'agent n'est pas protégé par ces murs ; l'outil `commiter` le refuse.
+
+**Une note reste modifiable par les deux comptes.** Pour un utilisateur qui écrit,
+`installer.sh` ajoute ses droits aux dossiers ouverts du coffre, hors des murs, et garde
+l'état d'avant dans `~/.local/share/obsia-ui/droits-du-coffre-<date>.acl`. Un fichier écrit à
+part puis renommé, ou déplacé, perd ces droits : l'interface les rend avant et après chaque
+réponse, à l'arrêt de l'agent, à son propre démarrage et avant un commit (`obsia_ui/ouverture.py`). Un fichier que la
+personne s'est réservé (mode 600) reste fermé à l'agent. `retirer.sh` rend les notes de
+l'agent à la personne et ôte ses droits.
+
+**Les accès par dossier** : `acces.json`, au dossier de données de l'interface, réserve un
+dossier du coffre à un groupe d'agents (`obsia_ui/acces.py` en donne la forme ; pas encore
+d'écran). Trois niveaux : `ecrit`, `lit`, `cache`. Une règle vaut pour tout le dossier et ne
+rouvre aucun des murs ci-dessus. Elle s'applique au prochain départ d'un agent. Si son
+dossier est renommé ou remplacé par un autre (une restauration compte), plus aucun agent
+isolé ne part, et la raison le nomme. Arrêter les agents déjà partis avant de poser une
+règle : ils ne la connaissent pas. Réserver un
+dossier plutôt qu'un fichier : un fichier caché redevient lisible s'il est remplacé pendant
+que l'agent tourne. Les agents non isolés ne sont pas concernés.
+Les modèles directs le sont : l'interface tient les mêmes règles pour `lire`, `ecrire`,
+`terminal` et les serveurs MCP qu'elle lance, à l'appel suivant, isolation réglée ou non.
+Un serveur MCP déjà ouvert quand une règle change refuse jusqu'au message suivant.
+Un modèle direct **en ligne** n'a jamais plus que le `defaut`, même pour l'agent d'un groupe
+autorisé : ce qu'il lit quitte la machine. Une note réservée s'écrit sans copie datée ni
+preview, qui la rendraient lisible ; elle doit donc être commitée avant d'être remplacée.
+L'interface et le lanceur installé vont ensemble : après la mise à jour qui apporte ces
+règles, aucun agent isolé ne part avant d'avoir relancé `installer.sh`.
+
+Le réglage qui empêche claude de joindre un fichier cité après une arobase est posé
+par `depart.py` : relancer `installer.sh` pour l'avoir. D'ici là, l'interface coupe
+déjà ces mentions dans le texte envoyé.
+
+Un agent isolé ne lit pas le dossier personnel de l'interface, worktrees compris :
+donner à relire un fichier du coffre. Sa mémoire est bornée à 4 Go par agent et ne
+compte plus dans celle du service.
+
+## Les tâches planifiées (facultatif)
+
+Une tâche planifiée qui lance `claude` tourne sans personne devant l'écran. Passée par
+l'interface, elle suit les règles d'Autonome, et ce qui y poserait une carte est **refusé
+et noté** : la tâche continue, et chaque refus suit son rapport, au journal du service.
+Dans `~/.config/obsia/appliquer.conf`, sur une seule ligne :
+
+```
+commande_agent = cd ~/.local/share/obsia-ui/deploiement && set -a && . ~/.config/obsia-ui/.env && OBSIA_UI_DATA="$PWD/data" && PATH="$HOME/.local/bin:$PATH" && set +a && python3 -m obsia_ui.tache_planifiee {instruction}
+```
+
+Une tâche déjà posée garde son ancienne commande : corriger aussi son script, sous
+`~/.local/share/obsia/taches/`. L'agent est celui que la tâche nomme dans son registre ;
+une tâche non déclarée ne part pas. Elle ne part pas non plus si le programme ou les données
+de l'interface sont dans le coffre, les worktrees ou un dossier jetable : l'agent pourrait les changer. Aucun serveur MCP n'y est joint, aucun sous-agent n'y part.
+
+**Une exception** s'écrit d'avance dans `exceptions-taches.json`, au dossier de données,
+pour une tâche et une commande :
+
+```json
+{"exceptions": {"revue-des-notes-du-coffre": [
+  {"types": ["hors_zone"], "commande": "mv EN-VRAC/* DOCUMENTS/*"}]}}
+```
+
+- La commande se compare mot à mot ; `*` couvre une partie d'un mot, sous-dossiers et noms
+  cachés compris, jamais un `..`, une option, un second fichier ou un lien. Une commande composée (`;`, `|`, `>`, `$`…) n'en a jamais.
+- Elle part de la racine du coffre.
+- `types` : `suppression`, `push_force`, `publication`, `autre_machine` (un service local
+  compris), `hors_zone`, `envoi`. Un secret ne s'autorise pas.
+- Mal écrite, elle annule toutes celles de la tâche, et le compte rendu le dit.
+
+Limites : une action importante cachée dans un script ne se voit pas, ni des données glissées
+dans l'adresse d'une lecture (`curl 'https://…?x=1'`) ; les tâches
+`mode: commande`, sans agent, ne sont pas concernées.
+
 ## Éprouvé par
 
 `tests/test_deploiement.py` — un amont local (dépôt nu), un clone de service,
 un lanceur factice, un serveur de page : rien à déployer, déploiement à
 l'identique, dépendances réinstallées, retour arrière sur échec de
 vérification (vérifié), lanceur qui meurt (sortie visible, « INCOMPLET »),
-refus d'arbre sale, garde sops de l'installation.
+refus d'arbre sale, garde sops de l'installation, et la CI verte, rouge, en
+cours ou illisible (un faux GitHub local), avec le passage forcé.

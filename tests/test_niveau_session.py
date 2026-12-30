@@ -22,6 +22,9 @@ import tempfile
 import threading
 import time
 
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
+
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.join(ICI, "..")
 sys.path.insert(0, RACINE)
@@ -101,7 +104,7 @@ def main():
             code, _ = appel("POST", f"/sessions/{sid}/niveau", {"niveau": mauvais})
             verifier(f"niveau {mauvais!r} refusé (400)", code == 400, code)
         code, corps = appel("POST", f"/sessions/{sid}/niveau", {"niveau": "dangereux"})
-        verifier("dangereux refusé tant qu'il n'a pas sa confirmation (400)", code == 400, (code, corps))
+        verifier("dangereux est un niveau inconnu (400)", code == 400, (code, corps))
         verifier("… et le niveau n'a pas bougé", appel("GET", f"/sessions/{sid}")[1].get("niveau") == "autonome")
         verifier("session inconnue : 404", appel("POST", "/sessions/inconnue/niveau", {"niveau": "prudent"})[0] == 404)
 
@@ -143,7 +146,7 @@ def main():
 
         # -- 4. une session qui vient de la voix ne s'élève pas ----------------
         # T4-4 : c'est le canal qui tranche, pas le mot écrit. Une session née
-        # d'une demande voix refuse toute élévation, Dangereux compris.
+        # d'une demande voix refuse toute élévation.
         code, voix = appel("POST", "/demandes", {"instruction": "mets mes notes à jour", "origine": "voix"})
         sid_voix = voix.get("session")
         verifier("une demande de la voix ouvre une session", code == 201 and bool(sid_voix), (code, voix))
@@ -151,15 +154,7 @@ def main():
         verifier("… jamais Dangereux à la naissance", niveau_voix in ("prudent", "confiance", "autonome"), niveau_voix)
         code, corps = appel("POST", f"/sessions/{sid_voix}/niveau",
                             {"niveau": "dangereux", "confirmation": "dangereux"})
-        verifier("à la voix, Dangereux refusé même confirmé : 409",
-                 code == 409 and corps.get("code") == "elevation_refusee", (code, corps))
-        # La voie passe avant l'invitation à confirmer : à la voix, Dangereux
-        # n'est jamais accordable, l'invitation serait un piège
-        # (relecture du complément, point 2).
-        code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "dangereux"})
-        verifier("à la voix, Dangereux sans confirmation : 409, jamais l'invitation",
-                 code == 409 and corps.get("code") == "elevation_refusee"
-                 and "confirme" not in corps.get("erreur", ""), (code, corps))
+        verifier("à la voix, l'ancien Dangereux est un niveau inconnu : 400", code == 400, (code, corps))
         verifier("… et le niveau n'a pas bougé",
                  appel("GET", f"/sessions/{sid_voix}")[1].get("niveau") == niveau_voix)
         code, corps = appel("POST", f"/sessions/{sid_voix}/niveau", {"niveau": "prudent"})
@@ -201,27 +196,27 @@ def main():
         verifier("… et le niveau n'a pas bougé", magasin_nu.obtenir(voix_nue.id).niveau == "prudent")
         leve = None
         try:
-            magasin_nu.regler_niveau(voix_nue, "dangereux")
+            magasin_nu.regler_niveau(voix_nue, "autonome")
         except Exception as exc:  # noqa: BLE001
             leve = exc
-        verifier("au magasin, Dangereux est refusé à la voix sans lire de confirmation",
+        verifier("au magasin, Autonome est refusé à la voix",
                  refus is not None and isinstance(leve, refus), repr(leve))
         verifier("au magasin, la voix descend sans refus",
                  magasin_nu.regler_niveau(voix_nue, "prudent") == "prudent")
         ecran_nue = magasin_nu.creer(agent="assistant", fournisseur="acp", modele="")
         magasin_nu.fixer_origine(ecran_nue, "ecran")
         verifier("au magasin, une session d'écran s'élève",
-                 magasin_nu.regler_niveau(ecran_nue, "dangereux") == "dangereux")
+                 magasin_nu.regler_niveau(ecran_nue, "autonome") == "autonome")
         # `a_la_creation` ne croit pas l'appelant : le niveau de naissance doit
         # être celui que le canal plafonne, sinon le drapeau serait une porte
-        # dérobée vers Dangereux (relecture du complément, point 1).
+        # dérobée (relecture du complément, point 1).
         leve = None
         try:
             magasin_nu.regler_niveau(voix_nue, "dangereux", a_la_creation=True)
         except Exception as exc:  # noqa: BLE001
             leve = exc
-        verifier("a_la_creation=True ne laisse pas naître une session voix en Dangereux",
-                 refus is not None and isinstance(leve, refus), repr(leve))
+        verifier("a_la_creation=True ne laisse naître aucune session à un niveau inconnu",
+                 isinstance(leve, ValueError), repr(leve))
         verifier("… et le niveau de la session n'a pas bougé",
                  magasin_nu.obtenir(voix_nue.id).niveau == "prudent")
     finally:

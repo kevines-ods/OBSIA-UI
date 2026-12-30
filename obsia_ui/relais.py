@@ -46,14 +46,18 @@ sonne à travers le relais joint, et le journal en dit les octets.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import selectors
 import re
+import secrets
 import socket
 import threading
 import time
 from typing import Optional
+
+from . import isolation
 
 #: L'adresse du transféreur **dans le bac** — le seul point de sortie que
 #: les ponts connaissent. Boucle locale du netns du bac : invisible ailleurs.
@@ -63,6 +67,17 @@ PROXY = "127.0.0.1:3128"
 #: journal dise **quelle version** a pris cette ligne. Le nom d'une version,
 #: jamais un secret.
 ETIQUETTE = "X-Obsia-Sous-Agent"
+
+#: Le lancement, à la fin de l'étiquette d'un sous-agent (2026-12-29) : deux
+#: sous-agents de la même version travaillent en même temps dans deux
+#: conversations, et le plafond de connexions vaut pour chacun. Il ne sert qu'à
+#: compter : le journal garde le nom de la version, sans lui.
+LANCEMENT = re.compile(r" #[0-9a-f]{8}$")
+
+
+def etiquette_de_lancement(version: str) -> str:
+    """L'étiquette d'**un** départ de cette version."""
+    return f"{version} #{secrets.token_hex(4)}"
 
 #: S6 (2026-11-22, liste validée par l'utilisateur) : le **pont** que le
 #: transféreur nomme à côté de l'étiquette — c'est lui que la liste blanche
@@ -208,13 +223,41 @@ def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
     return (isinstance(la_liste.get(pont), list)
             and cible in la_liste[pont])
 
+
+def _ip(adresse: str):
+    ip = ipaddress.ip_address(adresse.split("%")[0])
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def joint_l_interface(cible: socket.socket, ecoute: "Optional[tuple]") -> bool:
+    """`True` si cette connexion mène à l'interface elle-même, qui écoute
+    `ecoute` (adresse, port). Le relais tourne hors du bac : il joint tout ce
+    que le poste joint. Se juge sur l'adresse **jointe**, pas sur le nom
+    demandé : un nom du fichier hosts, `0.0.0.0` ou `2130706433` y mènent aussi.
+
+    Un autre service du poste, sur le même port mais une autre adresse, n'est
+    pas l'interface. Si elle écoute partout, toute adresse du poste y mène."""
+    if ecoute is None:
+        return False
+    la_bas = cible.getpeername()
+    if la_bas[1] != ecoute[1]:
+        return False
+    jointe, la_sienne = _ip(la_bas[0]), _ip(ecoute[0])
+    if la_sienne.is_unspecified:
+        return jointe.is_loopback or jointe == _ip(cible.getsockname()[0])
+    return jointe == la_sienne
+
+
 #: Les bornes du relais (revue #208) : un sous-agent hostile ne doit pas
 #: pouvoir faire tomber l'interface — ni saturer ses descripteurs, ni
 #: remplir son disque. Valeurs mesurées pour un interface qui ne tourne
 #: qu'un ou deux sous-agents à la fois.
 PLAFOND_CONNEXIONS = 64
 #: Combien un seul sous-agent peut tenir à la fois — les siennes comptent
-#: double : c'est lui qui a tout intérêt à ouvrir sans fin.
+#: double : c'est lui qui a tout intérêt à ouvrir sans fin. Par lancement
+#: (`LANCEMENT`, ou l'identité de la prise), non par version. L'étiquette se
+#: pose dans le bac : un sous-agent hostile peut en changer, et c'est
+#: `PLAFOND_CONNEXIONS` qui le borne.
 PLAFOND_PAR_ETIQUETTE = 16
 #: Trop grand pour une tête HTTP honnête (quelques Ko, pas 64).
 TETE_MAX = 8 * 1024
@@ -398,6 +441,9 @@ _PONT_VALIDE = re.compile(r"^[a-z0-9][a-z0-9:._-]{0,59}$")
 #: un nom de fichier (condensé), et elle se lit à la socket, jamais au bac.
 DEMANDE_IDENTITE = "X-Obsia-Relais-Session"
 DEMANDE_LIBERER = "X-Obsia-Relais-Liberer"
+#: L'isolation (2026-12-25) : le pont d'un agent qui tourne sous un autre
+#: utilisateur Linux — sa prise naît dans le dossier de rencontre de celui-ci.
+DEMANDE_UTILISATEUR = "X-Obsia-Relais-Utilisateur"
 _IDENTITE_VALIDE = re.compile(r"^[A-Za-z0-9_-]{1,64}/[a-z0-9][a-z0-9:._-]{0,59}$")
 #: Relecture de #279 : chaque pont coûte une socket et un fil ; sans borne,
 #: une boucle de demandes épuiserait les descripteurs de l'interface. Tranche 2
@@ -407,9 +453,16 @@ _IDENTITE_VALIDE = re.compile(r"^[A-Za-z0-9_-]{1,64}/[a-z0-9][a-z0-9:._-]{0,59}$
 PLAFOND_PONTS = 256
 
 
-def chemin_du_pont(chemin_principal: str, pont: str, identite: str = "") -> str:
+def chemin_du_pont(chemin_principal: str, pont: str, identite: str = "",
+                   utilisateur: str = "") -> str:
     """La socket d'un pont (et d'une identité), à côté de la socket principale
-    de l'instance — un condensé, jamais l'identité en clair."""
+    de l'instance — un condensé, jamais l'identité en clair. Pour un agent isolé :
+    dans le dossier de rencontre de son utilisateur, l'instance dans le condensé."""
+    if utilisateur:
+        dossier = isolation.dossier_des_prises(utilisateur)
+        cle = f"{chemin_principal}\0{pont}"
+        return (os.path.join(dossier, f"pont-{hashlib.sha256(cle.encode('utf-8')).hexdigest()[:16]}.sock")
+                if dossier else "")
     cle = pont if not identite else f"{pont}\0{identite}"
     empreinte = hashlib.sha256(cle.encode("utf-8")).hexdigest()[:16]
     return os.path.join(os.path.dirname(chemin_principal), f"pont-{empreinte}.sock")
@@ -447,7 +500,8 @@ def masque_de_session(socket: str) -> str:
     return "" if not session or session == os.path.dirname(session) else session
 
 
-def _demande(chemin_principal: str, entete: str, pont: str, identite: str) -> str:
+def _demande(chemin_principal: str, entete: str, pont: str, identite: str,
+             utilisateur: str = "") -> str:
     """Une demande d'administration à la socket principale (interface seule)."""
     essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     essai.settimeout(3)
@@ -456,6 +510,8 @@ def _demande(chemin_principal: str, entete: str, pont: str, identite: str) -> st
         tete = f"{entete}: {pont}\r\n"
         if identite:
             tete += f"{DEMANDE_IDENTITE}: {identite}\r\n"
+        elif utilisateur:
+            tete += f"{DEMANDE_UTILISATEUR}: {utilisateur}\r\n"
         essai.sendall((tete + "\r\n").encode())
         return essai.recv(512).decode("utf-8", "replace").strip()
     except OSError:
@@ -478,6 +534,16 @@ def socket_du_pont(chemin_principal: str, pont: str, identite: str = "") -> str:
     return rendu if rendu == attendu and os.path.exists(rendu) else ""
 
 
+def socket_du_pont_isole(chemin_principal: str, pont: str, utilisateur: str) -> str:
+    """La socket de ce pont pour un agent qui tourne sous `utilisateur` ;
+    chaîne vide si le relais refuse."""
+    if not _PONT_VALIDE.match(pont or ""):
+        return ""
+    attendu = chemin_du_pont(chemin_principal, pont, utilisateur=utilisateur)
+    rendu = _demande(chemin_principal, DEMANDE_PONT, pont, "", utilisateur)
+    return rendu if attendu and rendu == attendu and os.path.exists(rendu) else ""
+
+
 def liberer_pont(chemin_principal: str, pont: str, identite: str = "") -> None:
     """Rend la place de détenteur prise par `socket_du_pont` ; la socket
     d'identité se ferme avec son dernier détenteur. Sans identité : rien (le
@@ -487,7 +553,8 @@ def liberer_pont(chemin_principal: str, pont: str, identite: str = "") -> None:
 
 #: Ce que répond un relais à son plafond : il est **vivant**, saturé — la
 #: réponse 503 ne dit pas « d'un autre », elle dit « pas de place » (revue
-#: PR #211 : seule l'échec de connexion vaut restant mort).
+#: PR #211 : seule l'échec de connexion vaut restant mort). Vaut aussi pour
+#: qui accepte la connexion sans se nommer (relecture de #359).
 SATURE = "sature-et-vivant"
 
 
@@ -627,6 +694,9 @@ class Relais:
         #: identité — `arbitre(identite, pont, hote, port) -> (verdict, raison)`,
         #: posé par l'interface. Absent : refus, comme avant (fail-closed).
         self.arbitre = None
+        #: Où l'interface écoute, (adresse, port), posé par elle dès son bind :
+        #: aucun pont ne la joint, même déclarée (`joint_l_interface`).
+        self.ecoute_de_l_interface: Optional[tuple] = None
 
     def demarrer(self) -> None:
         """Idempotent : socket vivante, on ne touche à rien — une deuxième
@@ -645,9 +715,10 @@ class Relais:
                 return  # nous : le relais de cette instance tourne déjà
             if le_sien == SATURE:
                 raise RuntimeError(
-                    f"le relais sur {self.chemin} est vivant mais saturé "
-                    f"(503) — identité non vérifiable, et rien ne se bind "
-                    f"par-dessus : réessaie, ou arrête l'autre.")
+                    f"la socket du relais ({self.chemin}) est tenue, mais "
+                    f"celui qui l'écoute n'a pas dit qui il est : un relais "
+                    f"saturé ou trop lent, ou un autre programme. Rien n'est "
+                    f"remplacé : réessaie, ou arrête celui qui la tient.")
             if le_sien:
                 raise RuntimeError(
                     f"une autre instance tient déjà la socket du relais "
@@ -680,19 +751,30 @@ class Relais:
     def jeton_sur(self, chemin: str) -> str:
         """Le jeton du relais vivant sur ce chemin, si quelqu'un répond ;
         une socket morte ne répond pas (chaîne vide). Le jeton est
-        l'empreinte du dossier de données de l'instance qui l'a posée."""
+        l'empreinte du dossier de données de l'instance qui l'a posée.
+
+        Seul un `connect` refusé vaut « morte » : dès qu'il aboutit, ou que la
+        file d'attente est pleine, quelqu'un écoute. Un relais saturé raccroche
+        parfois avant de nous lire (EPIPE) ; le dire mort faisait supprimer et
+        reprendre sa socket à un relais vivant (CI du 2026-12-22)."""
         essai = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         essai.settimeout(3)
         try:
-            essai.connect(chemin)
-            essai.sendall((DEMANDE_JETON + "\r\n\r\n").encode())
-            bout = essai.recv(64)
+            try:
+                essai.connect(chemin)
+            except (TimeoutError, BlockingIOError):
+                return SATURE
+            except OSError:
+                return ""
+            try:
+                essai.sendall((DEMANDE_JETON + "\r\n\r\n").encode())
+                bout = essai.recv(64)
+            except OSError:
+                return SATURE
             if bout.startswith(b"HTTP/1.1 5"):
                 # vivant, sans place : la réponse à TOUT client saturé
                 return SATURE
-            return bout.decode("utf-8", "replace").strip()
-        except OSError:
-            return ""
+            return bout.decode("utf-8", "replace").strip() or SATURE
         finally:
             essai.close()
 
@@ -741,7 +823,7 @@ class Relais:
             self._liste_mtime = mtime
         return self._liste
 
-    def ouvrir_pont(self, pont: str, identite: str = "") -> str:
+    def ouvrir_pont(self, pont: str, identite: str = "", utilisateur: str = "") -> str:
         """La socket de ce pont (et de cette identité), ouverte une fois
         (idempotent) ; chaîne vide pour un nom refusé. Tout ce qui y arrive est
         jugé sur **ce** pont et **cette** identité. Une identité compte ses
@@ -754,7 +836,9 @@ class Relais:
         # sa liste blanche : le travail distant passe par le courrier.
         if pont == "admin" and identite.partition("/")[2].startswith("sa-"):
             return ""
-        cle = (pont, identite)
+        if identite and utilisateur:
+            return ""  # la prise d'un agent isolé ne porte pas d'identité
+        cle = (pont, identite, utilisateur)
         with self._verrou_ponts:
             if cle in self._ponts:
                 if identite:
@@ -762,12 +846,15 @@ class Relais:
                 return self._ponts[cle][1]
             if len(self._ponts) >= PLAFOND_PONTS:
                 return ""
-            chemin = chemin_du_pont(self.chemin, pont, identite)
+            chemin = chemin_du_pont(self.chemin, pont, identite, utilisateur)
+            if not chemin:
+                return ""
             if os.path.lexists(chemin):
                 os.unlink(chemin)  # un restant : seul ce relais pose ces noms
             serveur = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             serveur.bind(chemin)
-            os.chmod(chemin, 0o600)
+            # Isolé : le groupe, hérité du dossier, est celui du seul utilisateur visé.
+            os.chmod(chemin, 0o660 if utilisateur else 0o600)
             serveur.listen(16)
             serveur.settimeout(0.2)
             self._ponts[cle] = (serveur, chemin, os.stat(chemin).st_ino)
@@ -794,7 +881,7 @@ class Relais:
         par inode et ne la redemande pas."""
         if not identite:
             return
-        cle = (pont, identite)
+        cle = (pont, identite, "")
         with self._verrou_ponts:
             if cle not in self._ponts:
                 return
@@ -842,7 +929,8 @@ class Relais:
         ouvert pour attendre.
 
         Un refus de **liste blanche** (`hors_liste`, `pont_inconnu`,
-        `sans_pont`) est un `403` avec son explication, une cible invalide
+        `sans_pont`), ou de l'interface elle-même (`interface`), est un
+        `403` avec son explication, une cible invalide
         (`cible_invalide`) un `400` qui se nomme : un `503` muet faisait conclure l'agent à
         une panne réseau (2026-11-26, un modèle direct sur huggingface.co).
         Le `503` reste aux vraies indisponibilités (plafonds, tête illisible).
@@ -862,8 +950,12 @@ class Relais:
                        + b"Content-Type: text/plain; charset=utf-8\r\n"
                        + f"Content-Length: {len(corps)}\r\n".encode()
                        + b"Connection: close\r\n\r\n" + corps)
-        elif raison in ("hors_liste", "pont_inconnu", "sans_pont", "cible_invalide"):
-            if raison == "cible_invalide":
+        elif raison in ("hors_liste", "pont_inconnu", "sans_pont", "cible_invalide", "interface"):
+            if raison == "interface":
+                statut = b"HTTP/1.1 403 Forbidden\r\n"
+                texte = (f"Refusé par OBSIA-UI (relais) : {hote}:{port} est l'interface elle-même, "
+                         "qu'aucun agent ne joint par le relais. Ce n'est pas une panne réseau.\n")
+            elif raison == "cible_invalide":
                 statut = b"HTTP/1.1 400 Bad Request\r\n"
                 texte = ("Refusé par OBSIA-UI (relais) : la destination demandée n'est pas "
                          "un hôte:port valide (nom DNS, IPv4 ou [IPv6], sans point final). "
@@ -917,7 +1009,7 @@ class Relais:
                     # une tête qui dépasse la borne : refermée et consignée
                     self._refuser(client, "tete")
                 return  # la sonde de vie du bac, ou rien : on ne consigne pas
-            sous_agent, _pont_annonce, lignes = self._l_etiquette(tete)
+            sous_agent, lancement, _pont_annonce, lignes = self._l_etiquette(tete)
             # Le pont est celui de la socket, jamais celui que la tête annonce
             # (posée dans le bac) ; sur la socket principale : aucun.
             pont = pont_de_la_socket or ""
@@ -925,14 +1017,16 @@ class Relais:
                     and (lignes[0].startswith(DEMANDE_PONT + ":")
                          or lignes[0].startswith(DEMANDE_LIBERER + ":"))):
                 demande = lignes[0].split(":", 1)[1].strip()
-                qui = ""
+                qui = sous = ""
                 if len(lignes) > 1 and lignes[1].startswith(DEMANDE_IDENTITE + ":"):
                     qui = lignes[1].split(":", 1)[1].strip()
+                elif len(lignes) > 1 and lignes[1].startswith(DEMANDE_UTILISATEUR + ":"):
+                    sous = lignes[1].split(":", 1)[1].strip()
                 if lignes[0].startswith(DEMANDE_LIBERER + ":"):
                     self.liberer(demande, qui)
                     rendu = "ok"
                 else:
-                    rendu = self.ouvrir_pont(demande, qui)
+                    rendu = self.ouvrir_pont(demande, qui, sous)
                 try:
                     client.sendall(rendu.encode() + b"\r\n")
                 except OSError:
@@ -981,17 +1075,25 @@ class Relais:
                         self._refuser(client, raison, sous_agent=sous_agent,
                                       hote=hote, port=port, pont=pont or "", session=identite)
                     return
+            # Dans le bac, le lancement finit l'étiquette ; sur modèle direct,
+            # l'étiquette est la même pour tous et l'identité vient de la prise.
+            lanceur = f"{sous_agent}{lancement}\0{identite}"
             with self._compteur:
-                occupes = self._par_etiquette.get(sous_agent, 0)
+                occupes = self._par_etiquette.get(lanceur, 0)
                 sature = occupes >= PLAFOND_PAR_ETIQUETTE
                 if not sature:
-                    self._par_etiquette[sous_agent] = occupes + 1
+                    self._par_etiquette[lanceur] = occupes + 1
             if sature:
                 self._refuser(client, "plafond_de_version",
                               sous_agent=sous_agent, hote=hote, port=port, session=identite)
                 return
             try:
                 cible = socket.create_connection((hote, port), timeout=DELAI_CONNEXION)
+                if joint_l_interface(cible, self.ecoute_de_l_interface):
+                    # Rien n'est encore parti vers elle.
+                    self._refuser(client, "interface", sous_agent=sous_agent,
+                                  hote=hote, port=port, session=identite)
+                    return
                 cible.settimeout(None)
                 client.settimeout(None)
                 if a_ecrire is not None:
@@ -1012,11 +1114,11 @@ class Relais:
                 self._tuyau(client, cible, compte, debut)
             finally:
                 with self._compteur:
-                    restant = self._par_etiquette.get(sous_agent, 1) - 1
+                    restant = self._par_etiquette.get(lanceur, 1) - 1
                     if restant > 0:
-                        self._par_etiquette[sous_agent] = restant
+                        self._par_etiquette[lanceur] = restant
                     else:
-                        self._par_etiquette.pop(sous_agent, None)
+                        self._par_etiquette.pop(lanceur, None)
         except OSError:
             pass
         finally:
@@ -1034,7 +1136,7 @@ class Relais:
 
     # -------------------------------------------------------------- tuyaux
     @staticmethod
-    def _la_tete(client: socket.socket) -> tuple[bytes, bytes]:
+    def _la_tete(client: socket.socket) -> tuple[bytes, bytes, bool]:
         """La tête (jusqu'à la ligne vide) et ce qui la suit déjà dans le
         tampon — un tunnel TLS peut y coller son premier paquet."""
         morceau = b""
@@ -1043,7 +1145,7 @@ class Relais:
             try:
                 bout = client.recv(65536)
             except OSError:
-                return b"", b""
+                return b"", b"", False
             if not bout:
                 break
             morceau += bout
@@ -1053,21 +1155,25 @@ class Relais:
         return b"", b"", len(morceau) >= TETE_MAX
 
     @staticmethod
-    def _l_etiquette(tete: bytes) -> tuple[str, str, list[str]]:
-        """L'étiquette et le pont posés par le transféreur, et la tête sans
-        eux. L'étiquette dit la **version** (journal), le pont (S6) dit qui
+    def _l_etiquette(tete: bytes) -> tuple[str, str, str, list[str]]:
+        """L'étiquette, son lancement et le pont posés par le transféreur, et la
+        tête sans eux. L'étiquette dit la **version** (journal), le lancement
+        **lequel** de ses sous-agents (plafond), le pont (S6) dit qui
         demande à sortir — la liste blanche le regarde."""
         lignes = tete.decode("latin-1", "replace").split("\r\n")
-        sous_agent, pont = "", ""
+        sous_agent, lancement, pont = "", "", ""
         autres: list[str] = []
         for ligne in lignes:
             if ligne.lower().startswith(ETIQUETTE_PONT.lower() + ":"):
                 pont = ligne.split(":", 1)[1].strip()[:60]
             elif ligne.lower().startswith(ETIQUETTE.lower() + ":"):
-                sous_agent = ligne.split(":", 1)[1].strip()[:80]
+                entiere = ligne.split(":", 1)[1].strip()
+                # Ôté avant la coupe : un nom long ne doit pas l'emporter.
+                nom = LANCEMENT.sub("", entiere)
+                sous_agent, lancement = nom[:80], entiere[len(nom):]
             else:
                 autres.append(ligne)
-        return sous_agent, pont, autres
+        return sous_agent, lancement, pont, autres
 
     @staticmethod
     def _hote_valide(hote: str, port: int) -> bool:
@@ -1125,7 +1231,9 @@ class Relais:
             return cible, 443, None
         if len(morceaux) >= 2 and "://" in morceaux[1]:
             schema, reste = morceaux[1].split("://", 1)
-            autorite, _, chemin = reste.partition("/")
+            # L'autorité s'arrête au premier « / », « ? » ou « # ».
+            coupe = min((i for i in map(reste.find, "/?#") if i >= 0), default=len(reste))
+            autorite, chemin = reste[:coupe], reste[coupe:]
             port = 443 if schema.lower() == "https" else 80
             hote = autorite
             if ":" in autorite:
@@ -1135,9 +1243,19 @@ class Relais:
                 except ValueError:
                     return "", 0, None
             protocol = morceaux[2] if len(morceaux) > 2 else "HTTP/1.1"
-            premiere = f"{morceaux[0]} /{chemin} {protocol}" if chemin else requete
-            tete = "\r\n".join([premiere]
-                               + [l for l in lignes[1:] if l.strip()]) + "\r\n\r\n"
+            # Toujours en forme origine, chemin vide compris : un serveur local
+            # rend 404 à une forme absolue.
+            if not chemin.startswith("/"):
+                chemin = "/" + chemin
+            # Une requête par connexion : après la tête, le relais ne fait que
+            # recopier, et une suivante partirait brute, vers la même cible quoi
+            # qu'elle demande. Le serveur est donc prié de fermer après sa
+            # réponse : c'est pour un client honnête, pas une barrière (la cible
+            # est déjà autorisée, et un tunnel vers elle porte ce qu'il veut).
+            gardees = [l for l in lignes[1:] if l.strip() and not l.lower().startswith(
+                ("connection:", "proxy-connection:", "keep-alive:"))]
+            tete = "\r\n".join([f"{morceaux[0]} {chemin} {protocol}"] + gardees
+                               + ["Connection: close"]) + "\r\n\r\n"
             return hote, port, tete.encode("latin-1", "replace")
         return "", 0, None
 

@@ -140,7 +140,7 @@ async function main() {
   // 7. Le réglage survit à un rechargement.
   await evaluer(`obsiaModules.appliquerPreset("trois-fil-centre")`);
   await attendre(300);
-  await evaluer(`obsiaModules.placer("equipes", 2, 0)`);
+  await evaluer(`obsiaModules.placer("fournisseurs", 2, 0)`);
   await attendre(300);
   const avantRechargement = await evaluer(`(() => {
     const cols = [...document.querySelectorAll("#disposition > .colonne")];
@@ -328,6 +328,30 @@ async function main() {
     };
   })()`)) });
 
+  // 11c bis. `equipes.js` arrive après la disposition enregistrée (CI de la #385,
+  // 2026-12-28) : l'application s'interrompait à mi-chemin et rien ne la reprenait.
+  // Le script est retenu jusqu'à ce que la disposition soit posée : une condition,
+  // pas un chronomètre.
+  let requeteEquipes = null;
+  navigateur.surEvenement((m) => {
+    if (m.method === "Fetch.requestPaused" && /\/equipes\.js(\?|$)/.test(m.params.request.url)) requeteEquipes = m.params.requestId;
+  });
+  await s("Fetch.enable", { patterns: [{ urlPattern: "*equipes.js", requestStage: "Request" }] });
+  await s("Page.navigate", { url });
+  let poseeAvant = false;
+  for (let i = 0; i < 200 && !poseeAvant; i++) {
+    poseeAvant = !!requeteEquipes && await evaluer(`typeof appliquerEtatFichierOuvert === "undefined"
+      && typeof obsiaModules !== "undefined" && obsiaModules.presetCourant() === "quatre-egales"`).catch(() => false);
+    if (!poseeAvant) await attendre(50);
+  }
+  if (requeteEquipes) await s("Fetch.continueRequest", { requestId: requeteEquipes });
+  for (let i = 0; i < 200 && !(await evaluer(`document.readyState === "complete"`).catch(() => false)); i++) await attendre(50);
+  await s("Fetch.disable");
+  emettre({ scenario: "equipes-en-retard", poseeAvant, ...(await evaluer(`(() => {
+    const coche = [...document.querySelectorAll("#menu-apparence [data-preset]")].find((b) => b.getAttribute("aria-pressed") === "true");
+    return { presetCoche: coche ? coche.dataset.preset : null, presetCourant: obsiaModules.presetCourant() };
+  })()`)) });
+
   // 11d. Un échec de persistance se dit (relecture #84, M3) : on fait échouer
   // le POST /disposition (fetch simulé en 500), un clic de preset change l'écran
   // mais la zone de refus porte un message — avant, le rejet était ignoré.
@@ -358,12 +382,12 @@ async function main() {
   })()`)) });
 
   // 11e. Réduire le nombre de colonnes dit quels modules partent au tiroir
-  // (relecture #84, M4) : quatre-egales avec équipes en colonne 4, puis trois-egales.
+  // (relecture #84, M4) : quatre-egales avec fournisseurs en colonne 4, puis trois-egales.
   // Le message est annoncé après le POST (relecture #84, 2e passe, M4-bis) :
   // on le relit 300 ms après son apparition pour prouver qu'il tient.
   await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
   await attendre(300);
-  await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
+  await evaluer(`obsiaModules.placer("fournisseurs", 3, 0)`);
   await attendre(300);
   emettre({ scenario: "modules-au-tiroir", ...(await evaluer(`(async () => {
     const zone = document.getElementById("refus");
@@ -381,12 +405,12 @@ async function main() {
     });
     // Relit après le POST : le message doit tenir, pas être un clignotement.
     await new Promise((res) => setTimeout(res, 300));
-    const equipes = document.getElementById("equipes");
+    const fournisseurs = document.getElementById("fournisseurs");
     return {
       annonce,
       message: zone.textContent,
       messageTient: zone.textContent.length > 0 && zone.style.display === "block",
-      equipesAuTiroir: !!equipes && !!equipes.closest("#tiroirs"),
+      fournisseursAuTiroir: !!fournisseurs && !!fournisseurs.closest("#tiroirs"),
     };
   })()`)) });
 
@@ -522,15 +546,15 @@ async function main() {
   // et sur POST refusé le message M3 disparaissait au profit de celui du tiroir).
   await evaluer(`obsiaModules.appliquerPreset("quatre-egales")`);
   await attendre(300);
-  await evaluer(`obsiaModules.placer("equipes", 3, 0)`);
+  await evaluer(`obsiaModules.placer("fournisseurs", 3, 0)`);
   await attendre(300);
   emettre({ scenario: "echec-persistance-tiroir", ...(await evaluer(`(async () => {
-    // Précondition : « équipes » doit être en colonne 4 (index 3) avant le clic,
+    // Précondition : « fournisseurs » doit être en colonne 4 (index 3) avant le clic,
     // sinon auTiroir serait vide et le test ne prouverait rien (relecture #84,
     // 5e passe, FAIBLE-2 : tiroirAbsent était muet si rien n'était au tiroir).
     const avant = await appel("GET", "/disposition");
     const auTiroirAttendu = (avant.colonnes || []).length > 3
-      && avant.colonnes[3].includes("equipes");
+      && avant.colonnes[3].includes("fournisseurs");
     const fetchReel = window.fetch;
     window.fetch = async (chemin, opts) => {
       if (String(chemin).startsWith("/disposition") && opts && opts.method === "POST") {

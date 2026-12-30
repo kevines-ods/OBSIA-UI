@@ -16,12 +16,15 @@ l'épreuve. Le vrai script est exécuté tel quel.
   6. verrou pris : la demande n'est pas lue, elle reste pour le passage suivant ;
   7. demande ou « …en-cours » de plus de 24 h : balayés et consignés ;
   8. demande et retour arrière : la trace porte l'identifiant et le verdict ;
-  9. installer-timer reprend OBSIA_UI_ENV de l'unité de l'interface et pose
+  9. CI en cours : la demande reste en place ; CI rouge : elle est consommée,
+     la trace porte son identifiant ; forcer passe outre le mode manuel ;
+ 10. installer-timer reprend OBSIA_UI_ENV de l'unité de l'interface et pose
      OBSIA_UI_DATA=$DEPOT/data et OBSIA_UI_TRACE dans l'unité du déployeur.
 
 Usage : python3 tests/test_deploiement_demande.py
 """
 import http.server
+import json
 import os
 import shutil
 import signal
@@ -52,10 +55,21 @@ def commander(cwd, *args):
 
 
 PAGE = {"code": 200, "occupe": False}
+#: L'état des contrôles GitHub du commit visé : (status, conclusion).
+CI = {"etat": ("completed", "success")}
+CONTROLES = ("verifier", "couverture", "systemd", "windows-lanceur")
 
 
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/ci/"):
+            corps = json.dumps({"check_runs": [{"name": n, "status": CI["etat"][0], "conclusion": CI["etat"][1]}
+                                               for n in CONTROLES]}).encode()
+            self.send_response(200)
+            self.send_header("content-length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+            return
         corps = (b'{"occupe": true}' if PAGE["occupe"] else b'{"occupe": false}') if self.path == "/occupation" else b""
         self.send_response(PAGE["code"])
         self.send_header("content-length", str(len(corps)))
@@ -116,9 +130,10 @@ def main():
     env = {"OBSIA_UI_DEPOT": clone, "OBSIA_UI_LANCEUR": lanceur, "OBSIA_UI_UNIT": "obsia-ui-essai-u3",
            "OBSIA_UI_VENV": os.path.join(travail, "venv"), "OBSIA_UI_TRACE": trace,
            "OBSIA_UI_ENV": reglages, "OBSIA_UI_DATA": donnees, "OBSIA_UI_VERROU": verrou,
+           "OBSIA_UI_CI_API": f"http://127.0.0.1:{port}/ci",
            "XDG_CONFIG_HOME": xdg, "PATH": shims + os.pathsep + os.environ["PATH"]}
 
-    def passer(**variantes):
+    def passer(commande=None, **variantes):
         e = {**os.environ, **env}
         e.pop("OBSIA_UI_URL_TEST", None)  # l'adresse se lit du lanceur, sauf variante
         for cle, valeur in variantes.items():
@@ -126,7 +141,8 @@ def main():
                 e.pop(cle, None)
             else:
                 e[cle] = str(valeur)
-        return subprocess.run(["bash", DEPLOYER], env=e, capture_output=True, text=True, timeout=180)
+        return subprocess.run(["bash", DEPLOYER] + ([commande] if commande else []),
+                              env=e, capture_output=True, text=True, timeout=180)
 
     def pousser(nom):
         ecrire(os.path.join(poste, nom), nom + "\n")
@@ -259,7 +275,36 @@ def main():
         r = passer()
         verifier("sans réglage, le mode est auto", tete() == sommet, r.stderr[-200:])
 
-        # 9. installer-timer : les mêmes chemins pour les deux unités.
+        # 9. la CI du sommet visé.
+        mode("manuel")
+        sommet = pousser("ci.txt")
+        avant = tete()
+        deposer("dem-ci1")
+        CI["etat"] = ("in_progress", None)
+        r = passer()
+        lignes = [l for l in trace_lue().splitlines() if "dem-ci1" in l]
+        verifier("demande et CI en cours : la demande reste, reprise au passage suivant",
+                 r.returncode == 0 and tete() == avant and os.path.exists(demande)
+                 and lignes and "CI en cours" in lignes[-1] and "reprise au passage suivant" in lignes[-1], str(lignes))
+        r = passer(OBSIA_UI_CI_ATTENTE_MAX=0)
+        lignes = [l for l in trace_lue().splitlines() if "dem-ci1" in l]
+        verifier("demande et CI sans verdict : refusée, consignée avec l'identifiant, rien ne reste",
+                 r.returncode == 1 and tete() == avant and lignes and "CI sans verdict" in lignes[-1]
+                 and not os.path.exists(demande) and not os.path.exists(demande + ".en-cours"), str(lignes))
+        deposer("dem-ci1")
+        CI["etat"] = ("completed", "failure")
+        r = passer()
+        lignes = [l for l in trace_lue().splitlines() if "dem-ci1" in l]
+        verifier("demande et CI rouge : refusée, consignée avec l'identifiant, rien ne reste",
+                 r.returncode == 1 and tete() == avant and lignes and "CI rouge" in lignes[-1]
+                 and not os.path.exists(demande) and not os.path.exists(demande + ".en-cours"), str(lignes))
+        r = passer("forcer")
+        verifier("forcer, en manuel et sans demande : déploie", r.returncode == 0 and tete() == sommet,
+                 f"rc={r.returncode} {r.stderr[-200:]}")
+        CI["etat"] = ("completed", "success")
+        mode(None)
+
+        # 10. installer-timer : les mêmes chemins pour les deux unités.
         r = subprocess.run(["bash", DEPLOYER, "installer-timer"],
                            env={**os.environ, **env, "OBSIA_UI_DEPLOIEMENT": "obsia-ui-essai-u3-deploiement"},
                            capture_output=True, text=True, timeout=120)

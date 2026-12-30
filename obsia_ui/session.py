@@ -21,6 +21,8 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field
 
+from . import limites, niveaux
+
 #: Combien de temps un tour accepte d'attendre une décision humaine avant de
 #: la dire expirée — la valeur par défaut ; le serveur passe
 #: `config.delai_permission` (`OBSIA_UI_DELAI_PERMISSION`, 2026-11-20). Le
@@ -54,9 +56,17 @@ class Tour:
     # chaque version (Kev, 2026-12-06) — un tour d'une autre version ne prête
     # pas ses chiffres.
     version_id: str = ""
+    # R1 (quotas et relais) : la reprise d'un relais partie avec ce tour vers
+    # un modèle direct — l'historique des tours suivants la renvoie avec sa
+    # demande, sans quoi le modèle l'oublierait dès le deuxième message. Jamais
+    # envoyée à la page.
+    reprise: str = ""
     horodatage: float = field(default_factory=time.time)
     termine: bool = False
     erreur: str | None = None  # message distinct si le modèle est injoignable (US-7)
+    # R2 (quotas et relais, US-97) : la limite du fournisseur lue dans
+    # `erreur` (`limites.lire_limite`) — l'heure de reprise que la page dit.
+    limite: dict | None = None
     # 2026-11-19 : coupé par un redémarrage de l'interface — la page offre
     # « Reprendre » (un tour neuf, décidé par la personne, jamais rejoué seul).
     interrompu: bool = False
@@ -67,6 +77,8 @@ class Tour:
     # Ce que l'interface dit du tour sans que ce soit la parole de l'agent
     # (phase 18, tranche E) : un modèle refusé par le pont, et celui retenu.
     avis: list[str] = field(default_factory=list)
+    # O3b (US-115) : la ligne qui suit ce tour quand le contexte s'arrête là.
+    coupure: str = ""
     # Demande d'agir d'un agent (phase 6, US-14) — l'agent demande, l'interface
     # transmet la décision, l'agent agit lui-même. Le dict porte `id` (pour que
     # la décision retrouve son tour), `titre`, `genre`, `chemins`, `apercu`,
@@ -110,10 +122,10 @@ class Tour:
     # l'instruction, elle, le dit en clair à l'agent (il ne doit jamais croire
     # que la personne vient de parler).
     reveil: dict | None = None
-    # M1b : ce que l'écran montre à la place de l'instruction, pour un tour de
-    # la boucle d'équipe : `{qui: "vous"|"boucle", texte}`. L'instruction reste
-    # la consigne complète envoyée au modèle ; la bulle dit la demande de la
-    # personne, ou que la boucle a relancé le gestionnaire. `None` ailleurs.
+    # Ce que l'écran montre à la place de l'instruction : `{qui: "vous", texte}`
+    # (une relance au nom de la personne). L'instruction reste la consigne
+    # complète envoyée au modèle. `None` ailleurs. *Les tours de l'ancienne
+    # boucle d'équipe, retirée en O0, peuvent encore porter `qui: "boucle"`.*
     affichage: dict | None = None
     # T2 du courrier : la carte du message que ce tour propose d'envoyer —
     # `{statut, refus, de, date, pour, projet, sujet, corps, nom, apercu,
@@ -122,6 +134,14 @@ class Tour:
     # lieu de croire la carte, et pour que `de:` ne vienne jamais de l'écran.
     # `None` pour un tour qui ne propose pas de message.
     courrier: dict | None = None
+    # La carte d'une tâche planifiée proposée (`carte_tache`) : deux accords, `statut`
+    # puis `instance`. Le `bloc` brut y reste, relu à l'accord.
+    tache: dict | None = None
+    # M4 (US-105) : ce que la fin de ce tour a décidé du rattachement de la
+    # conversation — `{carnet, projet, titre}` quand elle a été rattachée au
+    # carnet que le tour a créé, `{refus, carnets}` quand on n'a pas su lequel.
+    # `None` ailleurs. L'écran en fait une ligne sous le tour.
+    rattachement: dict | None = None
     # T3 de la carte réseau (`docs/CADRAGE-identite-session-relais.md`, D5) :
     # les cartes réseau posées pendant ce tour — une liste, pas un emplacement :
     # elles coexistent entre elles et avec une carte d'écriture. Chacune :
@@ -135,6 +155,11 @@ class Tour:
 DUREE_ACCORD_RESEAU = 30 * 60
 
 
+def _noms(valeur) -> list[str]:
+    """Une liste de noms relue du disque ; illisible, elle n'ouvre rien."""
+    return list(valeur) if isinstance(valeur, list) and all(isinstance(v, str) for v in valeur) else []
+
+
 @dataclass
 class Session:
     id: str
@@ -142,8 +167,7 @@ class Session:
     fournisseur: str
     modele: str
     tours: list[Tour] = field(default_factory=list)
-    # Le chantier que la session sert, quand elle est née d'un chantier ou d'une
-    # équipe rappelée : le carnet du chantier, en chemin relatif au coffre. Il est
+    # Le chantier que la session sert, quand elle est née d'un chantier : le carnet du chantier, en chemin relatif au coffre. Il est
     # **affiché**, et il ne dit rien de l'endroit où l'agent travaille — c'est la
     # racine du coffre, toujours (cf. `gestionnaire.commun._construire_fournisseur`).
     chantier: str = ""
@@ -155,20 +179,19 @@ class Session:
     # « continuer » vers un pont ACP qui repart à neuf laisse une reprise en
     # attente — la transcription du fil, jointe à son premier tour.
     debut_contexte: int = 0
-    # M2-2 : la remise à zéro d'une boucle d'équipe — d'où repart l'historique
-    # de chaque membre (agent → index de tour). Le gestionnaire n'y figure pas :
-    # il garde son contexte. Vidé avec le fil.
-    debut_membres: dict = field(default_factory=dict)
-    # M2-3 : d'où part la boucle en cours dans le carnet — `{demande,
-    # registres_avant}` — posé à la première approbation, effacé à la clôture.
-    # C'est ce qui permet, après un redémarrage, de la relire au carnet.
-    boucle_origine: dict = field(default_factory=dict)
     reprise_en_attente: bool = False
-    # La composition d'une équipe rappelée (phase 8) : `{"nom": …, "agents": […]}`,
-    # les agents dans l'ordre du fichier, chacun avec son fournisseur, son modèle
-    # et son rôle. None pour une session ouverte à la main ou depuis un chantier :
-    # une session sans équipe n'a pas de composition, elle a un agent.
-    equipe: dict | None = None
+    # Quotas et relais, R1 (US-95, US-96) : la reprise d'un relais, écrite au
+    # clic — transcription et carnet relus à ce moment-là — et jointe au tour
+    # suivant ; elle reste tant qu'aucun tour n'a abouti avec elle. L'avis
+    # qu'elle laisse au fil l'accompagne.
+    relais_en_attente: str = ""
+    # O3b (US-114) : quand le seuil du projet a été franchi ; 0 en dessous.
+    seuil_franchi: float = 0.0
+    relais_avis: str = ""
+    # D'où part la transcription du relais en attente : un second relais (le
+    # tour relayé a échoué à son tour) la reprend du même point, au lieu de
+    # repartir du bout du fil, où il n'y a plus rien d'abouti.
+    relais_depuis: int = 0
     # Le nom de la conversation (phase 18, US-40) : libre et modifiable. Une
     # conversation neuve reçoit un nom par défaut **distinct** — agent, date et
     # heure —, pour que deux conversations du même agent ne se confondent plus.
@@ -195,11 +218,12 @@ class Session:
     #: D'où vient la conversation (T4-2) : vide pour l'écran, « voix » pour une
     #: demande dictée. Le serveur s'en sert pour refuser d'élever le niveau.
     origine: str = ""
-    #: L'échéance ISO du cran « sorties assumées » (2026-11-22) : posé par son
-    #: mot écrit sur une session Autonome, il vit deux heures et retombe tout
-    #: seul. Vide : pas de cran. Jamais posé à la naissance d'une session —
-    #: une session nouvelle repart sans lui, le mot se retape.
-    sorties_assumees: str = ""
+    #: Les machines dont l'utilisateur a ouvert la consultation dans cette
+    #: conversation (P2, US-133) : leur adresse, telle que `lecture_distante` la rend.
+    machines_consultees: list[str] = field(default_factory=list)
+    #: L'empreinte des demandes d'outils MCP que l'utilisateur a acceptées (P4) : la
+    #: carte signale celle qui revient à l'identique.
+    demandes_acceptees: list[str] = field(default_factory=list)
     # Pas de `dossier_travail` ici, et c'est délibéré : où l'agent travaille ne
     # dépend pas de la session, mais du cerveau qu'il doit charger. La réponse est
     # unique — la racine du coffre — et elle est écrite une seule fois, dans
@@ -225,7 +249,7 @@ class Session:
                     "Interrompu par un redémarrage de l'interface : ce qui était en "
                     "attente (une permission comprise) est abandonné, pas rejoué.")
                 if isinstance(tour.permission, dict) and tour.permission.get("statut") == "en_attente":
-                    tour.permission = {**tour.permission, "statut": "abandonnee"}
+                    tour.permission = _sans_contenu({**tour.permission, "statut": "abandonnee"})
             if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") in (
                 "en_file", "proposee", "en_cours"
             ):
@@ -240,21 +264,27 @@ class Session:
             chantier=d.get("chantier", ""),
             projet=d.get("projet", ""),
             debut_contexte=d.get("debut_contexte", 0),
-            debut_membres=d.get("debut_membres") or {},
-            boucle_origine=d.get("boucle_origine") or {},
             reprise_en_attente=d.get("reprise_en_attente", False),
-            equipe=d.get("equipe"),
+            relais_en_attente=d.get("relais_en_attente", ""),
+            relais_avis=d.get("relais_avis", ""),
+            seuil_franchi=d.get("seuil_franchi", 0.0),
+            relais_depuis=d.get("relais_depuis", 0),
             nom=d.get("nom", ""),
             cree=d.get("cree") or (tours[0].horodatage if tours else 0.0),
             version=d.get("version", ""),
             version_id=d.get("version_id", ""),
             modele_outil=d.get("modele_outil", ""),
-            # Seuls les niveaux qu'un geste de l'utilisateur peut poser se
-            # relisent ; Dangereux attend sa confirmation (tranche D).
-            niveau=d.get("niveau") if d.get("niveau") in ("prudent", "confiance", "autonome") else "prudent",
+            niveau=niveaux.relire(d.get("niveau")),
             origine=d.get("origine", "") if isinstance(d.get("origine", ""), str) else "",
-            sorties_assumees=d.get("sorties_assumees", "") if isinstance(d.get("sorties_assumees", ""), str) else "",
+            machines_consultees=_noms(d.get("machines_consultees")),
+            demandes_acceptees=_noms(d.get("demandes_acceptees")),
         )
+
+
+def _sans_contenu(permission: dict) -> dict:
+    """Une carte tranchée ne garde ni le destinataire ni le texte du mail (P4) : ils ne
+    servaient qu'à décider."""
+    return {c: v for c, v in permission.items() if c not in ("champs", "contenu", "contenu_longueur")}
 
 
 class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
@@ -299,10 +329,19 @@ class Reveils:  # noqa: D101 — l'état de T2b, décrit ci-dessous
 class ElevationRefusee(Exception):
     """Une session d'origine `voix` ne s'élève pas (T4-4).
 
-    Le canal tranche avant le mot écrit : Dangereux ne lui est jamais accordé,
-    même confirmé. Le refus vit dans le domaine — `regler_niveau` le lève —
+    Le refus vit dans le domaine — `regler_niveau` le lève —
     pour que la règle tienne sans passer par la route, qui le traduit en 409.
     """
+
+
+class TourNonRelayable(Exception):
+    """Le tour qu'un relais vise n'est plus le dernier tour en erreur (R1) :
+    la conversation a avancé depuis l'écran qui l'a demandé — un vieil écran
+    d'un autre appareil rejouerait une demande déjà traitée."""
+
+    def __init__(self):
+        super().__init__("Ce tour n'est plus le dernier tour en erreur de la conversation : elle a "
+                         "avancé depuis. Rechargez-la avant de relayer.")
 
 
 class FilOccupe(Exception):
@@ -338,6 +377,18 @@ class FilOccupe(Exception):
         super().__init__(message)
 
 
+class CarnetDejaPris(Exception):
+    """Une conversation existe déjà sur ce carnet (US-104, M3).
+
+    Une conversation par carnet : la création n'a pas lieu, et la route rend
+    `session` — l'existante — au lieu de refuser (« rediriger, jamais
+    refuser », cadrage du 2026-12-18)."""
+
+    def __init__(self, session: "Session"):
+        self.session = session
+        super().__init__(f"le carnet {session.chantier} a déjà sa conversation")
+
+
 #: Au-delà, un nom ne tient plus dans le choix des conversations d'un téléphone.
 NOM_MAX = 120
 
@@ -370,6 +421,15 @@ class MagasinDeSessions:
         #: processus sait, jamais persisté : une identité inconnue est refusée.
         self._sous_agents_reseau: dict[str, dict] = {}
         self._verrou = threading.Lock()
+        #: US-104 (M3) : la lecture « ce carnet a-t-il déjà sa conversation ? »
+        #: et l'inscription de la neuve se font sous ce verrou — sans lui, deux
+        #: demandes simultanées liraient toutes deux « aucune » et créeraient
+        #: deux conversations. Distinct de `_verrou`, que `lister` reprend.
+        self._verrou_creation = threading.Lock()
+        #: L'ordre des écritures, par session : le dernier numéro pris, et celui
+        #: du document en place (voir `_sauvegarder`).
+        self._numeros: dict[str, int] = {}
+        self._ecrits: dict[str, int] = {}
 
     def inscrire_sous_agent_reseau(self, qui: str, niveau: str, nom: str) -> None:
         """T4 : déclare le niveau et le nom d'un sous-agent qui part."""
@@ -402,7 +462,6 @@ class MagasinDeSessions:
         fournisseur: str,
         modele: str,
         chantier: str = "",
-        equipe: dict | None = None,
         version: str = "",
         modele_outil: str = "",
         version_id: str = "",
@@ -412,15 +471,31 @@ class MagasinDeSessions:
         """`projet` (US-77, phase 27) : le nom du projet du chantier — il devient
         le nom par défaut de la conversation, à la place de « agent — date ».
 
-        `chantier` et `equipe` sont facultatifs : une session ouverte à la main
-        n'en a pas. Quand ils sont là, ils sont **ce que l'écran affiche** — le
-        chantier servi et la composition rangée — jamais l'endroit où l'agent
-        travaille, qui reste la racine du coffre.
+        `chantier` est facultatif : une session ouverte à la main n'en a pas.
+        Quand il est là, il est **ce que l'écran affiche** — le chantier servi —
+        jamais l'endroit où l'agent travaille, qui reste la racine du coffre.
+        Une session enregistrée avant O0 avec une équipe (`equipe`,
+        `debut_membres`, `boucle_origine`) se relit sans ces champs : elle a un
+        agent.
+
+        Un `chantier` qui a déjà sa conversation lève `CarnetDejaPris`, qui la
+        porte : une conversation par carnet (US-104, M3).
         """
+        with self._verrou_creation:
+            return self._creer(agent, fournisseur, modele, chantier, version,
+                               modele_outil, version_id, projet, niveau)
+
+    def _creer(self, agent, fournisseur, modele, chantier, version,
+               modele_outil, version_id, projet, niveau) -> Session:
         # Les conversations du disque d'abord : juste après un redémarrage, la
         # mémoire est vide, et le nom par défaut doit être distinct de **tous**
-        # les noms pris, pas seulement de ceux déjà relus (constat n°4).
-        self.lister()
+        # les noms pris, pas seulement de ceux déjà relus (constat n°4). La même
+        # lecture dit si le carnet a déjà sa conversation (M3).
+        toutes = self.lister()
+        if chantier:
+            prises = [s for s in toutes if s.chantier == chantier]
+            if prises:
+                raise CarnetDejaPris(max(prises, key=lambda s: s.cree))
         maintenant = time.time()
         session = Session(
             id=uuid.uuid4().hex,
@@ -429,7 +504,6 @@ class MagasinDeSessions:
             modele=modele,
             chantier=chantier,
             projet=projet.strip(),
-            equipe=equipe,
             cree=maintenant,
             version=version,
             modele_outil=modele_outil,
@@ -453,8 +527,9 @@ class MagasinDeSessions:
         with open(chemin, "r", encoding="utf-8") as f:
             session = Session.depuis_dict(json.load(f))
         with self._verrou:
-            self._sessions[session.id] = session
-        return session
+            # Deux lectures simultanées rendent le **même** objet : sinon les
+            # tours ajoutés au premier se perdraient à l'écriture du second.
+            return self._sessions.setdefault(session.id, session)
 
     def lister(self) -> list[Session]:
         """Toutes les conversations du dossier de données, de la plus ancienne à
@@ -532,95 +607,28 @@ class MagasinDeSessions:
         """Cette session refuse-t-elle cette élévation ?
 
         La règle du canal `voix` tient en une ligne, mais elle se consulte :
-        la route doit la lire **avant** de demander la confirmation de
-        Dangereux, sans quoi elle inviterait à écrire un mot qui n'ouvrira
-        rien (T4-4, relecture du complément). `regler_niveau` s'en sert pour
+        la route la lit pour répondre, et `regler_niveau` s'en sert pour
         lever `ElevationRefusee` — une seule définition, deux usages.
         """
-        from . import demandes, niveaux
+        from . import demandes
 
         return (session.origine == demandes.ORIGINE_VOIX
                 and niveaux.est_une_elevation(session.niveau, niveau))
 
-    def poser_sorties_assumees(self, session: Session, confirmation, maintenant=None) -> str:
-        """Pose le cran « sorties assumées » sur **cette** session et rend son
-        échéance (2026-11-22, chantier du garde-fou).
-
-        Une seule définition, deux portes (`regler_niveau` et la route du
-        niveau). Le mot s'écrit exact — insensible à la casse et aux espaces —
-        comme « dangereux » s'écrit. Le cran ne se pose que sur une session
-        **Autonome** : au-dessous il n'a pas de sens, au-dessus c'est
-        Dangereux qui décide. Une session dictée ne s'élève pas, le cran compris.
-        Le retaper le **renouvelle** : nouvelle échéance, pas de prolongation
-        en place. Un niveau réel posé ensuite fait tomber le cran, dans
-        `regler_niveau`."""
-        from . import demandes, niveaux
-
-        if session.origine == demandes.ORIGINE_VOIX:
-            raise ElevationRefusee(
-                "À la voix, une session ne s'élève pas : demandez le cran « sorties assumées » à l'écran.")
-        if " ".join(str(confirmation or "").split()).lower() != niveaux.CONFIRMATION_SORTIES_ASSUMEES:
-            raise ValueError(
-                "Le cran « sorties assumées » se confirme en écrivant « sorties assumées » : "
-                "pendant deux heures, plus aucune carte ne se posera — écritures, commandes et accès "
-                "à une autre machine compris — et les sorties partiront chez le fournisseur du modèle. "
-                "Seuls les secrets restent refusés ou masqués.")
-        expiration = niveaux.expiration_des_sorties_assumees(maintenant)
-        # Le niveau se lit **sous le verrou** : un `regler_niveau("prudent")`
-        # concurrent intercalé plus tôt laisserait le cran posé sur une session
-        # Prudent — inerte dans `decider` (il n'y lit qu'Autonome), mais un
-        # cran fantôme qu'un retour à Autonome réveillerait. La restauration
-        # après échec d'écriture relit l'ancienne valeur sous le même verrou.
-        with self._verrou:
-            au_niveau = session.niveau == "autonome"
-            ancien = session.sorties_assumees
-            if au_niveau:
-                session.sorties_assumees = expiration
-        if not au_niveau:
-            raise ValueError(
-                "Le cran « sorties assumées » se pose sur une session au niveau Autonome : "
-                "choisissez Autonome, puis retapez le mot.")
-        try:
-            self._sauvegarder(session)
-        except Exception:
-            with self._verrou:
-                session.sorties_assumees = ancien
-            raise
-        self._publier(session.id, {"type": "sorties_assumees", "expiration": expiration})
-        return expiration
-
-    def regler_niveau(self, session: Session, niveau: str, *, a_la_creation: bool = False,
-                      confirmation=None) -> str:
+    def regler_niveau(self, session: Session, niveau: str, *, a_la_creation: bool = False) -> str:
         """Règle le niveau d'autorisation de **cette** session seulement — le
         défaut d'une version ne se change que dans le menu Agents.
 
         Une session d'origine `voix` ne s'élève pas (`ElevationRefusee`) : le
-        domaine le refuse lui-même, la route n'a qu'à traduire en 409. Le canal
-        tranche avant le mot écrit — Dangereux compris.
+        domaine le refuse lui-même, la route n'a qu'à traduire en 409.
 
         `a_la_creation=True` n'est pas une élévation demandée : c'est le niveau
         de naissance que le canal a déjà plafonné (`demandes.plafonner`), posé
         par la route des demandes avant que la session n'existe pour personne.
         Le drapeau ne croit pas l'appelant : un niveau au-dessus du plafond du
-        canal est refusé comme une élévation — c'est ce qui empêcherait
-        Dangereux d'entrer par la porte de derrière.
+        canal est refusé comme une élévation."""
+        from . import demandes
 
-        Le cran « sorties assumées » s'entre **ici** aussi (`niveau == son nom`,
-        `confirmation == son mot`) : c'est une élévation au-dessus d'Autonome,
-        plafonnée comme les autres à la naissance. À la création, il exige
-        déjà Autonome — une session qui naît plus bas le refuse (échec
-        fermé), il se posera après un premier regler_niveau("autonome").
-        Poser un niveau réel fait
-        tomber le cran : le tableau qui décide change, l'horloge ne doit pas
-        garder un cran au-dessus d'un niveau qui n'est plus le sien ni
-        rabattre un niveau posé après lui."""
-        from . import demandes, niveaux
-
-        if niveau == niveaux.NOM_SORTIES_ASSUMEES:
-            if a_la_creation and demandes.plafonner("autonome", session.origine) != "autonome":
-                raise ElevationRefusee(
-                    "Ce cran dépasse le plafond du canal : une demande ne naît pas au-dessus.")
-            return self.poser_sorties_assumees(session, confirmation)
         if niveau not in niveaux.NIVEAUX:
             raise ValueError(f"niveau inconnu : choisissez parmi {', '.join(niveaux.NIVEAUX)}")
         if a_la_creation:
@@ -632,9 +640,7 @@ class MagasinDeSessions:
                 "À la voix, une session ne s'élève pas : demandez le niveau à l'écran.")
         with self._verrou:
             ancien = session.niveau
-            ancien_cran = session.sorties_assumees
             session.niveau = niveau
-            session.sorties_assumees = ""
         try:
             self._sauvegarder(session)
         except Exception:
@@ -642,7 +648,6 @@ class MagasinDeSessions:
             # pas montrer une erreur et un niveau changé.
             with self._verrou:
                 session.niveau = ancien
-                session.sorties_assumees = ancien_cran
             raise
         self._publier(session.id, {"type": "niveau_regle", "niveau": niveau})
         return niveau
@@ -699,7 +704,34 @@ class MagasinDeSessions:
             else:
                 session.debut_contexte = len(session.tours)
                 session.reprise_en_attente = False
+                # Un contexte vierge demandé l'emporte sur un relais en attente.
+                session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
+
+    def relayer(self, session: Session, version: dict, fournisseur: str, modele: str,
+                modele_outil: str, tour_vise: str, depuis: int, reprise: str, avis: str) -> None:
+        """Relaie la conversation après un tour en erreur (R1, US-95) : vers
+        `version`, la même ou une autre, dans une session d'agent neuve. Le fil
+        reste ; le contexte repart de son bout, et `reprise` — écrite au clic,
+        transcription prise depuis `depuis` — part avec le tour suivant. Un
+        relais en attente est remplacé : le tour relayé a pu échouer à son tour.
+        Refuse pendant un tour (`FilOccupe`) et quand `tour_vise` n'est plus le
+        dernier tour, en erreur (`TourNonRelayable`)."""
+        with self._verrou:
+            en_vol = len(self._tours_en_vol.get(session.id, ()))
+            if en_vol:
+                raise FilOccupe(en_vol, geste="relayer")
+            dernier = session.tours[-1] if session.tours else None
+            if dernier is None or dernier.id != tour_vise or not dernier.erreur:
+                raise TourNonRelayable()
+            session.fournisseur, session.modele, session.modele_outil = fournisseur, modele, modele_outil
+            session.version, session.version_id = version["nom"], version["id"]
+            session.debut_contexte = len(session.tours)
+            session.reprise_en_attente = False
+            session.relais_en_attente, session.relais_avis = reprise, avis
+            session.relais_depuis = depuis
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "version_changee", "version": version["nom"]})
 
     def supprimer(self, id_session: str) -> bool:
         """Retire la conversation du dossier de données de l'interface (US-41)
@@ -717,6 +749,8 @@ class MagasinDeSessions:
             if en_vol:
                 raise FilOccupe(en_vol, geste="supprimer")
             self._sessions.pop(id_session, None)
+            self._numeros.pop(id_session, None)
+            self._ecrits.pop(id_session, None)
             try:
                 os.remove(self._chemin(id_session))
             except FileNotFoundError:
@@ -745,6 +779,16 @@ class MagasinDeSessions:
         #
         # Le temporaire naît dans le **dossier de destination** : `os.replace`
         # n'est atomique qu'à l'intérieur d'un même système de fichiers.
+        #
+        # Le numéro se prend **avant** de lire la session : un numéro plus grand
+        # a donc tout vu de ce qui précédait un plus petit. À la publication, une
+        # écriture doublée par une plus récente s'efface au lieu de l'écraser —
+        # sinon le disque gardait l'état d'avant, et le tour se perdait au
+        # redémarrage (reproduit le 2026-12-22).
+        with self._verrou:
+            if session.id not in self._sessions:
+                return
+            numero = self._numeros[session.id] = self._numeros.get(session.id, 0) + 1
         descripteur, temporaire = tempfile.mkstemp(
             dir=self.dossier_donnees, prefix=f"{session.id}.", suffix=".tmp"
         )
@@ -757,10 +801,11 @@ class MagasinDeSessions:
             # suit (relecture de la PR #55, constat n°1). `supprimer` retire la
             # session et son fichier sous ce même verrou.
             with self._verrou:
-                if session.id not in self._sessions:
+                if session.id not in self._sessions or numero < self._ecrits.get(session.id, 0):
                     os.remove(temporaire)
                     return
                 os.replace(temporaire, chemin)  # atomique : jamais de fichier à moitié écrit
+                self._ecrits[session.id] = numero
         except BaseException:
             # Un temporaire ne doit pas survivre à une écriture avortée : ce
             # serait un fichier de plus, invisible, dans le dossier des sessions.
@@ -825,7 +870,31 @@ class MagasinDeSessions:
     def solder_reprise(self, session: Session) -> None:
         with self._verrou:
             session.reprise_en_attente = False
+            session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
+
+    def noter_seuil(self, session: Session, franchi: bool) -> None:
+        """O3b : garde l'instant du franchissement, le premier ; la fin du tour
+        l'enregistre avec le reste."""
+        with self._verrou:
+            if not franchi:
+                session.seuil_franchi = 0.0
+            elif not session.seuil_franchi:
+                session.seuil_franchi = time.time()
+
+    def repartir_au_carnet(self, session: Session, tour: Tour, reprise: str, avis: str, coupure: str) -> bool:
+        """O3b (US-114) : le contexte s'arrête après `tour`, encore en vol, et
+        `reprise` part avec le message suivant, par la voie du relais. Le fil
+        reste. Faux si un autre tour est en vol : il perdrait sa session."""
+        with self._verrou:
+            if self._tours_en_vol.get(session.id, set()) - {tour.id}:
+                return False
+            session.debut_contexte = session.relais_depuis = len(session.tours)
+            session.reprise_en_attente = False
+            session.relais_en_attente, session.relais_avis = reprise, avis
+            session.seuil_franchi = 0.0
+            tour.coupure = coupure
+        return True
 
     def noter_appel_harnais(self, session: Session, tour: Tour, donnees: dict) -> None:
         """H5 : la trace d'un appel du harnais, ou la marque du plafond ou de la boucle."""
@@ -919,11 +988,22 @@ class MagasinDeSessions:
             attente["evenement"].set()
 
     def terminer_tour(self, session: Session, tour: Tour, erreur: str | None = None,
-                      arrete: bool = False) -> None:
+                      arrete: bool = False, outil: str | None = None) -> None:
+        """`outil` (R2) : la clé du fournisseur qui a tenu **ce** tour
+        (`limites.cle_fournisseur`) — un tour délégué n'a pas celui de la
+        session, qui ne sert que faute de mieux."""
+        # Hors du verrou, et rien de ce qu'elle lève ne retient le tour « en
+        # vol » : la limite est un plus, la fin du tour ne l'attend pas.
+        try:
+            limite = limites.lire_limite(
+                erreur, outil or limites.cle_fournisseur(session.fournisseur, session.modele), time.time())
+        except Exception:  # noqa: BLE001 — volontairement large, cf. ci-dessus
+            limite = None
         with self._verrou:
             tour.arrete = arrete
             tour.termine = True
             tour.erreur = erreur
+            tour.limite = limite
             # Ce tour ne tourne plus : c'est ce qui lève le refus de « repartir à zéro ».
             en_vol = self._tours_en_vol.get(session.id)
             if en_vol is not None:
@@ -973,31 +1053,6 @@ class MagasinDeSessions:
         )
         return f"{erreur}\n{detail}" if erreur else detail
 
-    def remettre_membres(self, session: Session, agents) -> None:
-        """M2-2 : l'historique de ces membres repart d'ici (sessions vierges) ;
-        persisté, pour survivre au redémarrage."""
-        with self._verrou:
-            for agent in agents:
-                session.debut_membres[agent] = len(session.tours)
-        self._sauvegarder(session)
-
-    def signaler_boucle(self, id_session: str) -> None:
-        """La boucle d'équipe a avancé après la fin d'un tour : l'écran se relit
-        (le `tour_termine` est parti avant que la boucle change de phase)."""
-        self._publier(id_session, {"type": "boucle"})
-
-    def poser_origine(self, session: Session, origine: dict) -> None:
-        """M2-3 : pose (ou efface, avec {}) l'origine de la boucle, persistée."""
-        with self._verrou:
-            session.boucle_origine = dict(origine)
-        self._sauvegarder(session)
-
-    def oublier_reperes(self, session: Session) -> None:
-        """M2-2 : une nouvelle boucle repart sans les repères d'une ancienne."""
-        with self._verrou:
-            session.debut_membres = {}
-        self._sauvegarder(session)
-
     def reinitialiser(self, session: Session) -> int:
         """Vide le fil et rend le nombre de tours retirés (US-27, phase 12).
 
@@ -1029,8 +1084,9 @@ class MagasinDeSessions:
             # Relecture PR #101, BLOQUANT : le fil vidé, le contexte repart de son
             # début — un `debut_contexte` resté plus loin couperait tout l'historique.
             session.debut_contexte = 0
-            session.debut_membres = {}
+            session.seuil_franchi = 0.0
             session.reprise_en_attente = False
+            session.relais_en_attente = session.relais_avis = ""
         self._sauvegarder(session)
         # Publié : un second appareil garderait sinon un fil qui n'existe plus.
         self._publier(session.id, {"type": "fil_reinitialise", "tours_retires": retires})
@@ -1104,12 +1160,27 @@ class MagasinDeSessions:
 
     def _poser_permission(self, session: Session, tour: Tour, permission: dict) -> None:
         """Consigne la demande et son sort, et l'annonce aux écrans."""
+        permission = _sans_contenu(permission)
         with self._verrou:
             tour.permission = permission
         self._sauvegarder(session)
         self._publier(
             session.id, {"type": "permission_decidee", "permission": permission}
         )
+
+    def ouvrir_machines(self, session: Session, machines) -> None:
+        """L'utilisateur a accepté la carte d'accès : ces machines se consultent
+        sans carte dans cette conversation, redémarrage compris."""
+        with self._verrou:
+            session.machines_consultees += [m for m in machines if m not in session.machines_consultees]
+        self._sauvegarder(session)
+
+    def retenir_demande(self, session: Session, empreinte: str) -> None:
+        """L'utilisateur a accepté cette demande d'outil MCP."""
+        with self._verrou:
+            if empreinte not in session.demandes_acceptees:
+                session.demandes_acceptees.append(empreinte)
+        self._sauvegarder(session)
 
     def decider_permission(
         self, session: Session, identifiant: str, accepte: bool
@@ -1132,6 +1203,12 @@ class MagasinDeSessions:
     def poser_sous_agent(self, session: Session, tour: Tour, carte: dict) -> None:
         """Consigne la carte d'un sous-agent et l'annonce aux écrans."""
         with self._verrou:
+            # R3 : le pupitre republie une carte finie (un réveil non remis) sans
+            # savoir qu'elle a été relancée ; la marque reste, et le bouton aussi
+            # reste parti.
+            ancienne = tour.sous_agent if isinstance(tour.sous_agent, dict) else {}
+            if ancienne.get("relancee") and ancienne.get("id") == carte.get("id"):
+                carte = {**carte, "relancee": True}
             tour.sous_agent = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
@@ -1163,6 +1240,16 @@ class MagasinDeSessions:
                      or (index_pose + 1 < len(session.tours)
                          and session.tours[index_pose + 1].id in en_vol)
                      or len(session.tours) <= index_pose + 2))
+
+    def carte_reseau_attend(self, session: Session, maintenant: float | None = None) -> bool:
+        """Une carte réseau de la conversation attend encore la personne (M2) :
+        en attente **et** tranchable. Le statut rangé ne suffit pas — une carte
+        dont le délai est passé reste « en_attente » jusqu'au tour suivant."""
+        maintenant = time.time() if maintenant is None else maintenant
+        with self._verrou:
+            return any(carte.get("statut") == "en_attente"
+                       and self._carte_tranchable(session, i, carte, maintenant)
+                       for i, tour in enumerate(session.tours) for carte in tour.cartes_reseau)
 
     def _expirer_cartes_reseau(self, session: Session, maintenant: float) -> bool:
         """Marque « expirée » chaque carte dont l'accord ne peut plus servir —
@@ -1273,6 +1360,27 @@ class MagasinDeSessions:
         self._publier(session.id, {"type": "carte_reseau", "tour": id_tour, "carte": rendu})
         return code, rendu
 
+    def rattacher(self, session: Session, tour: Tour, decision: dict) -> bool:
+        """M4 : pose ce que la fin du tour a décidé. Un rattachement ne prend
+        que si la conversation est encore sans carnet et que le carnet n'a pas
+        de conversation — vérifié sous le verrou de création, celui de
+        l'unicité (M3). Rend vrai si la conversation a été rattachée."""
+        carnet = decision.get("carnet")
+        with self._verrou_creation:
+            if carnet:
+                if session.chantier or any(s.chantier == carnet for s in self.lister()):
+                    return False
+                with self._verrou:
+                    session.chantier = carnet
+                    session.projet = str(decision.get("projet") or "").strip()
+                    tour.rattachement = dict(decision)
+            else:
+                with self._verrou:
+                    tour.rattachement = dict(decision)
+            self._sauvegarder(session)
+        self._publier(session.id, {"type": "rattachement", "rattachement": dict(decision)})
+        return bool(carnet)
+
     def poser_courrier(self, session: Session, tour: Tour, carte: dict) -> None:
         """Pose la carte d'un message (T2 du courrier) et l'annonce aux écrans.
 
@@ -1284,6 +1392,13 @@ class MagasinDeSessions:
             tour.courrier = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "courrier", "courrier": carte})
+
+    def poser_tache(self, session: Session, tour: Tour, carte: dict) -> None:
+        """Pose la carte d'une tâche planifiée et l'annonce aux écrans."""
+        with self._verrou:
+            tour.tache = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "tache", "tache": carte})
 
     def poser_courrier_traite(self, session: Session, tour: Tour, nom: str) -> None:
         """Retient que ce message a été traité, pour que la carte le dise (T3b).
@@ -1306,8 +1421,31 @@ class MagasinDeSessions:
 
     #: Statuts d'une carte de sous-agent qui ne sont plus « en cours ».
     STATUTS_SOUS_AGENT_TERMINAUX = (
-        "refusee", "arrete", "expiree", "termine", "erreur", "interrompu",
+        "refusee", "arrete", "expiree", "termine", "erreur", "limite", "interrompu",
     )
+
+    def reserver_relance(self, session: Session, id_carte: str) -> Tour | None:
+        """R3 : marque relancée la carte `limite` de ce nom — un seul geste sous
+        le verrou, si bien que deux clics n'en relancent qu'un. `None` si la
+        carte n'est pas un sous-agent à sa limite, ou l'est déjà."""
+        with self._verrou:
+            tour = next((t for t in session.tours
+                         if isinstance(t.sous_agent, dict) and t.sous_agent.get("id") == id_carte), None)
+            if tour is None or tour.sous_agent.get("statut") != "limite" or tour.sous_agent.get("relancee"):
+                return None
+            tour.sous_agent = {**tour.sous_agent, "relancee": True}
+            carte = tour.sous_agent
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+        return tour
+
+    def liberer_relance(self, session: Session, tour: Tour) -> None:
+        """R3 : la relance n'a pas pu partir — la carte retrouve son bouton."""
+        with self._verrou:
+            carte = {k: v for k, v in (tour.sous_agent or {}).items() if k != "relancee"}
+            tour.sous_agent = carte
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
 
     def reserver_sous_agent(self, tour: Tour) -> bool:
         """Réserve ce tour pour une proposition de sous-agent — atomiquement

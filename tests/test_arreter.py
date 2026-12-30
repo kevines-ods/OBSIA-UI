@@ -29,6 +29,9 @@ import tempfile
 import threading
 import time
 
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
+
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
@@ -214,7 +217,15 @@ def main():
         verifier("permission : rien n'est écrit", not os.path.exists(cible))
 
         # -- 4. rien à arrêter -------------------------------------------------
-        st, r = appel("POST", f"/sessions/{p['id']}/arret", {})
+        # `termine` s'écrit dans le document avant que le fil du tour ne se
+        # retire des arrêtables (son `finally`) : juste après, un arrêt peut
+        # encore trouver ce fil et répondre 200. On attend qu'il soit parti.
+        dernier_arret = {}
+        def plus_rien_a_arreter():
+            dernier_arret["st"], dernier_arret["r"] = appel("POST", f"/sessions/{p['id']}/arret", {})
+            return dernier_arret["st"] == 409
+        attendre(plus_rien_a_arreter, 5)
+        st, r = dernier_arret["st"], dernier_arret["r"]
         verifier("sans tour en cours, l'arrêt est refusé (409) en le disant", st == 409 and r.get("erreur"), f"{st} {r}")
         st, _ = appel("POST", "/sessions/inconnue/arret", {})
         verifier("une conversation inconnue : 404", st == 404, f"{st}")

@@ -21,6 +21,8 @@ l'appelant, lui, a changé.
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import unicodedata
 
 
@@ -39,26 +41,70 @@ def _nom_valide(nom_agent: str) -> bool:
         and not (os.altsep and os.altsep in nom_agent)
 
 
-def _worktrees_de(nom_agent: str, dossier_worktrees: str, noms_agents) -> list[str]:
-    """Les worktrees `<nom_agent>-*` — sauf ceux d'un agent dont le nom
-    prolonge celui-ci (`assistant-veille-*` n'est pas à `assistant`)."""
-    # Sans la liste des agents, le garde du nom plus long ne peut pas jouer :
-    # aucun worktree plutôt qu'un worktree d'autrui.
-    if noms_agents is None or not dossier_worktrees or not os.path.isdir(dossier_worktrees):
+def _depots_du_projet(chemin_coffre: str, projet: str) -> list[str]:
+    """Les dossiers `.git` des dépôts d'un projet : `PROJETS/<projet>/code`, et le
+    dépôt du produit, `OBSIA/`, pour le projet de ce nom."""
+    if not _nom_valide(projet):
         return []
-    plus_longs = [n for n in noms_agents if n != nom_agent and n.startswith(nom_agent + "-")]
+    candidats = [os.path.join(chemin_coffre, "PROJETS", projet, "code", ".git")]
+    if projet.casefold() == "obsia":
+        candidats.append(os.path.join(chemin_coffre, "OBSIA", ".git"))
+    return [c for c in candidats if os.path.isdir(c)]
+
+
+def a_son_depot(chemin_coffre: str, projet: str) -> bool:
+    return bool(_depots_du_projet(chemin_coffre, projet))
+
+
+def _noms(dossier: str) -> list[str]:
+    """Son contenu, trié ; rien s'il ne se liste pas : aucun worktree plutôt qu'un tour qui meurt."""
+    try:
+        return sorted(os.listdir(dossier))
+    except OSError:
+        return []
+
+
+def _worktrees_du_depot(dossier_git: str) -> list[str]:
+    """Les worktrees que ce dépôt enregistre et qui le désignent en retour : un dossier
+    remis à la place d'un worktree supprimé n'en est plus un, un lien symbolique non plus."""
+    registre = os.path.join(dossier_git, "worktrees")
     trouves = []
-    for nom in sorted(os.listdir(dossier_worktrees)):
-        if not nom.startswith(nom_agent + "-"):
+    for nom in _noms(registre):
+        try:
+            with open(os.path.join(registre, nom, "gitdir"), encoding="utf-8") as f:
+                lien = f.read().strip()
+            with open(lien, encoding="utf-8") as f:
+                retour = f.read().strip().removeprefix("gitdir: ")
+            dossier = os.path.dirname(lien)
+            if (os.path.isabs(lien) and os.path.basename(lien) == ".git" and not os.path.islink(dossier)
+                    and os.path.realpath(retour) == os.path.realpath(os.path.join(registre, nom))):
+                trouves.append(dossier)
+        except (OSError, ValueError):
             continue
-        if any(nom.startswith(autre + "-") for autre in plus_longs):
-            continue
-        trouves.append(_norme(os.path.join(dossier_worktrees, nom)))
     return trouves
 
 
+def worktrees_de(chemin_coffre: str, nom_agent: str, dossier_worktrees: str, noms_agents,
+                 projet: str = "") -> list[str]:
+    """Les worktrees `<nom_agent>-*` — sauf ceux d'un agent dont le nom
+    prolonge celui-ci (`assistant-veille-*` n'est pas à `assistant`). Un projet qui a
+    son dépôt n'ouvre que les siens, où qu'ils soient ; sinon, ceux du dossier réglé."""
+    # Sans la liste des agents, le garde du nom plus long ne peut pas jouer :
+    # aucun worktree plutôt qu'un worktree d'autrui.
+    if noms_agents is None or not _nom_valide(nom_agent):
+        return []
+    depots = _depots_du_projet(chemin_coffre, projet)
+    if depots:
+        candidats = [w for d in depots for w in _worktrees_du_depot(d)]
+    else:
+        candidats = [os.path.join(dossier_worktrees, n) for n in _noms(dossier_worktrees)] if dossier_worktrees else []
+    plus_longs = tuple(n + "-" for n in noms_agents if n != nom_agent and n.startswith(nom_agent + "-"))
+    return [_norme(c) for c in candidats if os.path.basename(c).startswith(nom_agent + "-")
+            and not os.path.basename(c).startswith(plus_longs)]
+
+
 def zones_autorisees(
-    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = "", noms_agents=None
+    chemin_coffre: str, nom_agent: str, dossier_worktrees: str = "", noms_agents=None, projet: str = ""
 ) -> list[str]:
     """Chemins absolus et résolus des zones où l'agent **écrit** (§7.3) :
 
@@ -72,7 +118,8 @@ def zones_autorisees(
       `PERSONNELS/profil-utilisateur.md` ;
     - `OBSIA/brouillon/`, et l'ancien `OBSIA/mémoire/<nom_agent>/` tant que la
       clause de transition du contrat court ;
-    - les worktrees de l'agent, `<dossier_worktrees>/<nom_agent>-*`.
+    - les worktrees de l'agent, `<nom_agent>-*`, dans le projet de la conversation
+      (`worktrees_de`).
 
     `nom_agent` est celui du **tour** (`tour.agent`), jamais celui de la
     session : un délégataire n'écrit que chez lui (phase 4, US-10).
@@ -89,7 +136,7 @@ def zones_autorisees(
         r("MEMOIRES", "courrier"),
         r("PERSONNELS", "profil-utilisateur.md"),
         r("OBSIA", "brouillon"), r("OBSIA", "mémoire", nom_agent),
-    ] + _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
+    ] + worktrees_de(chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet)
 
 
 def _dans(candidat: str, zone: str) -> bool:
@@ -107,16 +154,21 @@ def _candidat(chemin: str) -> str:
     return _norme(chemin)
 
 
+def _hors_zone(chemin: str, nom_agent: str) -> str:
+    return f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit."
+
+
 def chemin_autorise(
-    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None
+    chemin_coffre: str, nom_agent: str, chemin: str, dossier_worktrees: str = "", noms_agents=None,
+    projet: str = "",
 ) -> str:
     """Vérifie un chemin à écrire et le rend résolu, ou lève HorsZone.
     `realpath()` résout `../` et les liens avant la comparaison."""
     candidat = _candidat(chemin)
-    for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents):
+    for zone in zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet):
         if _dans(candidat, zone):
             return candidat
-    raise HorsZone(f"« {chemin} » sort des zones où l'agent « {nom_agent} » écrit.")
+    raise HorsZone(_hors_zone(chemin, nom_agent))
 
 
 #: Ce que le modèle lit après un refus d'office, côté harnais comme dans la
@@ -246,14 +298,42 @@ def porte_une_ecriture(demande: dict) -> bool:
     return bool(outil.get("content"))
 
 
-def commande_de(demande: dict) -> str:
-    """La commande qu'une demande veut lancer, pour que l'écran la montre."""
+def commande_entiere(demande: dict) -> str:
+    """La commande qu'une demande veut lancer, telle quelle : pour la juger."""
     outil = (demande or {}).get("toolCall") or {}
     entree = outil.get("rawInput") if isinstance(outil, dict) else None
     commande = entree.get("command") if isinstance(entree, dict) else None
     if isinstance(commande, list):
-        commande = " ".join(str(m) for m in commande)
-    return commande[:2000] if isinstance(commande, str) else ""
+        commande = shlex.join(str(m) for m in commande)
+    return commande if isinstance(commande, str) else ""
+
+
+#: Ce qu'une carte montre au plus d'une commande à accorder, en caractères. Au-delà,
+#: la carte dit qu'elle est coupée.
+COMMANDE_MONTREE = 20_000
+#: L'explication de l'agent, sur une ligne.
+EXPLICATION_MAX = 300
+#: Invisibles, ou capables de retourner l'ordre du texte affiché.
+_INVISIBLES = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+
+
+def commande_de(demande: dict, limite: int = 2000) -> str:
+    """La même, bornée pour que l'écran la montre."""
+    return commande_entiere(demande)[:limite]
+
+
+def explication_de(demande: dict) -> str:
+    """Ce que l'agent dit que sa commande fait, sur une ligne, ou `""`.
+
+    C'est sa parole, pas un constat : elle s'affiche comme telle et ne sert
+    jamais à juger la demande."""
+    outil = (demande or {}).get("toolCall")
+    entree = outil.get("rawInput") if isinstance(outil, dict) else None
+    texte = entree.get("description") if isinstance(entree, dict) else None
+    if not isinstance(texte, str):
+        return ""
+    texte = " ".join(_INVISIBLES.sub("", texte[:EXPLICATION_MAX * 10]).split())
+    return texte if len(texte) <= EXPLICATION_MAX else texte[:EXPLICATION_MAX].rstrip() + "…"
 
 
 def toujours_seul(options) -> bool:
@@ -295,6 +375,7 @@ def classer(
     ecrit: bool = False,
     noms_agents=None,
     interdits=(),
+    projet: str = "",
 ) -> tuple[str, str]:
     """La catégorie d'une demande et sa raison, ou `("refus", raison)` pour ce
     qu'aucun niveau n'accorde. Le niveau (`niveaux.decider`) tranche ensuite.
@@ -320,10 +401,12 @@ def classer(
                 "et rien d'invérifiable ne s'accorde."
             )
         return ("commande" if commande_nue else "autre"), ""
-    racines = [_norme(chemin_coffre)] + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
-    chez_soi = [_norme(chemin_coffre)]
-    if _nom_valide(nom_agent):
-        chez_soi += _worktrees_de(nom_agent, dossier_worktrees, noms_agents)
+    chez_soi = [_norme(chemin_coffre)] + worktrees_de(
+        chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet)
+    racines = chez_soi + ([_norme(dossier_worktrees)] if dossier_worktrees else [])
+    # Une fois par demande : les relire par fichier rendait un gros patch lent à juger.
+    zones = [] if lit else zones_autorisees(chemin_coffre, nom_agent, dossier_worktrees, noms_agents, projet)
+    fermes = [_norme(i) for i in interdits if i]
     pire, raison = "autre", ""
     for chemin in chemins:
         try:
@@ -333,27 +416,19 @@ def classer(
         # Les dossiers de l'interface elle-même (ses données : versions,
         # sessions, niveaux) : ni lus ni écrits par un agent, à aucun niveau —
         # sinon un agent réécrirait le niveau de sa propre version.
-        if any(_dans(candidat, _norme(i)) for i in interdits if i):
+        if any(_dans(candidat, i) for i in fermes):
             return "refus", f"« {chemin} » appartient à l'interface elle-même : un agent n'y touche pas."
-        en_zone = False
-        if not lit:
-            try:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
-                en_zone = True
-            except HorsZone:
-                pass
+        en_zone = any(_dans(candidat, z) for z in zones)
         secret = _secret(candidat, racines, ecriture_en_zone=en_zone, lecture=lit)
         if secret:
             categorie, motif = "secret", f"« {chemin} » est un secret : {secret}."
         elif lit:
             dedans = any(_dans(candidat, r) for r in chez_soi)
             categorie, motif = ("lecture_coffre" if dedans else "lecture_hors_coffre"), ""
+        elif en_zone:
+            categorie, motif = "ecriture_zone", ""
         else:
-            try:
-                chemin_autorise(chemin_coffre, nom_agent, chemin, dossier_worktrees, noms_agents)
-                categorie, motif = "ecriture_zone", ""
-            except HorsZone as exc:
-                categorie, motif = "ecriture_hors_zone", str(exc)
+            categorie, motif = "ecriture_hors_zone", _hors_zone(chemin, nom_agent)
         if CATEGORIES.index(categorie) > CATEGORIES.index(pire):
             pire, raison = categorie, motif
     return pire, raison
@@ -378,19 +453,20 @@ def juger(
         chemin_coffre, nom_agent, lecture_seule, dossier_worktrees, chemins, genre,
         ecrit=ecrit, noms_agents=noms_agents,
     )
-    if niveaux.decider("prudent", categorie, lecture_seule=lecture_seule, modele_local=False) == "refuser":
+    if niveaux.decider("prudent", categorie, lecture_seule=lecture_seule) == "refuser":
         return raison or "la demande est refusée d'office."
     return ""
 
 #: Les clés sous lesquelles un agent ACP a été vu nommer le fichier qu'il
 #: s'apprête à écrire dans `rawInput`. `file_path` est celle qu'un vrai agent a
-#: produite (docs/ACP.md, relevé du 2026-10-15) ; les deux autres sont les
+#: produite (docs/ACP.md, relevé du 2026-10-15) ; les autres sont les
 #: écritures voisines du même mot, gardées parce qu'un autre agent les
 #: emploiera sans que rien ne l'en empêche. En ajouter une n'affaiblit rien :
 #: tout chemin trouvé est **vérifié**, et c'est `locations[].path` qui fait foi
 #: quand il est là.
 _CLES_DE_CHEMIN = (
     "file_path", "filePath", "path", "source", "destination", "new_path", "newPath", "target",
+    "movePath", "move_path",
 )
 
 
@@ -400,7 +476,9 @@ def chemins_demandes(demande: dict) -> list[str]:
     Lit `toolCall.locations[].path` (le protocole y met les fichiers concernés)
     **et** les clés de `toolCall.rawInput` : la première forme est la bonne, la
     seconde existe parce qu'un agent qui oublie `locations` ne doit pas se
-    retrouver, pour autant, au-dessus de la règle des zones. Une demande qui
+    retrouver, pour autant, au-dessus de la règle des zones. Un patch à
+    plusieurs fichiers peut les détailler dans `rawInput.files`, destination
+    d'un déplacement comprise (`movePath`) : lus aussi. Une demande qui
     ne nomme **aucun** chemin ne touche aucun fichier connu : c'est à
     l'appelant de dire ce qu'il en fait (cf. server.py) — cette fonction ne
     juge pas.
@@ -408,20 +486,22 @@ def chemins_demandes(demande: dict) -> list[str]:
     outil = (demande or {}).get("toolCall") or {}
     if not isinstance(outil, dict):
         return []
-    trouves: list[str] = []
+    trouves: dict[str, None] = {}  # ordonné, sans doublon
     lieux = outil.get("locations")
     if isinstance(lieux, list):
         for lieu in lieux:
             chemin = lieu.get("path") if isinstance(lieu, dict) else None
-            if isinstance(chemin, str) and chemin and chemin not in trouves:
-                trouves.append(chemin)
+            if isinstance(chemin, str) and chemin:
+                trouves[chemin] = None
     entree = outil.get("rawInput")
     if isinstance(entree, dict):
-        for cle in _CLES_DE_CHEMIN:
-            chemin = entree.get(cle)
-            if isinstance(chemin, str) and chemin and chemin not in trouves:
-                trouves.append(chemin)
-    return trouves
+        fichiers = entree.get("files")
+        for porteur in [entree] + (fichiers if isinstance(fichiers, list) else []):
+            for cle in _CLES_DE_CHEMIN if isinstance(porteur, dict) else ():
+                chemin = porteur.get(cle)
+                if isinstance(chemin, str) and chemin:
+                    trouves[chemin] = None
+    return list(trouves)
 
 
 def apercu_de_la_demande(demande: dict) -> str:

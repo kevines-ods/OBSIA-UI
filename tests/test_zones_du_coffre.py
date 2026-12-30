@@ -153,6 +153,18 @@ verifier("la destination d'un déplacement est lue dans rawInput",
          c("DOCUMENTS", "d.md") in chemins_demandes({"toolCall": {"kind": "move",
              "rawInput": {"source": c("PROJETS", "a"), "destination": c("DOCUMENTS", "d.md")}}}))
 
+for legende, brut in (("à la racine", {"filePath": c("PROJETS", "a.md"), "movePath": c("DOCUMENTS", "d.md")}),
+                      ("dans files[]", {"files": [{"filePath": c("PROJETS", "a.md"),
+                                                   "movePath": c("DOCUMENTS", "d.md")}]})):
+    demande = {"toolCall": {"kind": "edit", "locations": [{"path": c("PROJETS", "a.md")}], "rawInput": brut}}
+    verifier(f"la destination `movePath` {legende} est lue, une fois chacune",
+             chemins_demandes(demande) == [c("PROJETS", "a.md"), c("DOCUMENTS", "d.md")], chemins_demandes(demande))
+    verifier(f"un déplacement hors zone est refusé en conversation (`movePath` {legende})",
+             j("", chemins=chemins_demandes(demande)) != "")
+for files in (None, "x", {"a": 1}, [None, 3, "x", {"movePath": 4}, {"movePath": ""}]):
+    verifier(f"`files` mal formé ne lève pas et n'invente aucun chemin ({files!r})",
+             chemins_demandes({"toolCall": {"kind": "edit", "rawInput": {"files": files}}}) == [])
+
 # --- 3 ter. seconde relecture ------------------------------------------------
 # Une lecture ne porte que des clés de lecture : toute autre clé vaut écriture.
 for entree in ({"file_path": "/x", "old_str": "a", "new_str": "b"}, {"path": "/x", "replacement": "b"},
@@ -204,6 +216,26 @@ verifier("… mais pas son .git", juger(cache, "batisseur", False, "", [os.path.
 verifier("un accord « toujours » seul se repère ; « une fois » ou aucun accord, non",
          toujours_seul([{"kind": "allow_always"}, {"kind": "reject_once"}])
          and not toujours_seul([{"kind": "allow_always"}, {"kind": "allow-once"}]) and not toujours_seul([]))
+
+# --- le coût : juger mille fichiers ne relit pas mille fois les worktrees ----
+from obsia_ui import permissions  # noqa: E402
+
+
+def relectures(nombre: int) -> int:
+    vrai, compte = permissions.zones_autorisees, []
+    permissions.zones_autorisees = lambda *a, **k: compte.append(1) or vrai(*a, **k)
+    try:
+        assert j("", chemins=[c("PROJETS", f"n{i}.md") for i in range(nombre)]) == ""
+    finally:
+        permissions.zones_autorisees = vrai
+    return len(compte)
+
+
+verifier("les zones se lisent une fois par demande, quel que soit le nombre de fichiers",
+         relectures(1) == relectures(200) == 1, f"{relectures(1)} puis {relectures(200)}")
+verifier("un seul fichier hors zone parmi d'autres suffit au refus, où qu'il soit",
+         all(j("", chemins=[*([c("PROJETS", "a.md")] * i), c("DOCUMENTS", "d.md"), c("PROJETS", "b.md")]) != ""
+             for i in range(3)))
 
 # --- 4. écriture sans fichier ------------------------------------------------
 verifier("écriture qui ne nomme aucun fichier refusée", j(None, chemins=[]) != "")

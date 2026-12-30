@@ -42,9 +42,10 @@ base = f"http://127.0.0.1:{srv.server_address[1]}"
 
 
 def lire(chemin, jeton=True):
-    url = f"{base}{chemin}" + ("?token=j" if jeton else "")
+    # Jeton en en-tête : les flux refusent le jeton dans l'URL (2026-12-16).
+    requete = urllib.request.Request(f"{base}{chemin}", headers={"Authorization": "Bearer j"} if jeton else {})
     try:
-        with urllib.request.urlopen(url, timeout=10) as r:
+        with urllib.request.urlopen(requete, timeout=10) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
@@ -55,7 +56,7 @@ CONNUES = {
     ("outils", "modeles"), ("agents-cli",), ("appairage",), ("terminal",), ("terminal", "sortie"),
     # Tranche 2b du carnet bornes : le réglage des bornes de sortie.
     ("bornes",),
-    ("chantiers",), ("chantiers", "carnet"), ("equipes",), ("fournisseurs",), ("sessions",), ("voix",),
+    ("chantiers",), ("chantiers", "carnet"), ("fournisseurs",), ("sessions",), ("voix",),
     ("voix", "reglages"),
     ("coffre", "recherche"),
     ("demandes",),
@@ -69,6 +70,12 @@ CONNUES = {
     ("tests", "passer"),
     # Les modèles favoris (versions d'agent M2a, 2026-12-09) : la liste courte du « + ».
     ("favoris",),
+    # O1 (US-111) : la configuration d'un projet ; sans projet, 404 qui le dit.
+    ("projets", "configuration"),
+    # O4a (US-123) : l'interrupteur de l'orchestration.
+    ("orchestration",),
+    # O4b (US-116) : son modèle et son journal.
+    ("orchestrateur",),
 }
 #: Les statuts mesurés avant le découpage, sur ce coffre de test : 400 quand
 #: un paramètre manque, 404 pour le terminal éteint, 200 sinon. Un corps qui
@@ -76,6 +83,7 @@ CONNUES = {
 STATUTS = {r: 200 for r in CONNUES}
 STATUTS.update({("coffre", "fichier"): 400, ("outils", "modeles"): 400, ("versions", "mcp"): 400, ("terminal",): 404,
                 ("terminal", "sortie"): 404, ("chantiers", "carnet"): 404,
+                ("projets", "configuration"): 404,
                 ("coffre", "recherche"): 400,
                 # Tranche U2 : un geste ne se fait jamais en GET.
                 ("mise-a-jour", "redemarrage"): 405,

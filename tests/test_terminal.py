@@ -73,6 +73,25 @@ def attendre_texte(term, depuis, attendu, delai=10.0):
     return morceaux, curseur
 
 
+def attendre_reponse(term, depuis, attendu, delai=10.0):
+    """Comme `attendre_texte`, mais jusqu'à l'invite qui suit la réponse.
+
+    Le pseudo-terminal écho la frappe, et l'invite arrive après la réponse :
+    s'arrêter plus tôt laisse des octets en route, que la lecture suivante
+    ramasse (CI du 2026-12-22)."""
+    fin = time.time() + delai
+    morceaux, curseur = b"", depuis
+    while time.time() < fin:
+        tranche = term.lire(curseur)
+        morceaux += tranche.octets
+        curseur = tranche.curseur
+        _, vu, apres = morceaux.partition(attendu + b"\r\n")
+        if vu and (b"$ " in apres or b"# " in apres):
+            break
+        time.sleep(0.02)
+    return morceaux, curseur
+
+
 def attendre_perdu(term, depuis, delai=10.0):
     """Attend qu'un lecteur resté à `depuis` soit dit **en retard**.
 
@@ -134,8 +153,9 @@ def main():
     try:
         # -- 1. le shell répond -------------------------------------------
         term = ouvrir()
-        term.ecrire(b"echo marque-bleue\n")
-        sortie, curseur = attendre_texte(term, 0, b"marque-bleue")
+        # La frappe ne contient pas « marque-bleue » : seule la réponse le dit.
+        term.ecrire(b"printf 'marque-%s\\n' bleue\n")
+        sortie, curseur = attendre_reponse(term, 0, b"marque-bleue")
         verifier(
             "un vrai shell rend ce qu'on lui demande de dire",
             b"marque-bleue" in sortie,

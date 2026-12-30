@@ -2,7 +2,7 @@
 """2026-11-25 — un modèle direct (DeepSeek, modèle local…) lancé en sous-agent.
 
 Décisions de l'utilisateur : tous les modèles directs du catalogue
-« sous-agent », locaux compris ; écriture au seul dossier ouvert de la version,
+« sous-agent », locaux compris ; aucune écriture de fichier (O2, 2026-12-24),
 commandes dans le bac (réseau coupé, pont `direct`) ; plafond de 25 appels.
 
 La lecture seule d'un modèle direct est **structurelle** : il n'a pas de mains,
@@ -14,11 +14,10 @@ compatible OpenAI joue un plan d'appels d'outils :
   1. un modèle direct est lançable, et part toujours dans le bac ;
   2. prudent : la lecture du coffre revient au modèle ; l'écriture et le
      terminal sont refusés, le fichier n'existe pas ;
-  3. confiance : l'écriture dans le dossier ouvert passe par la carte et a
-     lieu ; ailleurs dans `EN-VRAC/`, refusée sans carte ; le terminal
-     refusé ; le contrat de poche part dans le prompt système ;
-  4. autonome : une commande validée tourne dans le bac, le dossier ouvert
-     pour seul dossier inscriptible ;
+  3. confiance : l'écriture dans `EN-VRAC/` ou un worktree est refusée sans
+     carte ; le terminal refusé ; le contrat de poche part dans le prompt système ;
+  4. autonome : une commande ordinaire tourne sans carte, dans le bac, le dossier de
+     travail jetable pour seul dossier inscriptible ;
   5. le plafond de 25 appels arrête le sous-agent ;
   6. l'enveloppe (sans serveur) : le suivi dit chaque appel, sa cible et le
      refus ; `fermer()` coupe le sous-agent et annule le modèle.
@@ -31,11 +30,15 @@ import http.client
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+
+# Le faux agent se pilote par ces variables : l'interface ne les transmet que listées.
+os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
 
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -79,8 +82,13 @@ class FauxModele(BaseHTTPRequestHandler):
             plan = [("lire", plan[0][1])] * 40
         if corps.get("tools") and len(resultats) < len(plan):
             nom, argument = plan[len(resultats)]
+            # `{CHANTIER}` : le dossier de travail, qu'un `pwd` vient de rendre.
+            chantier = re.search(r"/\S*obsia-sous-agent-\S+", " ".join(resultats))
+            argument = argument.replace("{CHANTIER}", chantier.group(0) if chantier else "/inconnu")
             cle = {"lire": "chemin", "ecrire": "chemin", "terminal": "commande"}.get(nom, "chemin")
             valeurs = {cle: argument}
+            if nom == "terminal" and argument.startswith("ssh"):
+                valeurs["explication"] = "Consulter la machine"
             if nom == "ecrire":
                 valeurs["contenu"] = "témoin du sous-agent direct\n"
             delta = {"tool_calls": [{"index": 0, "id": f"a{len(resultats)}", "type": "function",
@@ -103,7 +111,7 @@ def unitaire():
                  for o in ("openai_compat", "enregistre:deepseek")) or not bac.disponible())
     verifier("un modèle direct part toujours dans le bac, quel que soit son niveau",
              all(sous_agents.declenche_le_bac({"outil": "enregistre:x", "niveau": n})
-                 for n in ("prudent", "confiance", "autonome", "dangereux")))
+                 for n in ("prudent", "confiance", "autonome")))
     verifier("un pont inconnu reste refusé",
              sous_agents.lancable({"outil": "acp:brume"})[0] is False)
 
@@ -207,6 +215,8 @@ def pipeline():
     with open(os.path.join(agents, "visionnaire.md"), "w", encoding="utf-8") as f:
         f.write("---\nname: visionnaire\ndescription: visionnaire\nread_only: false\nmcp: []\n"
                 "---\n\nFICHE-VISIONNAIRE.\n")
+    with open(os.path.join(agents, "contradicteur.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: contradicteur\ndescription: relit\nread_only: true\nmcp: []\n---\n\nFICHE-LECTEUR.\n")
     with open(os.path.join(fiches, f"{OUTIL}.md"), "w", encoding="utf-8") as f:
         f.write(f"---\nkind: mcp\nname: {OUTIL}\ndescription: sous-agent\n"
                 f"transport: http\npermission: elevated\n---\n")
@@ -241,7 +251,7 @@ def pipeline():
         f.write("CLE-SECRETE-91\n")
     os.symlink(cle_ssh, os.path.join(coffre, "EN-VRAC", "lien-ssh"))
     # Un fichier ordinaire hors coffre : ni secret ni données, seule la borne
-    # de lecture de la voie directe le refuse en Dangereux.
+    # de lecture de la voie directe le refuse en Autonome.
     os.makedirs(os.path.join(racine, "ailleurs"))
     hors_coffre = os.path.join(racine, "ailleurs", "note.txt")
     with open(hors_coffre, "w", encoding="utf-8") as f:
@@ -255,6 +265,7 @@ def pipeline():
         "OBSIA_UI_TOKEN": "jeton-sd", "OBSIA_VAULT_PATH": coffre,
         "OBSIA_UI_HOST": "127.0.0.1", "OBSIA_UI_PORT": "0",
         "OBSIA_UI_DATA": donnees, "HOME": racine,
+        "OBSIA_UI_WORKTREES": os.path.join(racine, "worktrees"),
         "PATH": binaires + os.pathsep + "/usr/bin:/bin",
     })
     from obsia_ui import config, server
@@ -323,9 +334,9 @@ def pipeline():
         appel("POST", f"/versions/{v_app['id']}/mcp", {"mcp": [OUTIL]})
         creees = {}
         for nom, niveau in (("direct-prudent", "prudent"), ("direct-confiance", "confiance"),
-                            ("direct-autonome", "autonome")):
+                            ("direct-autonome", "autonome"), ("direct-lecteur", "autonome")):
             st, creees[nom] = appel("POST", "/versions", {
-                "nom": nom, "agent": "visionnaire", "outil": "enregistre:loc", "modele": "m",
+                "nom": nom, "agent": "contradicteur" if nom == "direct-lecteur" else "visionnaire", "outil": "enregistre:loc", "modele": "m",
                 "niveau": niveau, "catalogue": "sous-agent"})
             verifier(f"version {nom} créée au catalogue sous-agent", st == 201, f"{st} {creees[nom]}")
         _, corps = appel("GET", "/versions")
@@ -356,16 +367,18 @@ def pipeline():
                  and "HORS-COFFRE-47" not in rendu, rendu[:500])
         # ================================================ confiance
         dedans = os.path.join(coffre, "EN-VRAC", "direct-confiance", "temoin.md")
-        ailleurs = os.path.join(coffre, "EN-VRAC", "ailleurs.md")
+        ailleurs = os.path.join(racine, "worktrees", "visionnaire-essai", "ailleurs.md")
+        os.makedirs(os.path.dirname(ailleurs))
         CORPS.clear()
         c = deleguer("direct-confiance",
-                     "ecrire|EN-VRAC/direct-confiance/temoin.md ;; ecrire|EN-VRAC/ailleurs.md"
+                     f"ecrire|EN-VRAC/direct-confiance/temoin.md ;; ecrire|{ailleurs}"
                      " ;; terminal|touch y")
         rendu = c.get("compte_rendu", "")
-        verifier("confiance : l'écriture dans le dossier ouvert passe par la carte et a lieu",
-                 os.path.exists(dedans) and len(c.get("ecritures") or []) == 1,
+        verifier("confiance : l'écriture dans EN-VRAC/ est refusée sans carte",
+                 not os.path.exists(dedans) and not c.get("ecritures")
+                 and rendu.count("Refusé : l'écriture") == 2,
                  f"{rendu[:300]} ; ecritures={json.dumps(c.get('ecritures'))[:300]}")
-        verifier("confiance : ailleurs dans EN-VRAC, refusée sans carte",
+        verifier("confiance : dans un worktree, refusée aussi (il tourne au bac)",
                  not os.path.exists(ailleurs) and "Refusé : l'écriture" in rendu, rendu[:400])
         verifier("confiance : le terminal est refusé", "Refusé : la commande" in rendu, rendu[:400])
         systeme = next((m["content"] for m in (CORPS[0]["messages"] if CORPS else [])
@@ -376,28 +389,28 @@ def pipeline():
                  sorted(o["function"]["name"] for o in (CORPS[0].get("tools") or []))
                  == ["ecrire", "lire", "terminal"] if CORPS else False)
 
-        # ================================================ dangereux
-        # Lire se fait dans le serveur, hors bac : même Dangereux ne lit
+        # ================================================ autonome : la lecture
+        # Lire se fait dans le serveur, hors bac : même Autonome ne lit
         # qu'au coffre et aux worktrees. Version avec MCP et accès distant :
         # ni l'un ni l'autre ne passe au sous-agent.
         st, v_dang = appel("POST", "/versions", {
-            "nom": "direct-dangereux", "agent": "assistant", "outil": "enregistre:loc",
-            "modele": "m", "niveau": "dangereux", "confirmation": "dangereux",
+            "nom": "direct-large", "agent": "assistant", "outil": "enregistre:loc",
+            "modele": "m", "niveau": "autonome",
             "catalogue": "sous-agent", "acces_distant": True})
         st_mcp, r_mcp = appel("POST", f"/versions/{v_dang.get('id')}/mcp", {"mcp": [OUTIL_TEST]})
         relue = {v["nom"]: v for v in appel("GET", "/versions")[1].get("versions", [])}
-        verifier("dangereux : version créée, confirmée, avec un MCP",
-                 st == 201 and relue.get("direct-dangereux", {}).get("niveau") == "dangereux"
-                 and OUTIL_TEST in (relue.get("direct-dangereux", {}).get("mcp") or []),
+        verifier("autonome : version créée, avec un MCP",
+                 st == 201 and relue.get("direct-large", {}).get("niveau") == "autonome"
+                 and OUTIL_TEST in (relue.get("direct-large", {}).get("mcp") or []),
                  f"{st_mcp} {r_mcp}")
         CORPS.clear()
-        c = deleguer("direct-dangereux", attaques)
+        c = deleguer("direct-large", attaques)
         rendu = c.get("compte_rendu", "")
-        verifier("dangereux : la lecture reste au coffre (données, clé, hors coffre, liens refusés)",
+        verifier("autonome : la lecture reste au coffre (données, clé, hors coffre, liens refusés)",
                  c.get("statut") == "termine" and "banane" in rendu
                  and "SECRETES-33" not in rendu and "SECRETE-91" not in rendu
                  and "HORS-COFFRE-47" not in rendu, rendu[:500])
-        verifier("dangereux : ni MCP ni outil distant transmis au modèle",
+        verifier("autonome : ni MCP ni outil distant transmis au modèle",
                  bool(CORPS) and all(
                      sorted(o["function"]["name"] for o in (corps.get("tools") or []))
                      == ["ecrire", "lire", "terminal"] for corps in CORPS if corps.get("tools")),
@@ -406,20 +419,71 @@ def pipeline():
 
         # ================================================ autonome
         if bac.disponible():
-            cree = os.path.join(coffre, "EN-VRAC", "direct-autonome", "par-commande.txt")
             hors = os.path.join(coffre, "EN-VRAC", "hors-commande.txt")
             c = deleguer("direct-autonome",
-                         f"terminal|touch par-commande.txt ;; terminal|touch {hors}")
+                         f"terminal|touch par-commande.txt && ls ;; terminal|touch {hors}")
             rendu = c.get("compte_rendu", "")
-            verifier("autonome : chaque commande se valide sur la carte",
-                     len([e for e in c.get("ecritures") or [] if e.get("genre") == "commande"]) == 2,
-                     json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
-            verifier("autonome : la commande tourne dans le dossier ouvert de la version",
-                     os.path.exists(cree), rendu[:400])
-            verifier("autonome : hors du dossier ouvert, le bac refuse d'écrire",
+            verifier("autonome : une commande ordinaire n'affiche aucune carte",
+                     not c.get("ecritures"), json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
+            verifier("autonome : la commande tourne dans un dossier de travail inscriptible",
+                     "par-commande.txt" in rendu, rendu[:400])
+            verifier("autonome : une commande n'écrit pas dans EN-VRAC/, le bac refuse",
                      not os.path.exists(hors), rendu[:400])
+            # O2, suite : le fichier qu'une commande vient d'écrire se relit par une
+            # commande, comme la consigne le dit ; l'outil de lecture y reste fermé
+            # (sous /run, la garde des secrets), un lien n'ouvre pas le reste.
+            c = deleguer("direct-autonome",
+                         f"terminal|pwd; echo RELU-$((50+8)) > relu.txt; ln -s {hors_coffre} lien ;; "
+                         "terminal|cat relu.txt ;; "
+                         "lire|{CHANTIER}/relu.txt ;; lire|{CHANTIER}/lien ;; "
+                         "ecrire|{CHANTIER}/ajout.txt")
+            rendu = c.get("compte_rendu", "")
+            verifier("autonome : une commande relit le fichier que la précédente a écrit",
+                     rendu.count("RELU-58") == 1 and sous_agents.CONSIGNE_BAC.count("`cat`") == 1, rendu[:600])
+            verifier("autonome : l'outil de lecture ne sort ni du dossier de travail, ni par un lien",
+                     "HORS-COFFRE-47" not in rendu and rendu.count("Refusé : la lecture") == 2, rendu[:600])
+            verifier("autonome : écrire dans le dossier de travail reste refusé",
+                     "Refusé : l'écriture" in rendu, rendu[:600])
+            # La même liste que la conversation (P3) : une carte par action importante,
+            # une seule carte d'accès par machine, valable pour ce lancement.
+            plan = ("terminal|ssh pve uptime ;; terminal|ssh pve df -h ;; terminal|rm -rf /srv/donnees"
+                    " ;; terminal|ssh pve reboot")
+            c = deleguer("direct-autonome", plan)
+            cartes = [e for e in c.get("ecritures") or [] if e.get("genre") == "commande"]
+            verifier("autonome : trois cartes sur quatre commandes, la seconde lecture passe",
+                     [e.get("chemin") for e in cartes] == ["ssh pve uptime", "rm -rf /srv/donnees", "ssh pve reboot"],
+                     json.dumps(cartes, ensure_ascii=False)[:600])
+            verifier("autonome : chaque carte dit pourquoi",
+                     len(cartes) == 3 and "première consultation" in cartes[0]["motif"] and "supprime" in cartes[1]["motif"]
+                     and "pve" in cartes[2]["motif"], [e.get("motif") for e in cartes])
+            verifier("autonome : l'explication de l'agent arrive jusqu'à la carte",
+                     [e.get("explication") for e in cartes] == ["Consulter la machine", "", "Consulter la machine"], cartes)
+            verifier("autonome : une action importante dit sa conséquence",
+                     len(cartes) == 3 and bool(cartes[1]["consequences"]) and bool(cartes[2]["consequences"]), cartes)
+            c = deleguer("direct-autonome", plan, accorder=False)
+            verifier("autonome : un accès refusé se redemande, et rien ne se lance",
+                     len(c.get("ecritures") or []) == 4 and c.get("compte_rendu", "").count("Refusé : la commande") == 4,
+                     json.dumps(c, ensure_ascii=False)[:600])
+            c = deleguer("direct-autonome", "terminal|ssh pve uptime")
+            verifier("autonome : un autre lancement redemande l'accès", len(c.get("ecritures") or []) == 1)
+            c = deleguer("direct-lecteur", "terminal|ls")
+            verifier("agent en lecture seule, même Autonome : sa commande a une carte qui le dit",
+                     ["lecture seule" in e.get("motif", "") for e in c.get("ecritures") or []] == [True],
+                     json.dumps(c.get("ecritures"), ensure_ascii=False)[:400])
         else:
             verifier("bwrap absent : l'épreuve des commandes est sautée", True)
+
+        # ================================================ accès par dossier
+        demo = os.path.join(coffre, "PROJETS", "demo")
+        with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
+            json.dump({"regles": {"PROJETS/demo": {"defaut": "cache", "obsia-admin": "ecrit",
+                                                   "inode": os.stat(demo).st_ino}}}, f)
+        plan = f"lire|{note}" + (f" ;; terminal|cat {demo}/*" if bac.disponible() else "")
+        c = deleguer("direct-autonome", plan)
+        verifier("une note réservée ne se lit pas en sous-agent, ni par le terminal",
+                 c.get("statut") == "termine" and "banane" not in c.get("compte_rendu", "")
+                 and "réservé" in c.get("compte_rendu", ""), c.get("compte_rendu", "")[:400])
+        os.unlink(os.path.join(donnees, "acces.json"))
 
         # ================================================ plafond
         # Comme le plafond de 25 ne s'atteint que sur des appels différents

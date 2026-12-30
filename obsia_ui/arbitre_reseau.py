@@ -3,19 +3,17 @@
 
 Le relais connaît une identité « session/agent » par la socket qui reçoit la
 connexion ; quand la destination n'est pas dans la liste du pont, il demande
-ici. Le verdict suit le niveau de la conversation (décision de l'utilisateur,
-2026-11-26) :
+ici. Le verdict suit le niveau de la conversation (décisions de l'utilisateur,
+2026-11-26 ; plus aucun accord d'office depuis le 2026-12-27) :
 
-- Dangereux : accordé, consigné par le relais ;
-- Autonome sous le cran « sorties assumées » : accordé (D4 bis) ;
 - Confiance et Autonome : une **carte réseau** posée à la personne (tranche 3,
   D3-D5) — le relais répond aussitôt 403 « carte posée » ; l'accord « une
   fois » vaut ce tour et le suivant, 30 minutes au plus ;
 - Prudent : refusé, avec une raison que le modèle lit ;
 - un sous-agent (`sa-…`, T4, D9) : le verdict suit **son** niveau, inscrit
   au magasin à son lancement — Prudent refusé, Confiance et Autonome une
-  carte dans la conversation parente, Dangereux accordé ; une identité sa-
-  inconnue du magasin, ou le pont `admin`, est refusée.
+  carte dans la conversation parente ; une identité sa- inconnue
+  du magasin, ou le pont `admin`, est refusée.
 
 Le verdict ne bloque jamais : il rend tout de suite (D3).
 """
@@ -23,8 +21,6 @@ from __future__ import annotations
 
 import re
 from typing import Callable
-
-from . import niveaux
 
 ACCORDE, REFUSE, CARTE_POSEE = "accorde", "refuse", "carte_posee"
 
@@ -98,8 +94,6 @@ def _sous_agent(magasin, qui: str, id_session: str, agent: str, pont: str,
     if session is None:
         return REFUSE, "conversation inconnue de l'interface"
     niveau = inscrit.get("niveau", "prudent")
-    if niveau == "dangereux":
-        return ACCORDE, ""
     if niveau in NIVEAUX_A_CARTE and hasattr(magasin, "carte_reseau"):
         return _par_carte(magasin, session, agent, pont, hote, port,
                           nom=inscrit.get("nom") or agent)
@@ -116,11 +110,6 @@ def fabriquer(magasin) -> Callable[[str, str, str, int], tuple[str, str]]:
         if session is None:
             return REFUSE, "conversation inconnue de l'interface"
         niveau = getattr(session, "niveau", "prudent")
-        if niveau == "dangereux":
-            return ACCORDE, ""
-        if niveau == "autonome" and niveaux.sorties_assumees_en_vigueur(
-                getattr(session, "sorties_assumees", "")):
-            return ACCORDE, ""
         if niveau in NIVEAUX_A_CARTE and hasattr(magasin, "carte_reseau"):
             return _par_carte(magasin, session, agent, pont, hote, port)
         return REFUSE, (f"hors de la liste blanche du pont « {pont} », et le niveau « {niveau} » "

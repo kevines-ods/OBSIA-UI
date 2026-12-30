@@ -133,6 +133,88 @@ def carnets_en_cours(chemin_coffre: str) -> list[Chantier]:
     return trouves
 
 
+#: Les dossiers de `PROJETS/` qui sont des registres, pas des projets (contrat
+#: §7.3) : on n'y ouvre pas de conversation.
+REGISTRES = frozenset({"tâches-planifiées", "skills-personnels"})
+
+
+def projets(chemin_coffre: str) -> list[str]:
+    """Les projets du coffre : les dossiers de premier niveau de `PROJETS/`,
+    par leur nom — sans fichier, dossier caché ou en `_`, ni registre (M5)."""
+    racine = os.path.join(chemin_coffre, DOSSIER_PROJETS)
+    try:
+        noms = os.listdir(racine)
+    except OSError:
+        return []
+    return sorted(
+        (n for n in noms
+         if not n.startswith((".", "_")) and n not in REGISTRES
+         and os.path.isdir(os.path.join(racine, n))),
+        key=str.casefold,
+    )
+
+
+def projet_du_carnet(carnet: str) -> str:
+    """Le projet de premier niveau d'un carnet (chemin relatif au coffre)."""
+    morceaux = carnet.replace(os.sep, "/").split("/")
+    return morceaux[1] if len(morceaux) > 2 and morceaux[0] == DOSSIER_PROJETS else ""
+
+
+def projets_en_attente(chemin_coffre: str, tous: list[Chantier] | None = None) -> list[str]:
+    """US-106 (M5) : les projets sans aucun carnet en cours, par leur nom."""
+    if tous is None:
+        tous = carnets_en_cours(chemin_coffre)
+    ouverts = {projet_du_carnet(c.carnet) for c in tous}
+    return [n for n in projets(chemin_coffre) if n not in ouverts]
+
+
+#: Le statut d'un carnet clos (§6), et le dossier où un carnet clos se gèle.
+STATUT_CLOS = "clos"
+DOSSIER_MEMOIRES = "MEMOIRES"
+
+
+def _statut(chemin_carnet: str) -> str:
+    try:
+        with open(chemin_carnet, "r", encoding="utf-8") as f:
+            entete, _ = vault.lire_frontmatter(f.read())
+    except (OSError, ValueError):
+        return ""
+    return str(entete.get("statut", "")).strip()
+
+
+def carnets_clos(chemin_coffre: str, carnets) -> set[str]:
+    """M6 (US-107) : ceux de ces carnets (chemins relatifs au coffre) qui sont
+    clos — à leur place, ou gelés sous `MEMOIRES/`, où ils se retrouvent par
+    leur nom, unique dans le coffre (§6).
+
+    Rien ne se devine : un carnet introuvable, un statut autre que `clos` ou un
+    nom trouvé deux fois sous `MEMOIRES/` ne sont pas clos.
+    """
+    racine = os.path.realpath(chemin_coffre)
+    clos: set[str] = set()
+    absents: dict[str, list[str]] = {}
+    for carnet in set(carnets):
+        chemin = os.path.realpath(os.path.join(racine, carnet))
+        if not chemin.startswith(racine + os.sep):
+            continue
+        if os.path.isfile(chemin):
+            if _statut(chemin) == STATUT_CLOS:
+                clos.add(carnet)
+        else:
+            absents.setdefault(os.path.basename(chemin), []).append(carnet)
+    if not absents:
+        return clos
+    trouves: dict[str, list[str]] = {}
+    for dossier, _, fichiers in os.walk(os.path.join(racine, DOSSIER_MEMOIRES)):
+        for nom in fichiers:
+            if nom in absents:
+                trouves.setdefault(nom, []).append(os.path.join(dossier, nom))
+    for nom, chemins in trouves.items():
+        if len(chemins) == 1 and _statut(chemins[0]) == STATUT_CLOS:
+            clos.update(absents[nom])
+    return clos
+
+
 def lister_chantiers(chemin_coffre: str, tous: list[Chantier] | None = None) -> list[Chantier]:
     """Les chantiers en cours du coffre, le plus récemment touché en premier.
 
@@ -313,6 +395,37 @@ def amorce(carnet: str, texte: str, resume: str = "") -> str:
     relire = "ce carnet et ce résumé" if resume else "ce carnet"
     lignes += ["", f"Relis {relire} toi-même avant d'agir : cet extrait ne le remplace pas."]
     return "\n".join(lignes)
+
+
+#: Ce que dit la reprise d'une conversation sans carnet lié (R1, US-96) : elle
+#: n'en devine aucun — l'agent cherche les siens (étape 0 du contrat).
+SANS_CARNET = ("Aucun carnet n'est lié à cette conversation : avant d'agir, cherche tes "
+               "carnets en cours (étape 0 du contrat) et propose de reprendre.")
+
+
+def carnet_de_relais(chemin_coffre: str, carnet: str) -> tuple[str, bool]:
+    """Le bloc « carnet » d'un relais (R1, US-96) et s'il porte un carnet en cours.
+
+    Le carnet est celui que la conversation porte déjà, relu maintenant — au
+    clic : son étape et son chemin, comme `amorce`. Sans carnet lié, la phrase
+    qui le dit. Un carnet lié qui n'est plus en cours (clos, déplacé) est
+    nommé, sans son étape : un état clos n'est plus celui du travail.
+    """
+    if not carnet:
+        return SANS_CARNET, False
+    trouve = resoudre(chemin_coffre, carnet)
+    texte = None
+    if trouve is not None:
+        try:
+            with open(os.path.join(chemin_coffre, trouve.carnet), "r", encoding="utf-8") as f:
+                texte = f.read()
+        except OSError:
+            texte = None
+    if trouve is None or texte is None:
+        return (f"Le carnet lié à cette conversation, `{carnet}`, n'est plus un carnet en cours "
+                "du coffre (clos, déplacé ou supprimé) : relis-le s'il existe, ou cherche tes "
+                "carnets en cours, avant d'agir."), False
+    return amorce(trouve.carnet, texte, resume_du_chantier(chemin_coffre, trouve)), True
 
 
 def chantier_courant(chemin_coffre: str) -> Chantier | None:

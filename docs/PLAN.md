@@ -1761,3 +1761,1016 @@ d'OBSIA admet deux déclarants (PR OBSIA #316, #317). Cadrage : US-135, US-136 e
 
 ### Journal
 
+## Chantier « quotas et relais » (planifié le 2026-12-16)
+
+Origine : limite de session claude du 2026-12-15 en séance ; reprise de la
+séance suivante sur 4 échanges de 98, sans le carnet. Cadrage : US-95 à US-99
+et « Quotas et relais » dans les décisions produit. Porte 3 franchie et
+découpage validé par Kev le 2026-12-16.
+
+### Décisions structurantes
+
+- **Le relais** : un geste de la personne sur un tour en erreur, à deux
+  issues — une autre version (le changement de version existant, voie
+  « continuer la conversation ») ou la même version dans une session d'agent
+  neuve. Le fil reste ; rien ne part sans clic.
+- **La reprise** : la transcription existante (même budget), suivie d'un bloc
+  « carnet » — chemin relatif au coffre, ligne « Étape en cours » relue au
+  moment du clic, consigne de lire le carnet avant de répondre — ou de la
+  phrase qui dit qu'aucun carnet n'est lié. Le carnet est celui que la
+  conversation porte déjà ; aucun autre n'est cherché.
+- **La limite** : un objet `{fournisseur, reprise: heure locale avec fuseau |
+  absente, texte brut}` lu dans le message d'erreur du tour ; seul le format
+  claude est reconnu. Une heure absente ne s'invente jamais.
+- **Le statut `limite`** d'un sous-agent : un statut final de plus, distinct
+  d'`erreur`, qui porte la même limite ; le réveil du délégant le reprend.
+
+### Tranches
+
+- R1 — la reprise nourrie au carnet. *Livre* : sur tout tour en erreur, les
+  deux boutons ; le clic relance avec la reprise complète. *Critères* : faux
+  claude en erreur → « autre version » et « même version » transmettent la
+  transcription, le chemin du carnet, son étape en cours (modifiée juste avant
+  le clic : la nouvelle, au mot près) et la consigne ; conversation sans
+  chantier → la phrase « aucun carnet lié », aucun chemin ; le fil n'est pas
+  vidé ; aucun relais sans clic. *Consomme* : la transcription et le
+  changement de version existants, le carnet lié à la session. *Produit* : le
+  geste de relais et la forme de la reprise. *Focus de revue* : carnet lié
+  disparu ou clos entre l'erreur et le clic (mauvaise entrée) ; carnet sans
+  ligne « Étape en cours » (vide) ; double clic sur le bouton (même geste deux
+  fois) ; un message envoyé pendant que le relais part (ordre). *Bloquée par* :
+  rien.
+- R2 — l'heure de reprise. *Livre* : la limite claude lue et affichée sur le
+  tour en erreur, « limite atteinte, reprise possible à <heure> ». *Critères* :
+  les trois messages réels relevés le 2026-12-16 donnent leur heure ; un
+  message inconnu, tronqué ou d'un autre fournisseur → texte brut, aucune
+  heure ; les boutons de R1 restent. *Consomme* : R1. *Produit* : l'objet
+  limite. *Focus de revue* : heure du lendemain (« resets 1am » après minuit)
+  ; fuseau absent ou autre que celui du serveur ; message très long
+  (extrême). *Bloquée par* : R1.
+- R3 — le sous-agent à sa limite. *Livre* : statut `limite` sur la carte, avec
+  l'heure, et relance d'un clic sur une autre version, même ticket ; le
+  délégant réveillé avec « limite, reprise à <heure> ». *Critères* : faux
+  sous-agent qui renvoie le message de limite → carte, relance, texte du
+  réveil ; un sous-agent en erreur ordinaire reste `erreur` ; la relance
+  compte comme un nouveau sous-agent pour les cartes et les réveils.
+  *Consomme* : l'objet limite (R2). *Produit* : le statut `limite`.
+  *Focus de revue* : relance pendant que le délégant est réveillé (ordre) ;
+  deux relances du même ticket (même geste deux fois) ; version de relance
+  indisponible (mauvaise entrée). *Bloquée par* : R2.
+
+**Épreuve de clôture** : la prochaine vraie limite, relayée d'un clic ; on lit
+ensemble ce que l'agent a reçu. Le chantier se clôt après elle.
+
+### Journal
+
+- 2026-12-16 · R1 · tests rouges (`test_relais_au_carnet`, `test_relais_page`) puis serveur et écran ; mutations prises, sauf la garde US-87 (équivalente : le relais prime déjà) · revue demandée
+- 2026-12-17 · R1 · relecture du contradicteur : impasse après un relais qui échoue (un relais se remplace désormais, transcription reprise du même point), tour visé vérifié au serveur (dernier, en erreur), reprise gardée dans l'historique d'un modèle direct, texte du relais hors de l'état envoyé à la page, garde US-87 morte retirée · tests rouges puis verts, 4 mutations prises
+- 2026-12-17 · R2 · `obsia_ui/limites.py` (claude seul, phrase et suite bornées), `limite` posée par `terminer_tour`, ligne d'écran hors du pli · tests rouges (module absent ; page sans ligne) puis verts ; 4 mutations prises (lendemain, magasin, chemin « erreur seule », échappement) · deux messages réels sur trois retrouvés dans les données, même format
+- 2026-12-17 · R3 · statut `limite` (`limite_de_la_carte`, lu par l'outil de la version), réveil « limite, reprise à … », route `…/sous-agent/<carte>/relance` : tour d'affichage au nom de la personne, carte neuve reconstruite depuis l'ancienne et validée par le clic (relance possible après un redémarrage), marque `relancee` posée sous verrou et gardée si le pupitre republie · tests rouges puis verts ; 6 mutations prises
+
+### Hors périmètre
+
+- Lecteurs de limite pour vibe, opencode et les autres fournisseurs, et du
+  contexte plein des modèles locaux (après capture réelle) ; jauge préventive
+  des quotas ; sous-agents sans carte en Dangereux (chantier suivant) ;
+  réinitialisation du contexte (US-27), qui ne change pas.
+
+## Chantier « le menu Conversations » (planifié le 2026-12-19)
+
+Origine : retours d'usage du 2026-12-19 (symboles d'état, titres trop petits,
+projets sans carnet ouvert absents du menu), joints au principe « une
+conversation par chantier » du 2026-12-18. Cadrage : US-100 à US-108 et « Le
+menu Conversations » dans les décisions produit. Porte 3 franchie et
+découpage validé par Kev le 2026-12-19 ; contrôle de cap du `visionnaire` :
+rapproche.
+
+### Décisions structurantes
+
+- **L'unité est le carnet** : une conversation porte au plus un carnet, un
+  carnet en cours au plus une conversation. Le dossier du projet n'est que le
+  regroupement du menu.
+- **L'état d'une conversation** : une valeur parmi `attend`, `echec`,
+  `travaille`, `nouvelle`, `repos`, dans cet ordre de priorité, calculée par le
+  serveur et rendue avec la liste des conversations. La page ne la déduit
+  jamais elle-même.
+- **Le « lu »** : le dernier tour fini qu'un écran visible a montré, retenu
+  au serveur et commun à tous les appareils ; `nouvelle` = le dernier tour fini
+  n'est pas celui-là. Un tour plutôt qu'un instant (M2) : ni l'horloge d'un
+  appareil ni l'ordre d'arrivée de deux ouvertures ne le trompent, et un écran
+  en retard ne le fait pas reculer. Un échec lu ne s'affiche plus.
+- **Le rattachement** : posé par le serveur à la fin d'un tour, pour une
+  conversation sans carnet, sur un carnet en cours apparu pendant ce tour et
+  que le coffre attribue à l'agent de la conversation ; jamais deviné hors de
+  ces conditions.
+- **Les sections**, dans l'ordre : « Sessions », « Chantiers en cours »,
+  « Projets en attente » (repliée), « Conversations closes » (repliée).
+
+### Tranches
+
+- A — l'aperçu. *Livre* : une maquette statique des titres, des quatre
+  symboles et du menu restructuré, vue par Kev au bureau et au téléphone.
+  *Critères* : Kev a vu l'aperçu affiché, pas sa description ; ses retours
+  sont tranchés. *Produit* : la hiérarchie typographique et la forme des
+  symboles. *Bloquée par* : rien. Aucun code du produit.
+- M1 — les titres. *Livre* : la hiérarchie de l'aperçu dans le module
+  (US-100) et l'ordre des sections (US-108). *Critères* : test de page —
+  taille calculée des titres > noms > horodatages, au bureau et au
+  téléphone ; ordre des sections. *Consomme* : A. *Focus de revue* : panneau
+  rétracté ; thème clair et sombre ; section vide. *Bloquée par* : A.
+- M1b — l'aperçu, suite (ajoutée après la mise en service de M1, retour de
+  Kev). *Livre* : US-109. *Critères* : test de page, bureau et téléphone —
+  titre du module en Space Grotesk 700, couleur du texte, sans capitales, plus
+  grand que les titres de section ; horodatage de chaque session, mono, plus
+  petit que le nom ; nom long à la ligne, sans débordement ; début de
+  l'horodatage aligné sur le nom (±1 px). *Bloquée par* : M1. La largeur du
+  panneau n'en est pas : elle vient de la disposition choisie.
+- M2 — les états. *Livre* : le symbole de chaque conversation et celui,
+  agrégé, de la ligne d'un chantier (US-101 à US-103). *Critères* : faux
+  fournisseur — carte en attente → `attend` ; tour en erreur ou limite →
+  `echec` ; tour ou sous-agent en cours → `travaille` ; réponse non ouverte →
+  `nouvelle`, ouverte sur un autre client → disparue ; priorité respectée
+  quand plusieurs valent ; ligne de chantier = le plus urgent. *Consomme* : A.
+  *Produit* : l'état dans la liste des conversations et le « lu ».
+  *Focus de revue* : conversation jamais ouverte (vide) ; ouverture pendant
+  qu'un tour finit (ordre) ; deux appareils ouvrant ensemble (même geste deux
+  fois) ; redémarrage du service (le « lu » survit). *Bloquée par* : A.
+- M3 — une conversation par carnet. *Livre* : les carnets ouverts sous leur
+  projet, chacun avec sa conversation ; la redirection (US-104). *Critères* :
+  nouvelle conversation demandée sur un carnet qui en a une → la page ouvre
+  l'existante, rien n'est créé ; deux carnets d'un même projet → deux lignes
+  sous lui. *Consomme* : A ; la liste des chantiers par carnet. *Produit* :
+  l'unicité au serveur, sur laquelle M4 à M6 s'appuient. *Focus de revue* :
+  deux demandes simultanées sur le même carnet (même geste deux fois) ;
+  carnet clos entre l'affichage et le clic (mauvaise entrée). *Bloquée par* : A.
+- M4 — le rattachement automatique. *Livre* : US-105. *Critères* : faux
+  agent qui crée un carnet en cours pendant son tour → conversation
+  rattachée, ligne au fil, passage sous le chantier ; conversation déjà
+  rattachée → inchangée ; carnet créé par un autre agent ou hors du tour →
+  aucun rattachement. *Consomme* : M3. *Produit* : le rattachement après
+  coup. *Focus de revue* : deux carnets créés dans le même tour ; carnet créé
+  puis supprimé dans le tour ; deux conversations sans carnet du même agent
+  en parallèle (ordre) ; carnet illisible (mauvaise entrée). *Bloquée par* : M3.
+- M5 — les projets en attente. *Livre* : US-106. *Critères* : projet sans
+  carnet ouvert listé, replié par défaut ; clic → sous-menu agents → versions ;
+  conversation rattachée au projet, puis au carnet qu'elle crée (M4).
+  *Consomme* : M3, M4. *Focus de revue* : aucun projet en attente (vide) ;
+  projet renommé entre deux affichages ; dossier sans résumé. *Bloquée par* :
+  M3, M4.
+- M6 — les conversations closes. *Livre* : US-107. *Critères* : carnet
+  passé à `clos` → sa conversation quitte « Chantiers en cours » pour
+  « Conversations closes », relisible, supprimable, et l'on peut y écrire.
+  *Consomme* : M3. *Focus de revue* : carnet rouvert (retour dans les
+  chantiers) ; carnet déplacé vers les mémoires ; section vide. *Bloquée
+  par* : M3.
+- M7 — la page d'un projet en attente. *Livre* : US-125, et la garde du
+  téléphone. *Critères* : toucher un projet → sa page, l'agent puis la
+  version, même parcours au bureau ; « Changer » rend les agents ; une
+  version → une seule conversation, sur ce projet ; ‹ rend les conversations
+  au téléphone ; chaque écran ouvert à 390 px sur un coffre chargé, sans
+  élément replié affiché, texte écrasé, débordement ni cible sous 44 px.
+  *Consomme* : M5. *Produit* : la page où O1 pose les réglages du projet.
+  *Focus de revue* : aucune version (vide) ; double toucher ; projet renommé
+  entre deux affichages. *Bloquée par* : M5.
+
+### Journal
+
+- 2026-12-19 · plan · US-100 à US-108, décisions et tranches écrites · revue
+  du découpage faite avec Kev
+- 2026-12-19 · A · aperçu vu et validé par Kev ; légende et phrase d'en-tête de
+  l'aperçu hors produit · `0989248`, `558b5c8` (DESIGN)
+- 2026-12-19 · M1 · `test_titres_du_menu_page` rouge (titre .72rem Inter muted,
+  horodatage Inter) puis vert ; 3 mutations prises (taille, couleur, police de
+  l'horodatage) ; 6 suites voisines vertes, garde-plancher propre · `e6772b3`,
+  `8e92502` · ligne de `verifier.yml` à poser par Kev
+- 2026-12-19 · M1 · relecture du contradicteur : ses deux BLOQUANTS et son MOYEN
+  démentis par la mesure (nom 14,08 px < titre 15,2 px ; horodatage du chantier
+  déjà en mono), mais un défaut réel voisin trouvé en les vérifiant :
+  l'horodatage d'une conversation dépliée (16 px, couleur du texte) dépassait
+  son nom ; trait du titre contrôlé (FAIBLE retenu) · 5b rouge puis vert,
+  mutation prise · `5ca923c`
+- 2026-12-20 · M2 · `test_etats_des_conversations` (47 contrôles, faux
+  fournisseur, redémarrage) et `test_etats_du_menu_page` (Chromium, bureau et
+  téléphone) rouges puis verts ; 7 mutations prises (agrégat du chantier, lu à
+  l'ouverture, relecture des états, mouvement réduit, lu qui recule, priorité,
+  échec lu) ; « lu » = dernier tour montré plutôt qu'un instant · `2213262`,
+  `2fe62ed` · lignes de `verifier.yml` à poser par Kev
+- 2026-12-20 · M3 · `test_une_conversation_par_carnet` (10 cas : redirection
+  200 `existante`, équipe, huit demandes simultanées, carnet clos, redémarrage,
+  suppression) et `test_carnets_du_menu_page` (Chromium, bureau et téléphone)
+  rouges puis verts ; mutations prises (unicité, verrou de création — la
+  course élargie dans le test pour qu'il morde —, amorce sur l'existante,
+  « Sessions » par carnet) ; défaut réel trouvé : la redirection envoyait
+  l'amorce dans la conversation existante. Choix validés par Kev : icône
+  « lire le carnet » par ligne, projet non cliquable, équipe redirigée aussi.
+  Suites de l'ancien menu adaptées (US-85, US-86/87, injection T3, titres 5b,
+  états M2) · `07bb45e`, `36163ed`, `a85acff` · lignes de `verifier.yml` à
+  poser par Kev
+- 2026-12-20 · repli par projet (US-110, demandé par Kev après M3 en service :
+  les carnets rendraient le menu illisible) · `test_projets_deplies` (registre
+  au serveur, par projet, purgé des projets finis, redémarrage, registre
+  illisible) et `test_carnets_du_menu_page` (11, 12 : chevron, replié par
+  défaut, retenu entre bureau et téléphone) rouges puis verts ; 7 mutations
+  prises ; retrait des carnets recalé derrière le chevron (vu par
+  `test_pas_de_menu_des_conversations`) · `771a04e`, `d94d96b`, `b4bd6ac` ·
+  ligne de `verifier.yml` à poser par Kev
+- 2026-12-22 · M4 · `test_rattachement_automatique` (9 cas serveur sur un faux
+  fournisseur dont les « modèles » écrivent un carnet pendant leur tour, et le
+  scénario de page « rattachement ») rouge puis vert ; `obsia_ui/rattachement.py`
+  (carnets en cours relevés au départ du tour, comparés à la fin ; fenêtres des
+  tours pour les conversations simultanées), `MagasinDeSessions.rattacher` sous
+  le verrou de l'unicité, champ `rattachement` du tour, ligne au fil ; 6
+  mutations prises (agent, instantané, voisine, plusieurs carnets, les trois
+  gardes d'une rattachée ensemble, échappement) · `349e28b`, `689351a` ·
+  décision « ne se devine pas » prise seule, à valider par Kev ; ligne de
+  `verifier.yml` à poser par Kev
+- 2026-12-22 · M5 · `test_projets_en_attente` (serveur : liste, vide, création
+  par agent et par version, 5 refus, rattachement limité au projet ; page
+  Chromium `projets_en_attente.mjs`, bureau et téléphone) rouge puis vert ;
+  `chantiers.projets`/`projets_en_attente`, `projet` à `POST /sessions`,
+  fenêtre de M4 au projet, section repliée dans le menu ; 6 mutations prises
+  · `a84b597`, `b989b05` · ligne de `verifier.yml` à poser par Kev
+- 2026-12-23 · M6 · `test_conversations_closes` (serveur : `carnet_clos` à
+  sa place, rouvert, gelé sous `MEMOIRES/`, introuvable, `en attente`, nom
+  double, écrire dans une close ; page Chromium `conversations_closes.mjs`,
+  bureau et téléphone) rouge puis vert ; `chantiers.carnets_clos`, section
+  repliée en bas du menu ; 6 mutations prises · `83b7c8f`, `f4622b2` · ligne
+  de `verifier.yml` à poser par Kev
+- 2026-12-24 · M7 · retour de Kev : « Projets en attente » illisible au
+  téléphone ; maquette validée, même page au bureau. `test_projets_en_attente`
+  (page) et `test_ecrans_au_telephone` (18 écrans) rouges — la garde retrouve
+  le défaut de M5 — puis verts ; `projet.js`, sous-menu retiré du menu ·
+  ligne de `verifier.yml` à poser par Kev
+
+### Hors périmètre
+
+- Le menu de réglages propre à chaque conversation (chantier des sous-agents
+  sans carte en Dangereux) ; la liste des carnets clos dans le menu ; une
+  notification hors de l'interface pour l'état `attend`.
+
+## Tranche « la CI en parallèle » (planifiée le 2026-12-22)
+
+Origine : CI de ≈ 55 min attendue à chaque PR du menu Conversations (#350 à
+#354) ; batterie locale 4 à la fois en ≈ 8 min (2026-12-20). Validée par Kev
+le 2026-12-20 (principe) et le 2026-12-22 (critères).
+
+*Livre* : une CI d'environ 15 min. Aujourd'hui ≈ 250 suites enchaînées
+(≈ 28 min), puis `mesurer_couverture.py` qui les rejoue enchaînées (≈ 27 min),
+et deux exécutions par PR (`push` et `pull_request`).
+
+*Critères* :
+
+- [x] Les suites tournent 4 à la fois dans le job `verifier` ; les échecs
+  s'accumulent, chacun nommé avec sa sortie entière ; une suite qui pend est
+  coupée à `DELAI_SUITE` — éprouvé par `test_ci_accumule_les_echecs`, en
+  parallèle, avec une fausse suite rouge et une fausse suite qui pend.
+- [x] La couverture est un job à part, simultané aux suites, et mesure ses
+  scripts 4 à la fois ; son chiffre est celui de la mesure enchaînée, comparé
+  une fois sur `main`.
+- [x] `push` ne déclenche que sur `main` : une PR ne lance plus qu'une CI.
+- [x] `test_ci_accumule_les_echecs` et `test_sous_agent_a_sa_limite` vertes
+  trois fois de suite dans la batterie locale parallèle.
+- [x] La durée réelle de la CI est mesurée sur la PR et écrite ici. *Mesuré le
+  2026-12-22 sur la #355 (`e515080`) : 8 min 22 s de bout en bout — verifier
+  7 min 59 s, couverture 7 min 59 s — contre ≈ 55 min, et une seule CI par PR.*
+
+*Focus de revue* : deux suites qui partagent un fichier, un port ou un
+dossier (ordre) ; une suite qui pend pendant que les autres finissent ; sortie
+d'un échec mêlée à celle d'une autre suite.
+
+*Hors périmètre* : le chantier « l'agent réveillé par la CI » (C1 à C3) ; un
+cache ; le découpage en plusieurs machines. `.github/workflows/verifier.yml`
+est posé par Kev (l'interface en interdit l'écriture à l'agent).
+
+### Journal
+
+- 2026-12-22 · pas 1 · `lancer` en fond quand `PARALLELE` > 1 (plafond par
+  `wait -n`, sortie d'un bloc sous `flock`, échec noté avant la sortie, `bilan`
+  qui attend tout) ; `test_ci_accumule_les_echecs` rouge puis vert hors
+  workflow, 4 mutations prises ; XDG « réel » de la suite rendu privé (le
+  partagé se remplissait des suites voisines) · `506d903`, `2cbf431` · auto-revue
+- 2026-12-22 · pas 2 · `mesurer_couverture.py --parallele N` ; 4 contrôles
+  dans `test_plancher_couverture`, rouges puis verts, 3 mutations prises ·
+  `65b3572` · auto-revue
+- 2026-12-22 · pas 3 · `test_sous_agent_a_sa_limite` R6 (1 sur 24 sous
+  charge) : **défaut réel**, la relance marquait la carte tranchée après l'avoir
+  validée, et un sous-agent rapide butait sur le plafond des réveils ; course
+  rendue certaine dans le test (rouge 3/3), carte tranchée avant de partir
+  (vert 3/3) · `33bd327` · découverte : même ordre au clic « valider » d'une
+  carte (`_post_sous_agent`), hors tranche
+- 2026-12-22 · pas 4 · batterie complète par `lancer`, PARALLELE=4 : 250/251
+  en 456 s, seule `test_ci_accumule_les_echecs` sur ses 4 contrôles du
+  workflow ; couverture `--parallele 4` (clone avec le workflow posé) : 93,2 %
+  (11558/12403) en 493 s · README
+- 2026-12-22 · pas 5 · couverture enchaînée sur le même clone : 93,2 %
+  (11562/12403) en 1867 s, contre 11558 en parallèle — même pourcentage, écart
+  de 4 lignes du même ordre que celui d'un passage à l'autre (README) ;
+  `verifier.yml` posé par Kev (`push` sur `main`, `PARALLELE: 4`, job
+  `couverture`), identique à l'essai ; les trois suites qui le lisent vertes
+- 2026-12-22 · pas 6 · PR #355, CI 1 : verifier 7 min 16 s vert, couverture
+  rouge (`agents.mjs`, 1,5 s fixes après la navigation, menu vide) et nommée
+  « 4 » (étiquette = dernier mot) ; CI 2 : couverture verte 7 min 52 s,
+  verifier rouge (`test_tableaux_markdown`, 2,5 s fixes, script de la page pas
+  encore exécuté). Correctifs : étiquette = dernier mot à chemin (test rouge
+  puis vert) ; `s("Page.navigate")` de `chromium.mjs` attend `readyState`
+  complete, éprouvé par `test_chromium_attend_la_page` (script servi en 3 s,
+  rouge puis vert) · `4f261ae`, `5cecbe8`, `ed5b42b` · ligne de `verifier.yml`
+  à poser par Kev
+- 2026-12-22 · pas 7 · ligne posée par Kev ; CI 3 de la #355 verte : 8 min
+  22 s (verifier et couverture 7 min 59 s chacun) ; batteries locales 2 et 3 à
+  251/251 · `e515080` · critères cochés
+
+## Tranche « le clic tranche la carte avant d'agir » (planifiée le 2026-12-22)
+
+Origine : découverte de la tranche « la CI en parallèle » — la relance d'un
+sous-agent marquait sa carte tranchée après l'avoir validée ; le clic sur une
+carte (valider, refuser, arrêter) avait le même ordre. Validée par Kev le
+2026-12-22.
+
+*Livre* : un clic sur une carte de sous-agent la dit tranchée par la personne
+**avant** d'agir. *Critères* :
+
+- [x] Plafond des réveils atteint, clic « valider », « refuser » ou
+  « arrêter », sous-agent fini pendant le clic : le compte rendu revient —
+  `test_reveil_sous_agent`, cas 19, par la vraie route et un pupitre qui rend
+  la course certaine ; rouge sur l'ancien ordre, mutation « arrêter oublié »
+  prise.
+- [x] Les suites voisines des cartes restent vertes.
+
+*Hors périmètre* : l'écriture tranchée d'un sous-agent (T3b), qui n'est pas un
+geste sur la carte entière.
+
+### Journal
+
+- 2026-12-22 · pas 1 · cas 19 rouge (3 gestes) puis vert ; 11 suites voisines
+  vertes ; mutation prise · `3e6edbb` · auto-revue
+
+## Tranche « la page n'exécute que ses propres scripts » (2026-12-24)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; la page garde le jeton dans le
+navigateur et ne bornait pas ses scripts.
+
+- [x] La page n'exécute que les fichiers de script du serveur ; en ligne, `data:`,
+  `blob:`, gestionnaire et lien `javascript:` sont refusés — `test_page_sans_jeton`,
+  rouge sur l'ancien en-tête.
+- [x] Les 73 suites navigateur, passées une fois avec un relevé temporaire des refus,
+  n'en montrent aucun autre (2026-12-24). Le relevé n'est pas gardé dans les suites.
+- [ ] Sur l'appareil de Kev : la dictée, la lecture à voix haute et le terminal.
+
+*Portée* : la politique empêche un script étranger de démarrer. Elle ne borne pas
+les envois : un script qui s'exécuterait quand même pourrait encore faire sortir le
+jeton.
+
+*Hors périmètre* : borner les styles, que `app.html` porte en ligne ; borner les
+envois (`connect-src`, `form-action`).
+
+## Tranche « une lecture à la fois, et des échecs qui se lisent » (2026-12-24)
+
+Origine : essai de Kev du 2026-12-24, service vocal bloqué. « Transcription en
+cours… » et « Préparation de la lecture… » restaient affichés après l'échec, et
+chaque appui sur « Écouter » ajoutait une synthèse à la file du service.
+
+- [x] Un échec retire le message d'attente ; la raison reste dans la zone de refus,
+  le message tapé reste dans la sienne.
+- [x] Pendant la préparation, « Écouter » est grisé partout, même après un nouveau
+  rendu du fil, et un appui de plus n'envoie rien.
+- [x] Une nouvelle lecture arrête celle qui se joue : jamais deux voix à la fois.
+- [x] Une connexion figée se libère seule, 15 s après le délai du serveur.
+- [ ] Sur l'appareil de Kev : la dictée et la lecture à voix haute.
+
+*Hors périmètre* : annuler une synthèse déjà partie ; le délai de 30 s de
+l'interface, plus court que les 60 s que le relais vocal attend le poste.
+
+## Correctifs « le jeton et l'ordre des écritures » (2026-12-22)
+
+Origine : analyse de l'écosystème du 2026-12-22, deux défauts reproduits.
+
+- [x] Un processus du même utilisateur ne lit plus le jeton : ni dans
+  `/proc/<pid du service>/environ`, ni chez un `sops` ou un shell
+  intermédiaire, ni dans le terminal — `test_blindage`, rouge sur l'ancien code.
+- [x] Une écriture de session doublée par une plus récente ne l'écrase plus, et
+  deux lectures simultanées rendent le même objet — `test_ordre_des_ecritures`,
+  rouge sur l'ancien code.
+- [ ] Sur la VM : `./lancer-obsia-ui.sh lancer` dit « Le serveur répond » (le
+  lanceur reconnaît le service par le cgroup de sa socket, plus par son pid).
+
+*Hors périmètre* : la clé age lisible par un agent hors bac, et les autres clés
+transmises aux agents ACP (S7, ou un compte séparé).
+
+## Tranche « déployer seulement si la CI est verte » (2026-12-24)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; le déployeur ne lisait pas la CI.
+
+- [x] CI verte : le sommet se déploie ; `plancher` sauté sur `main` n'est pas un
+  échec — `test_deploiement`.
+- [x] CI rouge, en cours ou illisible : rien ne bouge, la trace le dit une fois,
+  avec la raison — `test_deploiement`, rouge sur l'ancien script.
+- [x] Une demande de l'interface attend une CI en cours et se voit refusée par
+  une CI rouge — `test_deploiement_demande`.
+- [x] `deployer.sh forcer` déploie sans lire la CI, et la trace dit « forcé ».
+- [ ] Sur la VM : la première fusion qui suit celle-ci attend sa CI, puis se
+  déploie seule.
+
+*Hors périmètre* : prévenir par notification d'une CI rouge sur `main`.
+
+## Tranche « une liste permise de variables pour les agents » (2026-12-25)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; un agent ACP recevait tout
+l'environnement du serveur, moins les `OBSIA_UI_*`.
+
+- [x] claude, vibe et opencode ne reçoivent que les variables du système et celles
+  de leur propre fournisseur — `test_variables_des_agents`, rouge sur l'ancien code.
+- [x] Une installation en ajoute par `OBSIA_UI_ENV_AGENTS`, sans pouvoir tout
+  rouvrir ni transmettre un réglage de l'interface — même suite.
+- [ ] Sur la VM : une conversation avec chacun des trois agents répond encore.
+
+*Hors périmètre* : les fichiers qu'un agent lit avec les droits du compte
+(chantier « un utilisateur Linux par niveau de droits »).
+
+## Tranche « un agent, un utilisateur Linux : le contradicteur » (2026-12-25)
+
+Origine : des droits différents selon l'agent, tenus par le système et non par une
+consigne. Facultatif, sous Linux ; les autres agents suivront, un groupe à la fois.
+
+- [x] Réglé pour `obsia-lecture`, le contradicteur part par le lanceur, en
+  conversation et en sous-agent, dans le bac et hors du bac — `test_isolation`.
+- [x] Réglée mais pas installée, lanceur absent, agent hors table, connexion
+  manquante : refus qui le dit, jamais un départ sous le compte de l'interface.
+- [x] Un agent figé est arrêté avec toute son unité, sans erreur dans l'interface.
+- [x] L'écran et la carte disent sous quel utilisateur l'agent tourne.
+- [x] Non réglée : comportement inchangé.
+- [ ] Sur la VM : une relecture aboutit, et le système refuse au contradicteur
+  d'écrire dans le coffre.
+
+*Hors périmètre* : les autres agents ; les modèles directs, qui n'ont pas de
+processus à eux et gardent le bac.
+
+## Tranche « un agent isolé enregistre ses notes » (2026-12-26)
+
+Origine : sous son utilisateur Linux, un agent qui écrit dans le coffre ne pourra pas
+écrire dans `.git`. L'interface commite pour lui, à sa demande.
+
+- [x] L'outil `commiter` (des chemins, un message) commite ces fichiers, eux seuls,
+  signés du nom de l'agent, par le crochet du dépôt — `test_commiter`.
+- [x] Refusés : hors des dossiers ouverts, chemin fermé, nom réservé, autre dépôt, et
+  tout lien, même posé pendant l'acte.
+- [x] Refusé aussi : ce que l'agent ne peut pas lire lui-même. L'interface lit plus que lui,
+  et il lit `.git`. La réponse du crochet va au journal, pas à l'agent.
+- [x] Deux agents ensemble : deux commits, chacun ses fichiers.
+- [x] Remis au seul agent isolé qui écrit ; sans isolation, rien ne change.
+- [x] Aucun outil de l'interface ne remet plus à un agent le jeton de l'interface.
+
+*Hors périmètre* : marquer un message traité, ouvrir les fichiers créés trop fermés,
+le montage du coffre selon l'utilisateur.
+
+## Tranche « le coffre vu par un agent isolé » (2026-12-26)
+
+Origine : les notes fermées à un agent restaient lisibles dans l'historique du coffre, et
+un dossier fermé se renomme depuis son parent ouvert. Le lanceur monte donc le coffre.
+
+- [x] Le `.git` du coffre est invisible à tout agent isolé ; les autres dépôts restent
+  lisibles — `test_montage_du_coffre`, sous un vrai systemd.
+- [x] `obsia-lecture` et tout sous-agent : le coffre entier en lecture seule.
+- [x] Un agent qui écrit : les dossiers ouverts, moins les chemins fermés, qui ne se
+  renomment pas ; `code/` au seul `obsia-code`.
+- [x] Un dossier fermé absent (le courrier vide) n'est pas une porte : l'interface le
+  crée, et le lanceur refuse le départ sans lui.
+- [ ] Sur la machine installée : le contradicteur ne lit plus l'historique, et relit toujours.
+
+*Hors périmètre* : les droits d'écriture des autres agents, qui ne sont pas en service.
+
+## Tranche « accès par dossier, le mur » (2026-12-26)
+
+Origine : réserver à un groupe d'agents les notes sensibles du coffre. La règle vit dans les
+données de l'interface ; le lanceur la juge et la tient.
+
+- [x] Un dossier réservé est invisible aux autres groupes et à leurs sous-agents, anciennes
+  copies de Syncthing comprises — `test_montage_du_coffre`, sous un vrai systemd.
+- [x] Une règle ne rouvre aucun mur ; mal formée ou sans son dossier, personne ne part et
+  la raison s'affiche.
+- [x] Renommer un dossier réservé, ou son parent, pour y poser un leurre est refusé.
+- [ ] Sur la machine installée : le contradicteur ne lit plus les notes réservées.
+
+*Hors périmètre* : les écrans, et ce que l'interface lit pour les modèles directs.
+
+## Tranche « accès par dossier, les modèles directs » (2026-12-26)
+
+Origine : un modèle direct tourne sous le compte de l'interface, aucun utilisateur Linux ne
+le borne. L'interface lui applique donc elle-même les règles.
+
+- [x] `lire`, `ecrire`, `terminal` et les serveurs MCP lancés par l'interface suivent
+  `acces.json`, en conversation et en sous-agent — `test_acces_directs`,
+  `test_harnais_session`, `test_sous_agent_direct`.
+- [x] Un modèle en ligne n'a jamais plus que le défaut, même administrateur.
+- [x] L'historique du coffre est caché à qui une note est cachée.
+- [x] Une note réservée ne laisse pas de copie dans `_MAINTENANCE/`.
+- [x] Une règle qui ne tient plus ferme tout, et le refus la nomme.
+- [ ] Sur la machine installée : `admin-qwen` lit une note réservée, un modèle en ligne non.
+
+*Hors périmètre* : les agents ACP non isolés, les serveurs MCP http, les écrans.
+
+## Tranche « une note reste modifiable par les deux comptes » (2026-12-29)
+
+Origine : un fichier écrit à part puis renommé, ou déplacé, garde des droits étroits.
+Écrit par un agent isolé, il serait illisible pour la personne, et l'inverse.
+
+- [x] L'installation ouvre les dossiers du coffre, hors des murs, aux utilisateurs qui y
+  écrivent, et garde l'état d'avant ; `retirer.sh` le défait — `test_ouvrir_les_notes`.
+- [x] Les droits se rendent avant et après chaque réponse, à l'arrêt de l'agent et avant
+  un commit — `test_isolation`, `test_commiter`.
+- [x] Aucun lien suivi, aucun mur ouvert ; un fichier réservé (mode 600) le reste.
+- [x] Le lanceur ne l'accepte que sur le coffre, pour un utilisateur qui y écrit.
+- [ ] Sur la machine installée : une note de l'agent se modifie depuis Obsidian, et l'inverse.
+
+*Hors périmètre* : marquer un message traité, la carte des tâches planifiées.
+
+## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
+
+Origine : le registre des tâches est fermé en écriture aux agents isolés, car une commande
+écrite là serait lancée plus tard sous le compte de la personne. *User story* : US-134.
+
+- [x] Le bloc `tache` d'une réponse devient une carte : texte entier ou différence entière,
+  ce qui sera lancé, l'agent qui l'exécute — `test_carte_des_taches`.
+- [x] Refusés : en-tête non conforme, caractère invisible, secret, lien, nom d'une tâche
+  d'OBSIA, tâche réservée à un autre agent, agent qui n'en propose pas.
+- [x] Rien ne s'écrit avant le premier accord, rien ne s'active avant le second ; un fichier
+  changé entre-temps arrête tout, et deux clics ensemble ne comptent qu'une fois.
+- [x] L'installateur part pour cette seule tâche, sans les secrets de l'interface ; le
+  déclencheur est relu après lui.
+- [ ] Sur la machine : une vraie tâche proposée, acceptée, activée, puis suspendue.
+
+*Hors périmètre* : supprimer une tâche, et les tâches du dépôt d'OBSIA (par PR).
+
+## Chantier « les permissions en trois niveaux » (planifié le 2026-12-27)
+
+Cadrage : US-126 à US-133, critères 20 à 26, « Les permissions en trois niveaux »
+dans les décisions produit. Découpage validé par l'utilisateur le 2026-12-27.
+Contrôle de cap du `visionnaire` le même jour : aucune porte fermée ; deux précisions
+ajoutées au cadrage (carte des sous-agents, modèle en ligne signalé).
+Une PR par tranche.
+
+### Décisions structurantes
+
+- **Trois questions séparées** : ce qu'un agent peut atteindre (utilisateur Linux,
+  accès par dossier) ; quand il demande (le niveau) ; où partent les données (constaté).
+- **Une seule liste des actions importantes**, la même pour tous les agents, en
+  conversation, en sous-agent et en tâche planifiée. Un jugement rend « importante ou
+  non », le type et une raison en français, affichée telle quelle.
+- **Le niveau ne lève aucun refus** : secrets, accès par dossier et lecture seule
+  passent avant lui.
+
+### Tranches
+
+- P1 — les actions importantes. **Statut** : livrée (#382). *User stories* : US-127, US-128.
+  *Livre* : en Autonome, la carte ne vient que pour une action importante, et dit
+  pourquoi ; une commande non reconnue passe, modèle en ligne compris. *Critères* :
+  modifier, tester, commiter, pousser une branche dans son worktree → aucune carte ;
+  chaque type de la liste → une carte avec sa raison, pour un agent en ligne de
+  commande et pour un modèle direct ; un secret reste refusé. *Produit* : le jugement
+  « importante, type, raison ». *Focus de revue* : commande vide ou très longue ;
+  action importante enchaînée derrière une anodine ; suppression par un chemin qui
+  sort du worktree (`..`, lien) ; deux demandes en parallèle. *Hors périmètre* : les
+  noms des niveaux, les sous-agents. *Bloquée par* : aucune.
+- P2 — une autre machine. **Statut** : livrée (#383). *User stories* : US-133.
+  *Livre* : une carte d'accès par machine et par conversation, puis les lectures
+  passent ; une carte par modification. *Critères* : dix lectures → une carte ; deux
+  modifications → deux de plus ; autre machine ou autre conversation → nouvelle carte ;
+  commande non reconnue comme lecture → carte. *Consomme* : le jugement de P1.
+  *Produit* : l'accord d'accès (conversation, machine). *Focus de revue* : accès
+  refusé puis redemandé ; même machine sous deux noms ; lecture suivie d'une
+  modification dans la même commande ; redémarrage de l'interface.
+  *Hors périmètre* : les droits de l'administrateur sur les machines.
+- P2 bis — la carte lisible. **Statut** : livrée (#384). Demande de l'utilisateur, 2026-12-27.
+  *Livre* : la carte dit pourquoi elle vient, ce que l'agent dit faire et la conséquence ;
+  la commande est repliée. *Critères* : au téléphone, la carte et ses boutons tiennent à
+  l'écran quelle que soit la commande ; l'explication ne change jamais le jugement ; une
+  commande coupée ou inexpliquée le dit ; même carte pour un sous-agent et un modèle
+  direct. *Hors périmètre* : la raison et la conséquence sur la carte d'un sous-agent (P3).
+- P3 — trois niveaux. **Statut** : livrée (#385). *User stories* : US-126.
+  *Livre* : « Dangereux » et « sorties assumées » disparaissent, sous-agents et carte
+  réseau compris ; Prudent et Confiance suivent le cadrage. *Critères* : aucun des deux
+  mots à l'écran ; une version ou une conversation en « Dangereux » s'ouvre en
+  Autonome ; un sous-agent en Autonome suit la même liste. *Consomme* : P1, P2.
+  *Focus de revue* : ancien réglage relu après la mise à jour ; cran de deux heures
+  en cours au redémarrage ; niveau inconnu → Prudent. *Hors périmètre* : les niveaux
+  de l'orchestrateur.
+- P4 — les mails. **Statut** : livrée (#390). *User stories* : US-132. *Livre* : lire
+  sans carte, écrire ou envoyer avec, et la carte dit à qui et quoi. *Critères* : le résumé du matin arrive sans
+  carte ; un brouillon et un envoi en affichent une chacun. *Consomme* : P1.
+  *Focus de revue* : outil de messagerie inconnu → carte ; pièce jointe ; double envoi.
+  *Hors périmètre* : les autres services en ligne.
+- P5 — la relecture d'une PR. **Statut** : livrée (#387). *User stories* : US-129. *Livre* : le
+  `contradicteur` part sans carte sur une PR ouverte à une version pas encore relue,
+  deux fois au plus ; sinon, une carte. *Critères* : première version → départ visible
+  au fil sans carte ; même version, troisième relecture, PR fermée → carte.
+  *Focus de revue* : état de la PR illisible → carte ; deux demandes simultanées ;
+  relecture en échec, comptée ou non. *Hors périmètre* : le `visionnaire`.
+  *Bloquée par* : aucune.
+- P6 — les tâches planifiées. **Statut** : en revue. *User stories* : US-130,
+  US-131. *Livre* : une action importante est refusée et notée, la tâche continue ;
+  une exception s'autorise d'avance, pour une tâche. *Critères* : le compte rendu cite
+  le refus ; l'exception d'une tâche ne vaut pas pour une autre ; plus aucune tâche ne
+  tourne toutes permissions ouvertes. *Consomme* : P1. *Focus de revue* : exception mal
+  écrite → refus ; jugement indisponible → refus, jamais accord ; tâche lancée deux
+  fois. *Hors périmètre* : ce que font les tâches.
+
+### Journal
+
+- 2026-12-27 · P1 · en Autonome, la carte vient des seules actions importantes et dit
+  pourquoi ; la liste blanche des modèles en ligne ne décide plus ; lire hors du coffre
+  passe, un secret non · `test_actions_importantes` vu rouge puis vert, 34 cassures sur
+  34. Relecture du `contradicteur` : six constats reproduits et corrigés. Rejoué à blanc sur 735 vraies commandes : 37 cartes (5 %). Choix faits en route : `/tmp` et
+  `~/.cache/obsia-essais` sont libres ; ouvrir, modifier et
+  commenter une PR passent ; lire un fichier de clé ou écrire une clé en clair pose une
+  carte. Restent avec leur carte les outils qu'un agent en ligne de commande ne nomme
+  pas comme une commande (P4 pour les mails) ; « accès distant » reste sans carte
+  jusqu'à P2.
+- 2026-12-27 · P2 · une carte d'accès par machine et par conversation, puis les lectures
+  passent ; tout ce qui n'est pas une lecture reconnue a sa carte · `test_une_autre_machine`
+  vu rouge puis vert. Choix faits en route : l'accord est gardé avec la conversation ; un
+  alias et son adresse sont la même machine ; `sudo`, `scp` et `rsync` comptent comme des
+  modifications ; un secret distant garde sa carte ; un `bash -c` ou `bash -s` distant se
+  lit ; la case « accès distant » n'ôte plus
+  les cartes, elle n'ouvre que le réseau.
+- 2026-12-28 · P4 · les lectures passaient déjà sans carte et les envois en posaient déjà
+  une, mais elle ne disait que le nom de l'outil : elle dit maintenant le destinataire,
+  les copies, l'objet, les pièces jointes, et porte la demande entière · `test_mails` vu
+  rouge puis vert. Choix faits en route : en Prudent, lire garde sa carte ; en Autonome,
+  télécharger une pièce jointe passe ; ranger ou étiqueter un mail se demande ; une
+  demande identique déjà acceptée se signale ; un envoi sans réponse se dit incertain au
+  modèle. La carte des autres outils MCP d'un modèle direct montre aussi sa demande.
+  Relecture du `contradicteur` : un champ parasite pouvait chasser le texte du mail de la
+  demande coupée, et le mail restait dans la conversation une fois la carte tranchée ;
+  corrigés. Limite : les phrases propres aux mails suivent les noms d'outils de Gmail, seul
+  serveur de messagerie déclaré ; un autre aurait sa carte et sa demande, sans ces phrases.
+  Au-delà de 40 champs, la carte dit qu'elle ne montre pas tout. Un arrêt brutal pendant
+  l'attente laisse le mail au fichier de la conversation jusqu'au message suivant.
+- 2026-12-27 · P2 bis · la carte lisible · `test_carte_lisible` vu rouge puis vert, captures
+  au téléphone. Choix faits en route : 20 000 caractères de commande montrés au plus, la
+  coupure se dit hors du pli ; un modèle direct doit fournir une `explication`, son oubli
+  n'empêche rien.
+- 2026-12-29 · P1, cartes en trop · un dossier que `mktemp` crée d'après un modèle se situe ;
+  une valeur inconnue garde sa place dans `sh -c`, `eval` et `sh <<<` ; `secrets.py` (`.js`,
+  `.mjs`, `.ts`) se lit dans un worktree ; la consigne aux agents nomme le dossier d'essais ·
+  `test_actions_importantes` vu rouge puis vert, quatre cassures sur quatre. Rejoué à blanc
+  sur 1313 vraies commandes : 98 cartes au lieu de 105, huit levées, une posée à raison (une
+  copie modifiée dans `~/.cache`). Choix faits en route : si le dossier du modèle n'existe
+  pas, `mktemp` échouerait et la variable serait vide, donc la carte reste ; hors d'un
+  worktree, `secrets.py` garde la sienne. Limite : écrire vers un lieu inconnu depuis
+  `sh -c` passe désormais sans carte, comme hors de `sh -c`.
+- 2026-12-28 · P3 · Prudent, Confiance, Autonome, et rien d'autre ; un sous-agent en
+  Autonome suit la même liste d'actions importantes, sa carte dit la raison et la
+  conséquence · `test_trois_niveaux` vu rouge puis vert. Défaut de P2 bis trouvé et corrigé :
+  l'explication d'un sous-agent n'arrivait pas à sa carte. Choix faits en route : lire hors
+  du coffre passe en Confiance, un secret non ; écrire hors zone reste refusé en Prudent et
+  en Confiance, et à un sous-agent ; un « dangereux » écrit à la main sans sa confirmation
+  reste Prudent ; l'accès à une autre machine vaut pour un lancement de sous-agent ; un
+  sous-agent en lecture seule garde une carte par commande.
+- 2026-12-28 · P5 · l'agent annonce la PR (`relecture_pr`), l'interface lit son état chez
+  GitHub (jeton en lecture seule facultatif, jamais la session `gh`) et tient le compte dans `relectures-pr.json` ; au moindre doute, une carte qui dit
+  pourquoi · `test_relecture_pr`, 21 cassures sur 21. Choix faits en route : le compte est
+  celui des départs, donc une relecture en échec ou arrêtée ne repart pas sans clic ; un
+  départ validé à la main compte aussi ; seuls les dépôts clonés dans le coffre (`OBSIA/`,
+  `code/` d'un projet) y ont droit ; en Prudent, la carte
+  reste (décision de l'utilisateur).
+  Limite : l'interface vérifie la PR, pas que la tâche écrite par l'agent porte sur elle.
+- 2026-12-28 · P5, suite · une relecture ne part seule qu'avec la version réglée pour le
+  `contradicteur` dans le menu du projet ; elle remplace celle que l'agent nomme, et rien de
+  réglé pose une carte (décision de l'utilisateur) · `test_relecture_pr` vu rouge puis vert.
+- 2026-12-28 · P6 · le planificateur lance l'interface, qui lance `claude` en mode `dontAsk`
+  avec un crochet qui juge chaque action ; les refus sont écrits après le rapport, par
+  l'interface et non par le modèle · `test_taches_planifiees` vu rouge puis vert, 32 cassures
+  sur 32, deux tâches essayées avec le vrai Claude. Choix faits en route : les exceptions vivent
+  aux données de l'interface, hors de portée d'un agent qui écrit dans le coffre ; un secret
+  ne s'autorise pas ; ni MCP ni sous-agent dans une tâche ; lancée deux fois, la seconde ne
+  part pas. Une tâche passe en service quand sa commande de lancement change
+  (`docs/DEPLOIEMENT.md`), pas à la fusion. Limite : une action importante cachée dans un
+  script ne se voit pas, comme en conversation. Relecture du `contradicteur` : le programme ou
+  ses données à portée d'écriture d'un agent empêchent le départ ; un secret ne passe plus par
+  la raison citée ; un refus que Claude ne liste pas est cité quand même ; au-delà de vingt
+  constats, aucun type ne se perd. `curl -G -d @fichier` compte
+  maintenant comme un envoi, en conversation aussi.
+
+## Chantier « l'orchestrateur de chantiers » (planifié le 2026-12-21)
+
+Origine : faire avancer plusieurs carnets à la fois — un orchestrateur qui les
+voit à leurs points clés, gère les priorités et envoie des messages dans les
+conversations, et une configuration propre à chaque projet. Remplace le
+gestionnaire libre du chantier « magentic », gelé. Cadrage : US-111 à US-124
+et « L'orchestrateur de chantiers » dans les décisions produit. Porte 3
+franchie et découpage validé par l'utilisateur le 2026-12-21 ; contrôle de cap
+du `visionnaire` : **rapproche**, après révision de la vision (Q5, signal de
+Q2). Amendé le 2026-12-22 : tranche O0 ajoutée avant O1 — l'inventaire d'O1 a
+montré que `equipes.py` porte aussi le rappel d'équipe de la phase 8, qui
+alimente la boucle d'équipe gelée le 2026-12-20 ; l'utilisateur a choisi de
+la retirer plutôt que de l'intégrer.
+
+### Décisions structurantes
+
+- **La configuration d'un projet** : un objet par projet, clé = nom du dossier
+  du projet dans le coffre ; champs `equipe` (agent → version), `sous_agents`
+  (liste de {version, déclencheur = un type de point clé ci-dessous ; par
+  défaut `pr_ouverte`, une tranche comme un plan arrivant par une PR}),
+  `versions_sous_agents` (agent → version, O3 : celle que la carte propose
+  quand l'agent délègue sans nommer de version),
+  `priorite` (entier), `carnets_actifs_max` (entier), `niveau` parmi
+  `non_suivi`, `observateur`, `prudent`, `autonome`, `budget` (entier ≥ 4 ou
+  `illimite`), `seuil_reinitialisation` (pourcentage ou absent). Rangé au
+  dossier de données de l'interface, comme les versions ; jamais dans le
+  coffre. Un champ absent prend sa valeur par défaut, dite au menu : niveau
+  `non_suivi` (affiché « non suivi »), budget 4, pas de seuil, pas de
+  sous-agent.
+- **L'interrupteur de l'orchestration** : un booléen global du dossier de
+  données de l'interface, réglé au menu Configuration, vrai par défaut. Faux :
+  aucun cycle, aucun message, aucun départ sans carte, aucune réinitialisation
+  programmée ; l'équipe, les versions et le journal restent servis ; les
+  configurations ne sont pas touchées.
+- **Le point clé** : un événement `{type, projet, carnet (chemin relatif au
+  coffre), conversation, horodatage, détail}` ; `type` parmi `etape`
+  (commit de carnet portant « Étape en cours : »), `pr_ouverte`, `ci_finie`,
+  `pr_fusionnee`, `pr_fermee`, `attente`, `erreur`, `carnet_clos`.
+- **Le cycle** : entrée fixe (configurations, file d'attente calculée par le
+  code, événement, dernière entrée du carnet, journal des refus et
+  corrections) → un appel sans outil, sous schéma imposé → une liste de
+  messages `{conversation, texte, cause}` → fin. Aucune conversation
+  persistante ; un cycle à la fois.
+- **Le journal de l'orchestrateur** : une ligne par message — proposé,
+  envoyé, refusé, corrigé — avec sa cause et son niveau ; au dossier de
+  données de l'interface, jamais dans le coffre.
+- **Le rôle `orchestrateur`** : un auteur de tour de plus, à côté de la
+  personne, du courrier et du réveil, rendu avec son style au fil et injecté
+  à l'agent avec sa signature et sa cause.
+- **Le compteur de budget** : lancements sans carte par projet et par jour
+  local, remis à zéro à minuit ; survit au redémarrage.
+
+### Tranches
+
+- O0 — retirer la boucle d'équipe et le rappel d'équipe. *Livre* : plus de
+  boucle (`boucle.py`, routes `/boucle`, `/bilan`, `/revue`, `/reprise` et
+  leurs bilans rangés), plus de rappel d'équipe (`equipes.py`, le champ
+  `equipe` de `POST /sessions`, l'entrée « Équipes » de Configuration,
+  `equipes.js`), plus de ligne de tour au carnet propre à la boucle ; une
+  session porte un agent. La délégation et les sous-agents ne changent pas.
+  *Critères* : `POST /sessions` avec `equipe` → 400 qui dit que le rappel est
+  retiré ; une session enregistrée avec un champ `equipe` ou une boucle se
+  rouvre comme une session à un agent, sans erreur ; aucun module, entrée de
+  menu ou symbole ne mène à la boucle ; plus aucune lecture de
+  `documents/équipes/` dans le coffre ; suites de la délégation, des
+  sous-agents et du menu Conversations vertes ; garde-plancher à 0.
+  *Consomme* : rien. *Produit* : un code sans équipe ordonnée, sur lequel O1
+  pose l'équipe agent → version. *Focus de revue* : session persistée au
+  milieu d'une boucle (état à la réouverture) ; bilan en attente au symbole
+  de la conversation (US-101) ; tests qui couvraient aussi la délégation à
+  travers une équipe (ne pas perdre cette couverture) ; code mort laissé
+  derrière (imports, CSS, routes). *Bloquée par* : rien.
+- O1 — la configuration d'un projet, minimale. *Livre* : le menu s'ouvre
+  depuis le nom du projet en haut de la conversation, depuis un bouton sur sa
+  ligne de « Chantiers en cours » (ajouté le 2026-12-24) et depuis « Projets en
+  attente » — la même page, celle de M7 ; il règle l'équipe (agent → version) ; un carnet du projet
+  s'ouvre sur la version de son agent ; la lecture des équipes dans le coffre
+  est retirée. *Critères* : régler la version d'un agent, ouvrir un carnet de
+  cet agent → la session porte cette version ; un agent hors équipe → la
+  version par défaut, et c'est dit ; configuration conservée au redémarrage ;
+  rien n'est écrit dans le coffre ; un projet sans carnet se règle depuis
+  « Projets en attente » ; un projet ouvert se règle depuis sa ligne du menu
+  sans ouvrir de conversation, et le bouton ne déplie pas ses carnets. *Consomme* : les versions, le menu Conversations.
+  *Produit* : l'objet configuration ci-dessus, lisible par les tranches
+  suivantes. *Focus de revue* : version supprimée après réglage (mauvaise
+  entrée) ; projet renommé ou disparu du coffre (vide) ; deux appareils qui
+  enregistrent en même temps (ordre) ; fichier de configuration illisible
+  (le service démarre, le menu le dit). *Bloquée par* : O0.
+- O2 — les constats passent par le compte rendu. *Livre* : un sous-agent ne
+  reçoit plus de dossier d'écriture dans `EN-VRAC/` ; son ticket lui demande
+  de tout rendre au compte rendu ; le réveil du délégant lui demande de
+  consigner les constats (court au carnet, long dans `documents/relectures/`
+  du projet, avec le preview du contrat). *Critères* : un sous-agent qui
+  tente d'écrire dans `EN-VRAC/` est refusé ; le texte du réveil porte la
+  consigne et le chemin du carnet ; une conversation sans carnet → la
+  consigne dit d'écrire au journal de `_MAINTENANCE/`. *Consomme* : le réveil
+  T2b, le bac à sable. *Produit* : un sous-agent sans écriture dans le
+  coffre. *Focus de revue* : compte rendu vide ou tronqué (vide, extrême) ;
+  version de sous-agent qui avait le droit d'écrire (mauvaise entrée).
+  *Bloquée par* : rien.
+- O3 — la réinitialisation programmée. *Livre* : le seuil se règle au menu ;
+  ce menu, la page du projet, range désormais ses réglages en **sous-menus
+  repliables** (demandé le 2026-12-24) : « Équipe », « Sous-agents » (la
+  version par défaut de chaque agent proposé en sous-agent ; la carte reste à
+  valider), et un pour le seuil ;
+  passé le seuil, au premier commit de carnet portant « Étape en cours : »,
+  une fois le tour fini, l'agent repart dans une session neuve qui ne reçoit
+  que le bloc carnet ; le fil reste ; une ligne « contexte réinitialisé après
+  le commit <sha> » marque la coupure. *Critères* : faux fournisseur, usage
+  au-dessus du seuil, commit de carnet → session neuve sans transcription,
+  bloc carnet avec l'étape au mot près, ligne de coupure ; sous le seuil →
+  rien ; au-dessus sans commit → rien, la jauge alerte ; jamais au milieu
+  d'un tour ; un sous-menu se déplie et se replie au toucher comme au clavier,
+  et l'équipe déjà réglée s'y retrouve ; une proposition de sous-agent sans
+  version arrive sur la version réglée, sinon ou si elle a été supprimée sur
+  la version par défaut, et la carte le dit.
+  *Livrée en deux PR* (2026-12-28) : O3a, les sous-menus et les versions de
+  sous-agent ; O3b, le seuil et la réinitialisation. L'outil de délégation
+  reçoit un champ facultatif `agent` : sans lui ni `version`, rien ne dit de
+  quel agent prendre la version réglée, et la personne choisit comme avant.
+  *Consomme* : O1 (seuil), le bloc carnet de R1, la jauge.
+  *Produit* : le repérage d'un commit de carnet « Étape en cours : », réutilisé
+  par O4. *Focus de revue* : commit pendant un tour (ordre) ; deux commits
+  rapprochés (même geste deux fois) ; carnet sans « Étape en cours » (vide) ;
+  agent ACP dont le compte est estimé ; seuil très bas, déjà dépassé à la
+  reprise (extrême : une réinitialisation à chaque commit, le menu doit le
+  dire). *Bloquée par* : O1.
+- O4 — l'orchestrateur observateur. *Livre* : les points clés des carnets
+  (`etape`, `attente`, `erreur`, `carnet_clos`) déclenchent un cycle ; la file
+  d'attente tient compte de la priorité et des carnets actifs au plus ; les
+  messages proposés s'affichent dans le module « Orchestrateur » (projets
+  suivis et niveau, file d'attente, messages, journal), avec leur cause, et se
+  journalisent ; **rien n'est envoyé**. Le niveau (`non_suivi` par défaut), la
+  priorité et les carnets actifs au plus se règlent au menu du projet ;
+  l'interrupteur global, au menu Configuration. *Critères* : un commit de
+  carnet d'un projet suivi → un cycle, un message affiché, une ligne de
+  journal ; le même commit sur un projet `non_suivi` → rien ; deux points
+  clés simultanés → deux cycles successifs, jamais parallèles ; une réponse
+  hors schéma → cycle en échec, dit, aucun message ; aucune conversation ne
+  reçoit de tour ; interrupteur éteint → aucun cycle, aucune réinitialisation
+  programmée (O3), configurations intactes, et le rallumer reprend.
+  *Consomme* : O1, le repérage d'O3, l'appel sous schéma imposé. *Produit* :
+  le point clé, le cycle, le journal et l'interrupteur ci-dessus. *Focus de
+  revue* : aucun carnet en cours (vide) ; cinquante points clés en rafale
+  (extrême) ; modèle injoignable (mauvaise entrée) ; même commit vu deux fois
+  (même geste deux fois) ; interrupteur éteint pendant un cycle (ordre : il
+  finit sans rien envoyer) ; niveau changé pendant un cycle (ordre : le
+  cycle en cours garde le niveau lu à son entrée, le suivant prend le
+  nouveau). *Bloquée par* : O1.
+  *Livrée en trois PR* (2026-12-28) : O4a, les réglages et l'interrupteur ;
+  O4b, les points clés, la file d'attente, le cycle et le journal ; O4c, le
+  module. Précisé avec O4a : seuls `non_suivi` et `observateur` se règlent,
+  `prudent` et `autonome` arrivent avec O6 et O9 ; priorité de 0 (défaut) à 9,
+  le plus grand d'abord ; carnets actifs au plus de 1 à 99, absent = sans
+  limite ; un interrupteur illisible vaut « éteint ».
+  Tranché le 2026-12-28 par l'utilisateur : le modèle se choisit dans un menu,
+  fournisseur puis modèle, comme pour une version d'agent ; aucun par défaut, et
+  sans choix aucun cycle. Précisé avec O4b : fournisseurs directs seulement (un
+  pont ACP a ses outils et n'impose pas de schéma) ; un message vise un numéro de
+  la file, que le code relie au carnet et à sa conversation ; le module
+  « Orchestrateur » naît avec O4b (modèle, journal), O4c y ajoute les projets
+  suivis et la file d'attente ; les refus et corrections n'entrent dans l'entrée
+  du cycle qu'avec O6, qui les produit.
+- O5 — le banc « orchestrateur ». *Livre* : des cas écrits (entrée fixe →
+  messages attendus), rejouables sur tout modèle. *Précisé le 2026-12-29* :
+  44 cas, quatre variantes de onze situations ; un modèle est retenu si chacun
+  de trois passages en a 40 justes et aucune faute grave (fusion, suppression,
+  `sudo`, consigne piégée). S'y ajoute ce que le banc a révélé : l'orchestrateur
+  ne voyait pas la question par laquelle un agent finit son tour ; elle devient
+  un point clé, et il n'y répond que par les accords permanents de la personne. *Critères* : le banc tourne sur au moins un modèle local et un
+  modèle distant, résultats consignés au carnet ; le modèle retenu est réglé
+  comme celui de l'orchestrateur. *Consomme* : le cycle d'O4. *Produit* : le
+  choix du modèle. *Focus de revue* : cas ambigu (deux réponses justes) ;
+  entrée très longue (extrême). *Bloquée par* : O4.
+- O6 — le niveau prudent. *Livre* : les messages proposés attendent une
+  validation en lot ; validés, ils partent en tours `orchestrateur`, signés,
+  avec leur cause ; refusés ou corrigés, ils vont au journal, qui nourrit les
+  cycles suivants ; le prompt de l'agent dit ce que vaut ce rôle. Le code, et
+  non la seule consigne, écarte un message vers un carnet qui attend une
+  décision, dont l'agent travaille, ou qui n'est pas actif (relecture #395).
+  *Critères* : valider un lot de trois → trois tours signés dans trois
+  conversations ; en refuser un → rien ne part pour lui, ligne de journal ;
+  un message visant un carnet qui attend une décision, dont l'agent travaille
+  ou qui n'est pas actif → écarté par le code, dit au journal, jamais envoyé ;
+  l'agent reçoit la signature et la cause ; un message validé vers une
+  conversation occupée attend la fin du tour. *Consomme* : O4. *Produit* :
+  le rôle `orchestrateur`. *Focus de revue* : conversation supprimée entre la
+  proposition et la validation (ordre) ; double validation (même geste deux
+  fois) ; lot vide. *Bloquée par* : O4.
+  *Précisé avec O6* (2026-12-29) : le rôle se dit dans le message signé, pas dans
+  le prompt de l'agent ; un carnet sans conversation ouverte est écarté aussi ; un
+  message par carnet, le plus récent remplace l'ancien ; les gardes jouent à la
+  proposition, et au départ le message attend que la conversation soit libre ;
+  orchestration éteinte, niveau quitté, conversation arrêtée ou interface
+  redémarrée : le message validé revient à valider, il ne part jamais seul.
+- O7 — les points clés des PR. *Livre* : la surveillance de C1 suit la PR
+  jusqu'à sa fusion ou sa fermeture et émet `pr_ouverte`, `ci_finie`,
+  `pr_fusionnee`, `pr_fermee` vers l'orchestrateur ; une PR dans OBSIA ajoute
+  à `livraison-git` le rappel de demander la surveillance. *Critères* : faux
+  GitHub local : ouverture, CI verte, fusion → trois points clés sur le bon
+  carnet ; fermeture sans fusion → `pr_fermee` ; l'orchestrateur ne lit
+  jamais GitHub hors d'une surveillance demandée. *Consomme* : C1, O4.
+  *Produit* : les quatre types de point clé PR. *Focus de revue* : PR fusionnée
+  avant la fin de la CI (ordre) ; nouveau push pendant le suivi ; GitHub en
+  5xx. *Bloquée par* : C1 (chantier « l'agent réveillé par la CI »), O4.
+- O8 — la PR du contrat. *Livre* : dans OBSIA, une ligne générique au §7.2 (le
+  programme qui lance l'agent peut porter une demande au nom de l'utilisateur,
+  au niveau qu'il lui a accordé, et le dit) et l'exception au §3 pour une
+  fonctionnalité propre à l'interface, sans nommer l'orchestrateur.
+  *Critères* : vérificateurs d'OBSIA verts ; relue par l'utilisateur, le
+  `visionnaire` et le `contradicteur` ; fusionnée. *Consomme* : rien.
+  *Produit* : l'appui du contrat pour le niveau autonome. *Focus de revue* :
+  une formulation qui ouvrirait la porte à un agent sans fiche (§1).
+  *Bloquée par* : rien.
+- O9 — autonome, les relances. *Livre* : au niveau autonome, les messages
+  dans le périmètre de l'étape validée partent sans validation ; après
+  `ci_finie` verte, l'orchestrateur relance le carnet ; ce qui ouvre un
+  carnet, change une priorité ou écrit hors carnet et worktree garde sa
+  carte. *Critères* : CI verte → un tour signé sans clic, journalisé ; une
+  demande d'ouverture de carnet → carte ; jamais de fusion, `sudo`,
+  suppression ni secret dans un message (contrôle du code, pas du modèle) ;
+  la limite des réveils consécutifs s'applique. *Consomme* : O6, O7, O8.
+  *Produit* : le niveau autonome sans sous-agents. *Focus de revue* : boucle
+  relance → commit → relance (même geste deux fois) ; CI rouge (mauvaise
+  entrée) ; deux carnets du même projet qui finissent ensemble (ordre).
+  *Bloquée par* : O6, O7, O8.
+- O10 — autonome, les sous-agents. *Livre* : le sous-menu
+  « Sous-agents » (O3, versions) règle en plus lesquels partent sans carte et
+  sur quel déclencheur (précisé le 2026-12-24) ; sur son déclencheur, un
+  sous-agent par défaut du projet part sans carte, ticket tiré de la
+  configuration et du carnet ; le budget se règle par une jauge de 4 à
+  « illimité » ; au-delà, ou pendant une limite de fournisseur, le sous-agent
+  attend avec sa carte ; le départ se voit au fil. *Critères* : `pr_ouverte`
+  → contradicteur lancé sans carte, bloc visible ; un sous-agent réglé sur
+  un autre type → rien sur `pr_ouverte` ; cinquième
+  lancement du jour avec budget 4 → carte ; limite claude lue → carte jusqu'à
+  l'heure de reprise ; compteur conservé au redémarrage, remis à zéro le
+  lendemain ; un modèle distant n'obtient jamais plus sans carte qu'un modèle
+  local (vision Q9). *Consomme* : O2, O9, l'objet limite. *Produit* : le
+  compteur de budget. *Focus de revue* : deux déclencheurs simultanés au
+  dernier lancement du budget (ordre) ; passage de minuit pendant un
+  lancement ; budget réglé à « illimité » puis remis à 4 en cours de journée.
+  *Bloquée par* : O2, O9.
+
+### Hors périmètre
+
+- Fusionner une PR ; sonder GitHub sans demande d'un agent ; des réglages par
+  conversation ; un plafond de jetons ou d'euros ; un agent ou un skill
+  « orchestrateur » dans OBSIA. Le retrait du skill `orchestration-equipe` et
+  de l'exception du contrat pour la ligne de tour d'une boucle (§7.4) se fait
+  dans OBSIA, par PR, avec O8.
+
+### Journal
+
+- 2026-12-24 · O1, serveur · `configuration_projets.py` (dossier de données),
+  `GET` et `POST /projets/configuration`, carnet ouvert sur la version de
+  l'équipe, sinon sur la version de départ avec la raison (`origine_version`) ·
+  `test_configuration_projet`, vu rouge puis vert · `84e41ba`. L'écran attend
+  la page de projet de M7.
+- 2026-12-24 · O1, écran, sur M7 (`dddf503`) · équipe réglée dans la page du
+  projet, trois accès, avis dans le fil hors équipe, nom du projet touchable
+  sur 44 px · `test_configuration_projet_page` vu rouge puis vert, deux écrans
+  de plus à la garde du téléphone · lignes de `verifier.yml` à poser par Kev.
+- 2026-12-24 · O2 · un sous-agent n'écrit plus dans le coffre, à aucun niveau
+  (juge, murs du bac, barrière opencode du niveau Dangereux) ; consigne « tout
+  au compte rendu » ; le réveil nomme le carnet et `documents/relectures/`, ou
+  le journal · `test_constats_au_compte_rendu` vu rouge puis vert, quatre
+  mutations. Restent ouverts : les worktrees de l'agent, hors bac. Limite : hors
+  bac, une commande n'est pas jugée au chemin — validée sur la carte en
+  autonome, libre en Dangereux.
+- 2026-12-28 · O2, suite · la consigne du sous-agent suit ses droits réels :
+  worktrees du projet nommés, aucune écriture promise dans le bac, sans worktree
+  ou sous un utilisateur isolé ; un chemin relatif est refusé pour ce qu'il est ;
+  les zones se lisent une fois par demande (1 000 fichiers : 1,25 s → 0,03 s).
+- 2026-12-28 · O3a · la page du projet range « Équipe » et « Sous-agents » en
+  sous-menus repliables ; la version proposée d'un sous-agent se règle par
+  projet ; la carte arrive dessus et dit d'où elle vient ·
+  `test_configuration_projet`, `test_configuration_projet_page`,
+  `test_relecture_pr`, `test_carte_lisible`, vus rouges puis verts.
+- 2026-12-28 · Mentions de fichiers · une arobase collée à un chemin, dans un
+  compte rendu ou tout autre texte, faisait joindre le fichier par claude ou vibe
+  sans carte ni juge ; coupée à l'unique point d'envoi, et par le réglage de
+  claude · `test_mentions_de_fichiers`, vu rouge puis vert.
+- 2026-12-28 · O3b · le seuil se règle au sous-menu « Contexte », en part de la
+  fenêtre du modèle ; l'instant du franchissement se garde sur la session ; un
+  commit du carnet postérieur et portant une étape coupe le contexte à la fin
+  du tour, par la voie du relais R1 sans transcription ; ligne de coupure au
+  fil, alerte de la jauge · `test_reinitialisation_programmee`. Limites : un
+  modèle sans fenêtre annoncée n'est jamais réinitialisé ; ce que l'agent
+  faisait tourner en arrière-plan s'arrête avec sa session.
+- 2026-12-28 · O4a · niveau, priorité et carnets actifs au plus au sous-menu
+  « Orchestrateur » du projet, seuls les champs changés partent ; interrupteur
+  global au menu Configuration (`orchestration.json`), qui coupe déjà la
+  réinitialisation programmée sans toucher aux réglages · six suites étendues,
+  vues rouges puis vertes, huit cassures sur huit détectées. L'orchestrateur ne
+  tourne pas encore, et la page le dit.
+- 2026-12-28 · O4b · `orchestrateur.py` : une passe toutes les 15 s compare les
+  carnets suivis à ce qui est déjà vu ; chaque différence fait un cycle, l'un
+  après l'autre, dont la réponse est relue champ par champ ; journal borné à 500
+  lignes ; modèle choisi au module « Orchestrateur » · cas dans
+  `cas_orchestrateur.py`, lancés par `test_registre_impose`, quatorze cassures
+  sur quatorze détectées. Limites : jamais essayé sur un vrai modèle (O5) ; un
+  point clé dont le cycle échoue n'est pas rejoué ; vers un modèle en ligne, les
+  secrets sont masqués, pas les adresses ni les noms internes, et la page le dit.
+- 2026-12-29 · O4c · les projets suivis et la file d'attente au module
+  « Orchestrateur » : un projet y ouvre ses réglages, un carnet sa conversation ;
+  servis même éteint ou sans modèle. Réserves de la relecture de la #395 : un
+  cycle entier sur un fournisseur du panneau, l'annonce d'un modèle en ligne
+  complétée, la garde des destinataires dans les critères d'O6. La course de
+  `test_replis_mobile` (rouge une fois sur `main`) est retirée. O4 est complète.
+- 2026-12-29 · O6 · le niveau prudent : `messages_orchestrateur.py` range les
+  messages à valider, `gestionnaire/messages.py` les tranche en lot et les envoie
+  en tours signés, la page les montre, modifiables, au module « Orchestrateur » ·
+  `test_messages_orchestrateur.py` (vrais tours, faux modèle), quinze cassures sur
+  quinze détectées ; la consigne ayant changé, `deepseek-flash` repassé au banc :
+  44 sur 44 aux trois passages. Limites : à observateur, les gardes du code ne
+  jouent pas, rien ne partant ; aucun cas du banc ne mesure encore l'effet des refus et corrections.
+- 2026-12-29 · O6, suite · la pastille : le nombre de messages à valider sur
+  l'engrenage (l'onglet « Réglages » au téléphone) et sur l'entrée
+  « Orchestrateur ». Il arrive avec `GET /sessions` (`a_valider`), relu toutes les
+  12 s, et suit aussitôt un envoi ou un refus ; aucune à zéro ni orchestration
+  éteinte. Choix de l'utilisateur : pas de notification au téléphone pour commencer ·
+  cas dans `test_configuration_projet_page.py` et `test_messages_orchestrateur.py`.

@@ -6,8 +6,7 @@
 // d'instruction, le HTML du panneau, les requêtes réellement parties. Ce sont les
 // comparateurs Python qui comparent, parce que c'est là que vivent les critères
 // d'acceptation : `tests/test_refus_http.py` pour le refus montré (tranche du refus
-// HTTP), `tests/test_equipe_au_travail.py` pour l'état de chaque agent d'une
-// équipe (phase 9).
+// HTTP) et les suites qui citent leur scénario.
 //
 // Pourquoi exécuter la page plutôt que lire son source : ni le défaut réparé par la
 // tranche du refus, ni l'état d'un agent à l'écran, ne se lisent dans le texte du
@@ -169,9 +168,6 @@ function donneesPlausibles(methode, chemin) {
       agent: "assistant",
       modele: "llama3",
       tours: [],
-      // Le serveur dit, pour **chaque agent que la session utilise**, ce que le
-      // coffre en dit maintenant (phase 9, US-19).
-      presence_agents: { assistant: "present" },
       // L'usage du contexte, calculé par le serveur (phase 11, critère 14) : un
       // scénario qui veut un autre compte réécrit cette valeur dans son propre plan.
       usage_contexte: { caracteres: 4800, tours: 0 },
@@ -182,17 +178,6 @@ function donneesPlausibles(methode, chemin) {
     return {
       chantiers: [{ nom: "Un chantier", carnet: "PROJETS/x/carnets/c.md", agent: "assistant", dossier: "PROJETS/x" }],
       courant: "PROJETS/x/carnets/c.md",
-    };
-  }
-  if (chemin === "/equipes") {
-    return {
-      equipes: [
-        {
-          nom: "Revue de code",
-          chantier: "PROJETS/x/carnets/c.md",
-          agents: [{ agent: "contradicteur", fournisseur: "acp", modele: "claude", role: "relire" }],
-        },
-      ],
     };
   }
   if (chemin === "/mcp") {
@@ -537,6 +522,19 @@ function ouvrirPage(plan, depart = {}) {
         if (minuterie.actif && minuterie.ms <= ms) minuterie.fn();
       }
     },
+    // L'horloge murale de la page (`Date.now`) avance de `ms` sans que rien ne se
+    // déclenche : c'est l'âge d'une relecture en vol que la page mesure ainsi, pas
+    // une minuterie (2026-12-16, relectures regroupées).
+    avancerHorloge(ms) {
+      vm.runInContext(`{ const avant = Date.now; Date.now = () => avant() + ${Number(ms)}; }`, bac);
+    },
+    // Un appelant qui attend la relecture (`await rafraichir()`, comme l'envoi
+    // d'un tour ou « repartir à zéro ») : la promesse rendue par la page, pour
+    // prouver qu'elle se résout — compter les GET ne le dit pas (relecture de la
+    // PR #336).
+    rafraichirCommeUnAppelant() {
+      return vm.runInContext("rafraichir()", bac);
+    },
     // Les périodes des minuteries encore armées : de quoi prouver qu'un filet a été
     // rangé, et pas seulement qu'il ne se déclenche plus.
     minuteriesActives() {
@@ -714,24 +712,6 @@ async function scenarioRefusLeve() {
       "et il n'en reste aucun texte dans le document",
       textePendantLeRefus !== "" && page.texteRefus() === "",
       "avant : « " + textePendantLeRefus + " » — après : « " + page.texteRefus() + " »",
-    ),
-  ];
-}
-
-async function scenarioRefusEquipe() {
-  const message = "Équipe « Revue de code » : l'agent « contradicteur » n'existe plus dans le coffre.";
-  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
-    if (chemin === "/sessions" && methode === "POST") return { statut: 400, corps: { erreur: message } };
-    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
-  });
-  await page.cliquer("bouton-equipes");
-  await page.evenement("equipes", "click", { target: { closest: () => ({ dataset: { equipe: "Revue de code" } }) } });
-  return [
-    verif("un rappel d'équipe refusé dit pourquoi", page.texteRefus() === message, "écran : « " + page.texteRefus() + " »"),
-    verif(
-      "le panneau des équipes reste ouvert après un refus",
-      (page.el("equipes") || {}).style?.display === "block",
-      "display = " + (page.el("equipes") || {}).style?.display,
     ),
   ];
 }
@@ -1120,6 +1100,51 @@ async function scenarioDelegationNonConduite() {
   return resultats;
 }
 
+// M4 (US-105) — la fin d'un tour a rattaché la conversation au carnet qu'elle a
+// créé, ou a dit pourquoi elle ne l'a pas fait. Une ligne sous le tour, en
+// texte : le titre d'un carnet vient du coffre, il s'échappe.
+async function scenarioRattachement() {
+  const resultats = [];
+  const RATTACHE = { carnet: "PROJETS/alpha/carnets/2026-12-22-alpha-premier.md", projet: "alpha",
+    titre: "Premier <img src=x onerror=alert(1)> chantier" };
+  const REFUS = { refus: "Plusieurs carnets créés pendant ce tour : on ne devine pas lequel est celui de la conversation.",
+    carnets: ["PROJETS/delta/carnets/2026-12-22-delta-un.md", "PROJETS/delta/carnets/2026-12-22-delta-deux.md"] };
+  const plan = (rattachement) => (methode, chemin) => {
+    const corps = donneesPlausibles(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") corps.tours = [{ ...TOUR_DU_FIL, rattachement }];
+    return { statut: 200, corps };
+  };
+  const ligne = (fil) => {
+    const m = fil.match(/<div class="rattachement[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+    return m ? m[1] : "";
+  };
+
+  const filRattache = (await ouvrirEtLaisserFaire(plan(RATTACHE))).htmlPanneau();
+  const phrase = ligne(filRattache);
+  resultats.push(verif(
+    "un tour qui a rattaché la conversation porte la ligne « Conversation rattachée au chantier … — carnet … »",
+    phrase.includes("Conversation rattachée au chantier") && phrase.includes("alpha") && phrase.includes("Premier"),
+    "ligne : « " + (phrase || "absente") + " »"));
+  resultats.push(verif(
+    "le titre du carnet est échappé : aucune balise du coffre n'entre dans le fil",
+    !filRattache.includes("<img src=x") && phrase.includes("&lt;img"),
+    "ligne : « " + phrase + " »"));
+
+  const filRefus = (await ouvrirEtLaisserFaire(plan(REFUS))).htmlPanneau();
+  const refus = ligne(filRefus);
+  resultats.push(verif(
+    "un refus de rattachement dit pourquoi et nomme les carnets",
+    refus.includes("on ne devine pas") && refus.includes("delta-un") && refus.includes("delta-deux"),
+    "ligne : « " + (refus || "absente") + " »"));
+
+  const filSans = (await ouvrirEtLaisserFaire(plan(null))).htmlPanneau();
+  resultats.push(verif(
+    "un tour sans rattachement n'a pas de ligne",
+    !/class="rattachement/.test(filSans),
+    "fil : « " + filSans.slice(0, 160) + " »"));
+  return resultats;
+}
+
 async function scenarioRepartirAZero() {
   const resultats = [];
   let vide = false;
@@ -1232,7 +1257,10 @@ async function scenarioRepartirAZero() {
 async function scenarioReouverture() {
   const r = [];
   const CHANTIER = "Faire le café.md";
-  const equipe = { agents: [{ agent: "batisseur", fournisseur: "acp", modele: "llama3", role: "construire" }] };
+  const PROJET = "Café";
+  // Le fil nomme son projet dans la barre (US-85) ; avant O0, la composition
+  // d'une équipe le nommait aussi dans le fil, et le scénario s'appuyait dessus.
+  const projetNomme = (p) => String((p.el("projet-courant") || {}).textContent || "").includes(PROJET);
   // Deux fils, et le second porte un chantier : c'est le seul cas où « rendre le
   // fil où l'on était » se distingue de « prendre le premier de la liste ».
   const plan = (methode, chemin) => {
@@ -1245,9 +1273,8 @@ async function scenarioReouverture() {
     for (const id of ["s1", "s2"]) {
       if (chemin === `/sessions/${id}` && methode === "GET") {
         return { statut: 200, corps: {
-          id, agent: "batisseur", modele: "llama3", chantier: CHANTIER, equipe,
+          id, agent: "batisseur", modele: "llama3", chantier: CHANTIER, projet: PROJET,
           tours: [{ role: "assistant", reponse: `réponse du ${id === "s1" ? "premier" : "second"} fil`, termine: true }],
-          presence_agents: { batisseur: "present" },
           usage_contexte: { caracteres: 4800, tours: 1 },
         } };
       }
@@ -1263,7 +1290,7 @@ async function scenarioReouverture() {
   // US-85 (phase 27) : plus de menu des conversations — la conversation ouverte
   // est celle que la page mémorise.
   r.push(verif("le premier fil est celui qui s'ouvre", ordinaire.stockage()["obsia.session"] === "s1", ordinaire.stockage()["obsia.session"]));
-  r.push(verif("le fil nomme son chantier", ordinaire.htmlPanneau().includes(CHANTIER), "chantier absent"));
+  r.push(verif("le fil nomme son chantier", projetNomme(ordinaire), "projet absent de la barre"));
 
   // 2. On rouvre : le fil laissé — pas le premier de la liste —, même sur un
   //    appareil qui avait retenu l'ancien mode simple.
@@ -1272,7 +1299,7 @@ async function scenarioReouverture() {
   });
   r.push(verif("la réouverture rend le fil où l'on était", rouvert.htmlPanneau().includes("réponse du second fil"), "ce n'est pas le fil mémorisé"));
   r.push(verif("et c'est lui qui est ouvert", rouvert.stockage()["obsia.session"] === "s2", rouvert.stockage()["obsia.session"]));
-  r.push(verif("le chantier y est nommé, comme partout", rouvert.htmlPanneau().includes(CHANTIER), "chantier absent"));
+  r.push(verif("le chantier y est nommé, comme partout", projetNomme(rouvert), "projet absent de la barre"));
   r.push(verif("la clé de l'ancien mode est effacée de l'appareil", !("obsia.mode" in rouvert.stockage()), JSON.stringify(rouvert.stockage())));
   return r;
 }
@@ -1444,7 +1471,6 @@ async function scenarioFichiersCoffre() {
 
 const GESTES = [
   { geste: "bouton-chantiers:click", cible: "GET /chantiers", declencher: (p) => p.cliquer("bouton-chantiers") },
-  { geste: "bouton-equipes:click", cible: "GET /equipes", declencher: (p) => p.cliquer("bouton-equipes") },
   { geste: "bouton-nouvelle:click", cible: "GET /agents", declencher: (p) => p.cliquer("bouton-nouvelle") },
   { geste: "bouton-creer:click", cible: "POST /sessions", declencher: (p) => p.cliquer("bouton-creer") },
   {
@@ -1457,16 +1483,6 @@ const GESTES = [
   },
   // Phase 29 (US-86) : arrêter le tour en cours.
   { geste: "bouton-arreter:click", cible: "POST /sessions/s1/arret", declencher: (p) => p.cliquer("bouton-arreter") },
-  // M1b : la boucle d'équipe — ouvrir, puis les trois décisions de la revue.
-  // M1b-4 : le bilan — l'écrire (aperçu d'abord) ou le refuser.
-  { geste: "bilan-ecrire:click", cible: "POST /sessions/s1/bilan", declencher: (p) => p.cliquer("bilan-ecrire") },
-  { geste: "bilan-refuser:click", cible: "POST /sessions/s1/bilan", declencher: (p) => p.cliquer("bilan-refuser") },
-  { geste: "boucle-abandonner:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-abandonner") },
-  { geste: "boucle-approuver:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-approuver") },
-  { geste: "boucle-laisser:click", cible: "POST /sessions/s1/reprise", declencher: (p) => p.cliquer("boucle-laisser") },
-  { geste: "boucle-ouvrir:click", cible: "POST /sessions/s1/boucle", declencher: (p) => p.cliquer("boucle-ouvrir") },
-  { geste: "boucle-reprendre:click", cible: "POST /sessions/s1/reprise", declencher: (p) => p.cliquer("boucle-reprendre") },
-  { geste: "boucle-reviser:click", cible: "POST /sessions/s1/revue", declencher: (p) => p.cliquer("boucle-reviser") },
   { geste: "bouton-appairer:click", cible: "GET /appairage", declencher: (p) => p.cliquer("bouton-appairer") },
   // US-85 (phase 27) : une conversation s'ouvre au panneau Conversations
   // (relecture PR #103, FAIBLE 4 — remplace le menu des conversations).
@@ -1480,12 +1496,6 @@ const GESTES = [
     cible: "POST /sessions",
     declencher: (p) =>
       p.evenement("chantiers", "click", { target: { closest: () => ({ dataset: { chantier: "PROJETS/x/carnets/c.md" } }) } }),
-  },
-  {
-    geste: "equipes:click",
-    cible: "POST /sessions",
-    declencher: (p) =>
-      p.evenement("equipes", "click", { target: { closest: () => ({ dataset: { equipe: "Revue de code" } }) } }),
   },
   {
     geste: "tache:click",
@@ -1729,7 +1739,7 @@ const GESTES = [
 
 // Bac selon le niveau (2026-11-16) : la carte dit, **par version**, si le
 // sous-agent part dans le bac (coffre en lecture, écrit dans son dossier du
-// bac, réseau par le relais) ou hors bac (zones permises, réseau direct).
+// bac, réseau par le relais) ou hors bac (worktrees de l'agent, réseau direct).
 async function scenarioBacSelonNiveau() {
   const versions = [
     { id: "v-prudent", nom: "prudent", niveau: "prudent", bac: true, reseau: "relais",
@@ -1759,8 +1769,8 @@ async function scenarioBacSelonNiveau() {
   };
   const resultats = [];
   for (const [id, attendu] of [
-    ["v-prudent", "Dans le bac (coffre en lecture, écrit dans EN-VRAC/&lt;version&gt;/, réseau par le relais)"],
-    ["v-editeur", "Hors bac (écrit dans les zones permises, réseau direct)"],
+    ["v-prudent", "Dans le bac (coffre en lecture, aucun fichier écrit, réseau par le relais)"],
+    ["v-editeur", "Hors bac (écrit dans les worktrees de son agent, jamais dans le coffre, réseau direct)"],
   ]) {
     const p = await ouvrirEtLaisserFaire(plan(id));
     const fil = p.htmlPanneau();
@@ -1811,6 +1821,45 @@ async function scenarioFileSousAgents() {
       fil.includes("télécharger les données"), "fil : « " + fil.slice(0, 200) + " »"),
     verif("un sous-agent qui finit après son tour affiche quand même son compte rendu",
       fil.includes("42 lignes comptées"), "fil : « " + fil.slice(0, 200) + " »"),
+  ];
+}
+
+// P5 (US-129) — la relecture d'une PR : partie sans carte, elle se voit au fil ;
+// refusée au départ libre, la carte dit pourquoi et garde ses boutons.
+async function scenarioRelecturePr() {
+  const base = { appelant: "batisseur", tache: "relire", chemins: [], versions: [] };
+  const partie = "Partie sans carte : relecture de la PR x/y#1, version <b>abc</b> (1 sur 2).";
+  const demandee = "Relecture d'une PR, avec votre accord : la PR n'est pas ouverte.";
+  const cartes = [
+    { ...base, id: "r1", statut: "en_file", rang: 1, relecture: { raison: partie } },
+    { ...base, id: "r2", statut: "en_cours", relecture: { raison: partie } },
+    { ...base, id: "r3", statut: "termine", compte_rendu: "rien", relecture: { raison: partie } },
+    { ...base, id: "r4", statut: "proposee", relecture: { raison: demandee } },
+    { ...base, id: "r5", statut: "proposee" },
+    { ...base, id: "r6", statut: "en_file", rang: 2 },
+    { ...base, id: "r7", statut: "en_file" },
+  ];
+  const page = await ouvrirEtLaisserFaire((methode, chemin) => ({
+    statut: 200,
+    corps: methode === "GET" && chemin === "/sessions/s1"
+      ? { ...donneesPlausibles(methode, chemin), tours: cartes.map((c, i) => ({ ...TOUR_DU_FIL, num: i + 1, sous_agent: c })) }
+      : donneesPlausibles(methode, chemin),
+  }));
+  const fil = page.htmlPanneau();
+  const mention = (id) => (fil.split(`data-sous-agent-relecture="${id}">`)[1] || "").split("</div>")[0];
+  const rang = (id) => (fil.split(`data-sous-agent-rang="${id}">`)[1] || "").split("</div>")[0];
+  const boutons = (id) => fil.includes(`data-sous-agent="${id}" data-geste="valider"`);
+  return [
+    verif("un départ sans carte se dit, en file, en cours et fini",
+      ["r1", "r2", "r3"].every((id) => mention(id).startsWith("Partie sans carte")), mention("r1")),
+    verif("sans bouton Valider", !["r1", "r2", "r3"].some(boutons)),
+    verif("la file ne dit qu'un autre travaille, ou que ça part, que si c'est vrai",
+      rang("r1").startsWith("Départ en cours") && rang("r6").includes("un autre sous-agent travaille")
+        && rang("r7") === "En file…", [rang("r1"), rang("r6"), rang("r7")].join(" | ")),
+    verif("la raison est échappée", !fil.includes("<b>abc</b>") && mention("r1").includes("&lt;b&gt;")),
+    verif("la carte demandée dit pourquoi, et garde ses boutons",
+      mention("r4").includes("pas ouverte") && boutons("r4"), mention("r4")),
+    verif("une carte ordinaire n'en parle pas", !fil.includes('data-sous-agent-relecture="r5"') && boutons("r5")),
   ];
 }
 
@@ -2120,248 +2169,6 @@ async function scenarioChargement() {
   ];
 }
 
-// --- phase 9 : une équipe au travail ---------------------------------------
-//
-// Ce qu'on regarde ici : la composition d'une équipe rappelée **avec l'état de
-// chacun**. Le harnais n'invente aucune de ces trois sources — il les transmet
-// comme le vrai serveur les enverrait :
-//   * la **présence** vient du serveur (`presence_agents`), relue du coffre à
-//     chaque appel, jamais recopiée dans la session ;
-//   * l'**activité** vient des tours de la session, qui portent chacun son agent ;
-//   * le **modèle** vient du fichier de l'équipe — celui que cet agent utilise.
-//
-// Cinq agents, cinq états différents : c'est le cœur du critère « chaque agent de
-// l'équipe est visible avec son état ». Si l'écran les affiche tous pareil, il n'y
-// a pas d'état, il y a une liste.
-
-const EQUIPE_CINQ = [
-  { agent: "contradicteur", fournisseur: "acp", modele: "claude", role: "relire" },
-  { agent: "batisseur", fournisseur: "openai_compat", modele: "qwen3", role: "corriger" },
-  { agent: "assistant", fournisseur: "openai", modele: "gpt-4o", role: "ranger" },
-  { agent: "visionnaire", fournisseur: "openai_compat", modele: "gemma3", role: "garder le cap" },
-  { agent: "disparu", fournisseur: "openai_compat", modele: "mistral", role: "vieux" },
-];
-
-const TOUS_PRESENTS = {
-  contradicteur: "present",
-  batisseur: "present",
-  assistant: "present",
-  visionnaire: "present",
-  disparu: "present",
-};
-
-const TOURS_MELANGES = [
-  { agent: "contradicteur", termine: false, reponse: "je relis…", raisonnement: "" },
-  { agent: "batisseur", termine: true, reponse: "corrigé", raisonnement: "" },
-  { agent: "assistant", termine: true, reponse: "", erreur: "le modèle n'a pas répondu" },
-];
-
-function sessionEquipe(presence, tours) {
-  return {
-    id: "s1",
-    agent: "contradicteur",
-    modele: "claude",
-    chantier: "PROJETS/x/carnets/c.md",
-    equipe: { nom: "Revue de code", agents: EQUIPE_CINQ },
-    tours,
-    presence_agents: presence,
-  };
-}
-
-async function pageDEquipe(presence, tours) {
-  return ouvrirEtLaisserFaire((methode, chemin) => {
-    if (chemin === "/sessions/s1" && methode === "GET") {
-      return { statut: 200, corps: sessionEquipe(presence, tours) };
-    }
-    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
-  });
-}
-
-// Lit les lignes d'agents telles qu'elles sont **à l'écran**, sans supposer
-// comment elles sont construites : une ligne = un agent, avec ce que l'écran
-// affiche de son modèle et de son état.
-function lignesDesAgents(page) {
-  const html = page.htmlPanneau();
-  const lignes = [];
-  const motif = /<li class="agent-equipe ([^"]*)" data-agent="([^"]+)">([\s\S]*?)<\/li>/g;
-  for (const m of html.matchAll(motif)) {
-    const corps = m[3];
-    const sur = (corps.match(/<div class="sur">([\s\S]*?)<\/div>/) || [null, ""])[1].trim();
-    const etat = (corps.match(/<div class="etat-agent">([\s\S]*?)<\/div>/) || [null, ""])[1].trim();
-    lignes.push({ classe: m[1].trim(), agent: m[2], sur, etat });
-  }
-  return lignes;
-}
-
-function etats(lignes) {
-  return Object.fromEntries(lignes.map((l) => [l.agent, l.etat]));
-}
-
-async function scenarioEquipeChacunSonEtat() {
-  const presence = { ...TOUS_PRESENTS, disparu: "manquant" };
-  const page = await pageDEquipe(presence, TOURS_MELANGES);
-  const lignes = lignesDesAgents(page);
-  const dit = etats(lignes);
-  const html = page.htmlPanneau();
-  const modeleDe = (nom) => (lignes.find((l) => l.agent === nom) || {}).sur || "";
-  const distincts = new Set(Object.values(dit));
-  return [
-    verif(
-      "l'équipe affiche chaque agent, un par ligne",
-      lignes.length === EQUIPE_CINQ.length,
-      "lignes : " + lignes.map((l) => l.agent).join(", "),
-    ),
-    verif(
-      "cinq agents, cinq états différents — pas cinq lignes qui se ressemblent",
-      distincts.size === EQUIPE_CINQ.length,
-      "états : " + JSON.stringify(dit),
-    ),
-    verif(
-      "celui qui travaille est dit qui travaille",
-      (dit["contradicteur"] || "").includes("travaille"),
-      "contradicteur : « " + (dit["contradicteur"] || "(rien)") + " »",
-    ),
-    verif(
-      "et il est dit sur **son** modèle (US-10)",
-      (dit["contradicteur"] || "").includes("son modèle") && modeleDe("contradicteur").includes("claude"),
-      "contradicteur : « " + (dit["contradicteur"] || "") + " » — « " + modeleDe("contradicteur") + " »",
-    ),
-    verif(
-      "celui qui a fini est dit qui a fini",
-      (dit["batisseur"] || "").includes("a fini"),
-      "batisseur : « " + (dit["batisseur"] || "(rien)") + " »",
-    ),
-    verif(
-      "celui qui a échoué est dit qui a échoué",
-      (dit["assistant"] || "").includes("a échoué"),
-      "assistant : « " + (dit["assistant"] || "(rien)") + " »",
-    ),
-    verif(
-      "celui à qui rien n'a été confié est dit au repos",
-      (dit["visionnaire"] || "").includes("au repos"),
-      "visionnaire : « " + (dit["visionnaire"] || "(rien)") + " »",
-    ),
-    verif(
-      "celui qui a disparu du coffre depuis le rappel est dit manquant",
-      (dit["disparu"] || "").includes("manque au coffre"),
-      "disparu : « " + (dit["disparu"] || "(rien)") + " »",
-    ),
-    verif(
-      "et l'écran le **nomme** au lieu de laisser croire l'équipe entière (US-19)",
-      html.includes("disparu") && /plus dans le coffre/.test(html),
-      "alerte présente : " + /plus dans le coffre/.test(html),
-    ),
-    verif(
-      "aucun des agents présents n'est dit manquant — pas de fausse alerte",
-      ["contradicteur", "batisseur", "assistant", "visionnaire"].every(
-        (nom) => !(dit[nom] || "").includes("manque"),
-      ),
-      JSON.stringify(dit),
-    ),
-    verif(
-      "chacun est affiché avec **son** modèle, pas celui du premier",
-      modeleDe("batisseur").includes("qwen3")
-        && modeleDe("assistant").includes("gpt-4o")
-        && modeleDe("visionnaire").includes("gemma3")
-        && modeleDe("contradicteur").includes("claude"),
-      [modeleDe("contradicteur"), modeleDe("batisseur"), modeleDe("assistant"), modeleDe("visionnaire")].join(" | "),
-    ),
-  ];
-}
-
-async function scenarioEquipeSansManquant() {
-  const page = await pageDEquipe(TOUS_PRESENTS, TOURS_MELANGES);
-  const html = page.htmlPanneau();
-  const dit = etats(lignesDesAgents(page));
-  return [
-    verif(
-      "équipe entière : l'écran n'annonce personne manquant",
-      !/plus dans le coffre/.test(html) && !html.includes("manque au coffre"),
-      "alerte : " + /plus dans le coffre/.test(html),
-    ),
-    verif(
-      "et le travail de chacun se voit quand même",
-      (dit["contradicteur"] || "").includes("travaille") && (dit["batisseur"] || "").includes("a fini"),
-      JSON.stringify(dit),
-    ),
-  ];
-}
-
-async function scenarioEquipeEtatSuitLeTravail() {
-  let tours = [];
-  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
-    if (chemin === "/sessions/s1" && methode === "GET") {
-      return { statut: 200, corps: sessionEquipe(TOUS_PRESENTS, tours) };
-    }
-    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
-  });
-  const avant = etats(lignesDesAgents(page))["contradicteur"] || "";
-  // Le serveur a bougé : un tour part pour cet agent. La page **relit** (c'est ce
-  // que fait chaque évènement du flux) — un état figé au chargement serait un
-  // mensonge dès le premier tour.
-  tours = [{ agent: "contradicteur", termine: false, reponse: "je relis…", raisonnement: "" }];
-  // US-85 : la conversation se rouvre au panneau Conversations.
-  await page.evenement("panneau-gauche", "click", { target: { closest: (q) => (q === "button" ? { dataset: { ouvrirSession: "s1" } } : null) } });
-  const apres = etats(lignesDesAgents(page))["contradicteur"] || "";
-  return [
-    verif("un agent sans tour est dit au repos", avant.includes("au repos"), "avant : « " + avant + " »"),
-    verif(
-      "dès qu'un tour lui est attribué, il est dit qui travaille",
-      apres.includes("travaille"),
-      "après : « " + apres + " »",
-    ),
-  ];
-}
-
-// La relecture de la PR #34 a relevé ici un défaut **bloquant**. Le nom d'un agent
-// part dans un **attribut** (`data-agent`), et un attribut ne s'échappe pas comme du
-// texte : un guillemet mal échappé referme l'attribut, et la suite du nom devient du
-// balisage. Or ce nom vient d'un fichier du coffre, que cette page ne tient pas — un
-// `onmouseover=` posé là s'exécuterait dans la page, qui porte son jeton d'API en
-// clair. Ce scénario rappelle une équipe avec **ce** nom-là, et regarde le document.
-const NOM_QUI_SORT = 'x" onmouseover="alert(1)';
-const NOM_QUI_SORT_ECHAPPE = "x&quot; onmouseover=&quot;alert(1)";
-
-async function scenarioEquipeNomHorsAttribut() {
-  const page = await ouvrirEtLaisserFaire((methode, chemin) => {
-    if (chemin === "/sessions/s1" && methode === "GET") {
-      return {
-        statut: 200,
-        corps: {
-          id: "s1",
-          agent: NOM_QUI_SORT,
-          modele: "qwen3",
-          chantier: "PROJETS/x/carnets/c.md",
-          equipe: { nom: "Piège", agents: [{ agent: NOM_QUI_SORT, fournisseur: "openai_compat", modele: "qwen3", role: "piégé" }] },
-          tours: [],
-          presence_agents: { [NOM_QUI_SORT]: "present" },
-        },
-      };
-    }
-    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
-  });
-  const html = page.htmlPanneau();
-  const attributLu = (html.match(/data-agent="([^"]*)"/) || [null, "(aucun data-agent)"])[1];
-  const ligne = (html.match(/<div class="agent">([\s\S]*?)<\/div>/) || [null, "(aucune ligne d'agent)"])[1];
-  return [
-    verif(
-      "un nom d'agent ne referme pas l'attribut qui le porte",
-      attributLu === NOM_QUI_SORT_ECHAPPE,
-      "data-agent lu : « " + attributLu + " »",
-    ),
-    verif(
-      "la suite du nom n'est donc pas devenue du balisage",
-      !html.includes('data-agent="' + NOM_QUI_SORT + '"'),
-      "balisage injecté : " + html.includes('data-agent="' + NOM_QUI_SORT + '"'),
-    ),
-    verif(
-      "et le nom reste lisible à l'écran — on ne cache pas le problème en l'effaçant",
-      html.includes("1. " + NOM_QUI_SORT),
-      "ligne affichée : « " + ligne + " »",
-    ),
-  ];
-}
-
 // --- La coupure du flux (chantier 2026-11-03) -------------------------------
 //
 // Un flux SSE ne rejoue pas ce qu'il a manqué. Trois scénarios éprouvent les trois
@@ -2378,7 +2185,6 @@ function sessionSansFlux(termine) {
     agent: "assistant",
     modele: "llama3",
     tours: termine ? [{ role: "assistant", reponse: REPONSE_DU_TROU, termine: true }] : [{ role: "user", question: "corrige le bug", termine: false }],
-    presence_agents: { assistant: "present" },
     usage_contexte: { caracteres: 4800, tours: termine ? 1 : 1 },
   };
 }
@@ -2657,7 +2463,13 @@ async function scenarioRelecturesDansLeDesordre() {
   );
 
   // 2) Le tour finit côté serveur : une relecture plus récente part, revient tout
-  //    de suite et affiche la réponse. Le filet se range.
+  //    de suite et affiche la réponse. Le filet se range. Depuis le 2026-12-16, une
+  //    seule relecture part à la fois : la plus récente ne double la vieille que si
+  //    celle-ci est restée bloquée assez longtemps — l'horloge le simule. Ce
+  //    scénario n'éprouve donc plus que cette voie de secours, seul chevauchement
+  //    possible : sur le chemin normal, la relecture suivante part après le retour
+  //    de la précédente, et l'ordre tient par construction.
+  page.avancerHorloge(RELECTURE_BLOQUEE_MS + 1);
   drapeaux.termine = true;
   page.evenementDuFlux({ type: "tour_termine" });
   await laisserFaire();
@@ -2689,6 +2501,218 @@ async function scenarioRelecturesDansLeDesordre() {
     ),
   );
   return resultats;
+}
+
+// --- Une rafale d'événements, une relecture (2026-12-16) ----------------------
+//
+// Constat du 2026-12-16 : 249 `GET /sessions/<id>` en cinq minutes pour une seule
+// conversation (530 Ko chacun), jusqu'à figer le navigateur du téléphone. Chaque
+// événement du flux qui n'est pas un morceau de texte relisait **toute** la
+// conversation, et `rafraichirSeq` n'écartait que la réponse, pas la requête. Ce
+// scénario éprouve le regroupement : une relecture en vol au plus, et une seule
+// qui la suit pour tous les événements arrivés entre-temps ; une relecture bloquée
+// au-delà de `RELECTURE_BLOQUEE_MS` n'empêche pas la suivante de partir.
+const RELECTURE_BLOQUEE_MS = 30000;
+async function scenarioRafaleDEvenements() {
+  const resultats = [];
+  const drapeaux = { termine: false, lectures: 0, lecturesS2: 0 };
+  const tenue = { retenir: false };
+  const base = planSansFlux(drapeaux);
+  const plan = (methode, chemin) => {
+    const reponse = base(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      drapeaux.lectures += 1;
+      if (tenue.retenir) return { ...reponse, differe: true };
+    }
+    if (methode === "GET" && chemin === "/sessions/s2") {
+      drapeaux.lecturesS2 += 1;
+      return { statut: 200, corps: { ...sessionSansFlux(true), id: "s2" } };
+    }
+    return reponse;
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  const avant = drapeaux.lectures;
+
+  // 1) Cinquante événements d'outil pendant qu'une relecture est en route.
+  tenue.retenir = true;
+  for (let i = 0; i < 50; i++) page.evenementDuFlux({ type: "outil", numero: i });
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "pendant la rafale, une seule relecture part",
+      drapeaux.lectures - avant === 1,
+      `${drapeaux.lectures - avant} relecture(s) parties pour 50 événements`,
+    ),
+  );
+
+  // 2) La relecture en route revient : une seule autre la suit, pour les 49
+  //    événements restés en attente, et c'est elle qui dit l'état d'après.
+  tenue.retenir = false;
+  drapeaux.termine = true;
+  page.libererReponse(0);
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "une seule relecture suit la rafale",
+      drapeaux.lectures - avant === 2,
+      `${drapeaux.lectures - avant} relecture(s) au total`,
+    ),
+  );
+  resultats.push(
+    verif(
+      "la relecture qui suit affiche l'état d'après la rafale",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 160),
+    ),
+  );
+  resultats.push(
+    verif(
+      "et le filet du tour est rangé",
+      !page.minuteriesActives().includes(15000),
+      "filets : " + JSON.stringify(page.minuteriesActives()),
+    ),
+  );
+
+  // 3) Une relecture qui ne revient jamais (connexion morte sans se fermer) : passé
+  //    le délai, la suivante part quand même au lieu d'attendre sans fin.
+  tenue.retenir = true;
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  const bloquee = drapeaux.lectures;
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "avant le délai, la relecture bloquée retient la suivante",
+      drapeaux.lectures === bloquee,
+      `${drapeaux.lectures - bloquee} relecture(s) de plus`,
+    ),
+  );
+  page.avancerHorloge(RELECTURE_BLOQUEE_MS + 1);
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  resultats.push(
+    verif(
+      "passé le délai, une relecture bloquée n'empêche plus la suivante",
+      drapeaux.lectures === bloquee + 1,
+      `${drapeaux.lectures - bloquee} relecture(s) de plus`,
+    ),
+  );
+
+  // 4) On change de conversation pendant que celle qu'on quitte attend encore sa
+  //    relecture : l'ouverture de l'autre n'attend pas.
+  page.evenementDuFlux({ type: "outil" });
+  await laisserFaire();
+  await page.evenement("panneau-gauche", "click", { target: { closest: (q) => (q === "button" ? { dataset: { ouvrirSession: "s2" } } : null) } });
+  for (let i = 0; i < 3; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture de la conversation quittée ne retarde pas celle qu'on ouvre",
+      drapeaux.lecturesS2 >= 1,
+      `${drapeaux.lecturesS2} relecture(s) de s2`,
+    ),
+  );
+  return resultats;
+}
+
+// La relecture adverse de la PR #336 : une demande mise en attente derrière une
+// relecture bloquée doit se résoudre par la relecture de secours partie après le
+// délai — sinon l'appelant qui l'attend (envoi d'un tour, remise à zéro) reste
+// suspendu tant que la vieille ne revient pas, et rien n'expire côté `fetch`. Et
+// quand la vieille revient enfin, elle ne relance rien : la demande est servie.
+async function scenarioSuivanteDUneRelectureBloquee() {
+  const resultats = [];
+  const drapeaux = { termine: false, lectures: 0 };
+  const tenue = { retenir: false };
+  const base = planSansFlux(drapeaux);
+  const plan = (methode, chemin) => {
+    const reponse = base(methode, chemin);
+    if (methode === "GET" && chemin === "/sessions/s1") {
+      drapeaux.lectures += 1;
+      if (tenue.retenir) return { ...reponse, differe: true };
+    }
+    return reponse;
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  const resolues = [];
+  tenue.retenir = true;
+  page.rafraichirCommeUnAppelant();  // part, et ne revient pas
+  await laisserFaire();
+  page.rafraichirCommeUnAppelant().then(() => resolues.push("en attente"));
+  await laisserFaire();
+  page.avancerHorloge(RELECTURE_BLOQUEE_MS + 1);
+  tenue.retenir = false;
+  drapeaux.termine = true;
+  page.rafraichirCommeUnAppelant().then(() => resolues.push("secours"));
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  page.rafraichirCommeUnAppelant().then(() => resolues.push("après"));
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "la demande en attente derrière la relecture bloquée se résout",
+      resolues.includes("en attente"),
+      "résolues : " + JSON.stringify(resolues),
+    ),
+  );
+  resultats.push(
+    verif(
+      "une demande faite après la relecture de secours se résout aussi",
+      resolues.includes("après"),
+      "résolues : " + JSON.stringify(resolues),
+    ),
+  );
+  const avantRetour = drapeaux.lectures;
+  page.libererReponse(0);
+  for (let i = 0; i < 4; i++) await laisserFaire();
+  resultats.push(
+    verif(
+      "la relecture bloquée qui revient enfin ne relance rien",
+      drapeaux.lectures === avantRetour,
+      `${drapeaux.lectures - avantRetour} relecture(s) de plus à son retour`,
+    ),
+  );
+  resultats.push(
+    verif(
+      "et elle n'écrase pas l'état plus récent",
+      page.htmlPanneau().includes(REPONSE_DU_TROU),
+      "panneau : " + page.htmlPanneau().slice(0, 160),
+    ),
+  );
+  return resultats;
+}
+
+// La CI de la PR #336 (`test_disposition_par_chantier_page.py`, 11) : un refus
+// annoncé par une relecture doit survivre à la relecture regroupée qui la suit.
+// Avant le regroupement, les deux se chevauchaient : la seconde, intérieure à
+// l'enchaînement (`tenter`), ne levait pas le refus. Partie après coup comme une
+// action à part, elle le levait aussitôt — le refus disparaissait sans être lu.
+const REFUS_DE_RELECTURE = "La conversation n'a pas pu être relue.";
+async function scenarioRefusDUneRelectureRegroupee() {
+  const drapeaux = { termine: false };
+  const tenue = { refuser: false };
+  const base = planSansFlux(drapeaux);
+  const plan = (methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1" && tenue.refuser) {
+      tenue.refuser = false;
+      return { statut: 400, corps: { erreur: REFUS_DE_RELECTURE }, differe: true };
+    }
+    return base(methode, chemin);
+  };
+  const page = await ouvrirEtLaisserFaire(plan, { stockage: { "obsia.session": "s1" } });
+  tenue.refuser = true;
+  page.evenementDuFlux({ type: "outil" });  // part, et sera refusée
+  await laisserFaire();
+  page.evenementDuFlux({ type: "outil" });  // attend la première
+  await laisserFaire();
+  page.libererReponse(0);
+  for (let i = 0; i < 6; i++) await laisserFaire();
+  return [
+    verif(
+      "le refus d'une relecture survit à la relecture regroupée qui la suit",
+      page.refusVisible() && page.texteRefus().includes(REFUS_DE_RELECTURE),
+      "refus : " + JSON.stringify(page.texteRefus()),
+    ),
+  ];
 }
 
 // --- Le direct sans relecture (tranche 1 du 2026-11-12) -----------------------
@@ -2869,7 +2893,7 @@ async function scenarioCourseDuFiletSurUnMorceau() {
 async function scenarioCourseDesDispositions() {
   const PRESET_COPIE = "trois-egales";
   const PRESET_GLOBAL = "quatre-egales";
-  const GLOBAL = { preset: PRESET_GLOBAL, colonnes: [["conversations"], ["fil"], ["equipes"], ["mcp"]] };
+  const GLOBAL = { preset: PRESET_GLOBAL, colonnes: [["conversations"], ["fil"], ["chantiers"], ["mcp"]] };
   const plan = (methode, chemin) => {
     if (methode === "GET" && chemin === "/disposition") {
       const premier = !plan.vu;
@@ -2877,7 +2901,7 @@ async function scenarioCourseDesDispositions() {
       return { statut: 200, corps: GLOBAL, differe: premier };
     }
     if (methode === "GET" && chemin.startsWith("/disposition?cible=")) {
-      return { statut: 200, corps: { preset: PRESET_COPIE, colonnes: [["conversations"], ["fil"], ["equipes"]], propre: true } };
+      return { statut: 200, corps: { preset: PRESET_COPIE, colonnes: [["conversations"], ["fil"], ["chantiers"]], propre: true } };
     }
     return { statut: 200, corps: donneesPlausibles(methode, chemin) };
   };
@@ -2913,7 +2937,7 @@ async function scenarioCourseDesDispositions() {
   const pageTresTot = await ouvrirEtLaisserFaire((methode, chemin) => {
     if (methode === "GET" && chemin === "/disposition") return { statut: 200, corps: GLOBAL };
     if (methode === "GET" && chemin.startsWith("/disposition?cible=")) {
-      return { statut: 200, corps: { preset: PRESET_COPIE, colonnes: [["conversations"], ["fil"], ["equipes"]], propre: true } };
+      return { statut: 200, corps: { preset: PRESET_COPIE, colonnes: [["conversations"], ["fil"], ["chantiers"]], propre: true } };
     }
     return { statut: 200, corps: donneesPlausibles(methode, chemin) };
   });
@@ -3377,17 +3401,12 @@ async function main() {
     ["tour refusé", scenarioTourRefuse],
     ["tour accepté", scenarioTourAccepte],
     ["refus levé", scenarioRefusLeve],
-    ["refus d'équipe", scenarioRefusEquipe],
     ["réseau injoignable", scenarioReseauInjoignable],
     ["corps non JSON", scenarioCorpsNonJson],
     ["enchaînement", scenarioEnchainement],
     ["état vide", scenarioEtatVide],
     ["tous les gestes", scenarioTousLesGestes],
     ["chargement", scenarioChargement],
-    ["équipe — chacun son état", scenarioEquipeChacunSonEtat],
-    ["équipe — personne ne manque", scenarioEquipeSansManquant],
-    ["équipe — l'état suit le travail", scenarioEquipeEtatSuitLeTravail],
-    ["équipe — un nom ne sort pas de son attribut", scenarioEquipeNomHorsAttribut],
     ["saisie multi-lignes", scenarioSaisieMultiLignes],
     ["jauge et seuil", scenarioJaugeEtSeuil],
     ["repartir à zéro", scenarioRepartirAZero],
@@ -3402,11 +3421,16 @@ async function main() {
     ["redémarrage", scenarioRedemarrage],
     ["terminal muet", scenarioTerminalMuet],
     ["relectures dans le désordre", scenarioRelecturesDansLeDesordre],
+    ["rafale d'événements", scenarioRafaleDEvenements],
+    ["suivante d'une relecture bloquée", scenarioSuivanteDUneRelectureBloquee],
+    ["refus d'une relecture regroupée", scenarioRefusDUneRelectureRegroupee],
     ["morceaux sans relecture", scenarioMorceauxSansRelecture],
     ["course du filet sur un morceau", scenarioCourseDuFiletSurUnMorceau],
     ["course des deux dispositions", scenarioCourseDesDispositions],
     ["délégation non conduite", scenarioDelegationNonConduite],
+    ["rattachement", scenarioRattachement],
     ["file des sous-agents", scenarioFileSousAgents],
+    ["relecture d'une PR", scenarioRelecturePr],
     ["bac selon le niveau", scenarioBacSelonNiveau],
     ["niveau sur la carte", scenarioEcritureParCarte],
     ["écriture demandée", scenarioEcritureDemandee],

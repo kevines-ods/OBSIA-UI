@@ -1,10 +1,10 @@
 // US-78 (phase 27) : le choix de version dans la conversation, dans Chromium.
 // 2026-12-06 : le choix vit dans le sous-menu agents → versions du « + » de la
 // barre — même agent : changement sur place ; autre agent : session neuve.
-// Usage : node tests/phase27_us78.mjs <url> <id session> <id version cible> <id session d'équipe> <id session à fil> <id version pour ce fil> <id session sans version> <id version d'un autre agent>
+// Usage : node tests/phase27_us78.mjs <url> <id session> <id version cible> <id session à fil> <id version pour ce fil> <id session sans version> <id version d'un autre agent>
 import { attendre, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
-const [url, idSession, idCible, idEquipe, idFil, idVersionFil, idSansVersion, idVersionAutre] = process.argv.slice(2);
+const [url, idSession, idCible, idFil, idVersionFil, idSansVersion, idVersionAutre] = process.argv.slice(2);
 // 2026-11-16 : le choix de version vit dans le menu « + » de la barre ; on
 // l'ouvre comme le ferait la personne avant de regarder ou de choisir.
 // 2026-12-12 : les agents sont rangés sous la ligne « Agent ▾ » du « + » ; ouvrir
@@ -51,9 +51,6 @@ try {
   await n.evaluer(CLIQUER(idCible));
   await attendre(1200);
   emettre({ scenario: "apres", ...(await n.evaluer(ETAT)) });
-  await n.evaluer(`choisirSession(${JSON.stringify(idEquipe)})`);
-  await attendre(1000);
-  emettre({ scenario: "equipe", ...(await n.evaluer(ETAT)) });
   // US-81 : une conversation sans version dit comment en créer une.
   await n.evaluer(`choisirSession(${JSON.stringify(idSansVersion)})`);
   await attendre(1000);
@@ -94,7 +91,9 @@ try {
   await n.evaluer(`(() => {
     ${OUVRIR}
     const g = document.querySelector("#menu-versions-session [data-groupe-agent='assistant']");
-    if (g) g.click();
+    // Ouvert seulement s'il est replié : avant O0, la conversation d'équipe
+    // visitée plus haut remettait le menu à neuf, et un clic aveugle suffisait.
+    if (g && g.getAttribute("aria-expanded") !== "true") g.click();
     const b = document.querySelector("#menu-versions-session [data-choisir-version]");
     if (b) b.focus();
   })()`);

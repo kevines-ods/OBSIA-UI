@@ -322,6 +322,21 @@ noms_de_secrets() {
     "$SOPS_BIN" decrypt --output-type dotenv "$1" 2>/dev/null | cut -d= -f1 | LC_ALL=C sort -u
 }
 
+# Pourquoi sops refuse un fichier, dit sans jamais montrer une valeur : seule
+# l'erreur de sops est gardée, la sortie standard part dans /dev/null. Une clé
+# imbriquée (un bloc YAML) n'a pas de forme `nom=valeur` : sops la refuse alors
+# que la clé age est bonne, et accuser la clé enverrait chercher ailleurs.
+raison_du_refus() {
+    local erreur cle
+    erreur=$("$SOPS_BIN" decrypt --output-type dotenv "$1" 2>&1 >/dev/null || true)
+    cle=$(printf '%s\n' "$erreur" | sed -n 's/.*cannot use complex value in dotenv file; offending key \([^ ]*\).*/\1/p' | head -1)
+    if [ -n "$cle" ]; then
+        echo "la clé « $cle » est un bloc imbriqué — un secret s'écrit en clé de premier niveau (ex. ${cle^^}_…), à aplatir avec « sops edit $1 »."
+    else
+        echo "la clé age de ce compte est-elle la bonne ?"
+    fi
+}
+
 # La valeur du témoin d'installation — seul contenu du fichier de service qui ne
 # soit pas un secret : elle dit à quel service il appartient.
 temoin_du_fichier() {
@@ -528,12 +543,12 @@ verifier_les_secrets() {
     fi
     if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
         NOMS_COMMUNS=$(noms_de_secrets "$FICHIER_SECRETS_COMMUN") || {
-            echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
+            echo "$FICHIER_SECRETS_COMMUN ne se déchiffre pas — $(raison_du_refus "$FICHIER_SECRETS_COMMUN") Rien n'a été lancé." >&2
             exit 1
         }
     fi
     NOMS_SERVICE=$(noms_de_secrets "$FICHIER_SECRETS_SERVICE") || {
-        echo "$FICHIER_SECRETS_SERVICE ne se déchiffre pas — la clé age de ce compte est-elle la bonne ? Rien n'a été lancé." >&2
+        echo "$FICHIER_SECRETS_SERVICE ne se déchiffre pas — $(raison_du_refus "$FICHIER_SECRETS_SERVICE") Rien n'a été lancé." >&2
         exit 1
     }
     # Le témoin est nominatif : le fichier d'un autre service ne sert pas.
@@ -952,9 +967,20 @@ if [ "$commande" = service ]; then
     # clair ne touche le disque. `printf %q` protège les chemins ; le sops
     # employé est celui que la vérification a trouvé, pas un autre que le PATH
     # du service aurait fait passer devant.
-    interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_SERVICE" "$VENV/bin/python -m obsia_ui")
+    #
+    # Aucun intermédiaire ne doit survivre entre le déchiffrement et le serveur :
+    # un shell, ou le sops du dedans, garderait le jeton dans un environnement
+    # que tout agent du même utilisateur peut lire (`/proc/<pid>/environ`). D'où
+    # les `exec`, et `--same-process` : sops se remplace au lieu d'attendre.
+    meme_processus=""
+    if "$SOPS_BIN" exec-env --help 2>/dev/null | grep -e --same-process >/dev/null; then
+        meme_processus="--same-process "
+    else
+        echo "ATTENTION : ce sops ne connaît pas --same-process — il reste entre systemd et le serveur, et un agent du même utilisateur peut y lire le jeton. Mettre sops à jour." >&2
+    fi
+    interne=$(printf 'exec %q exec-env %s%q %q' "$SOPS_BIN" "$meme_processus" "$FICHIER_SECRETS_SERVICE" "exec $VENV/bin/python -m obsia_ui")
     if [ -f "$FICHIER_SECRETS_COMMUN" ]; then
-        interne=$(printf 'exec %q exec-env %q %q' "$SOPS_BIN" "$FICHIER_SECRETS_COMMUN" "$interne")
+        interne=$(printf 'exec %q exec-env %s%q %q' "$SOPS_BIN" "$meme_processus" "$FICHIER_SECRETS_COMMUN" "$interne")
     fi
     exec bash -c "$interne"
 fi
@@ -1083,6 +1109,11 @@ ${lignes_env}
 # Une mort inattendue se relance ; un arrêt demandé (systemctl stop) ne boucle pas.
 Restart=on-failure
 RestartSec=2
+# Dernier filet mémoire (2026-12-18, 12,7 Go le 2026-12-15) : la garde de
+# l'interface ferme et refuse dès 5 Go ; au-delà, systemd freine à 6 Go et
+# coupe à 10 Go — le service se relance alors (Restart=on-failure).
+MemoryHigh=6G
+MemoryMax=10G
 # Le journal du serveur reste data/serveur.log — ses bannières sont horodatées.
 StandardOutput=append:${REPERTOIRE}/${JOURNAL}
 StandardError=append:${REPERTOIRE}/${JOURNAL}
@@ -1131,12 +1162,19 @@ for _ in $(seq 1 160); do
         exit 1
     fi
     if curl -m 1 -s -o /dev/null "$adresse"; then
-        # Qui écoute ? Le pid de l'écouteur est lisible par son propriétaire —
-        # et son cgroup dit qui le commande. MainPID ne suffit pas : le service
+        # Qui écoute ? Le cgroup de la socket le dit. Le pid ne se lit plus :
+        # le service ferme son `/proc` aux processus de l'utilisateur
+        # (`obsia_ui/blindage.py`) ; il ne sert plus que si le noyau a refusé
+        # cette fermeture. Un `ss` sans `--cgroup` n'a donc pas de repli : le
+        # service marche, et l'échec dit plus bas de mettre iproute2 à jour. MainPID ne suffit pas : le service
         # passe par `sops exec-env`, MainPID est l'intermédiaire tandis que
         # c'est son petit-fils qui écoute (constat du 2026-11-16 : jamais
         # égaux, donc « Le serveur ne répond pas » même service en marche,
         # HTTP 200). Le cgroup, lui, est le même pour toute la descendance.
+        if ss -tlnH --cgroup "sport = :$PORT" 2>/dev/null | grep -F "/$NOM_UNITE.service" >/dev/null; then
+            repondu=1
+            break
+        fi
         notre_pid="$(ss -tlnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)"
         if [ -n "$notre_pid" ] && grep -qF "$NOM_UNITE.service" "/proc/$notre_pid/cgroup" 2>/dev/null; then
             repondu=1
@@ -1146,6 +1184,9 @@ for _ in $(seq 1 160); do
     sleep 0.25
 done
 if [ -z "$repondu" ]; then
+    if ! ss -tlnH --cgroup >/dev/null 2>&1; then
+        echo "ss ne connaît pas --cgroup : le service n'a pas pu être reconnu, même s'il marche. Mettre iproute2 à jour." >&2
+    fi
     echo "Le serveur ne répond pas sur $adresse — état de l'unité :" >&2
     systemctl --user status "$NOM_UNITE.service" --no-pager -l 2>&1 | head -10 >&2
     echo "Fin du journal :" >&2

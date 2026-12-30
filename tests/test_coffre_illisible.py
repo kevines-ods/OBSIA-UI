@@ -12,15 +12,16 @@ Avant ce correctif, quatre chemins se taisaient de la même façon :
   * `GET /agents` — la liste laissait remonter un `ValueError` (frontmatter
     jamais refermé) ou un `KeyError` (clé `name` ou `description` absente),
     sans le moindre `try` ;
-  * `POST /sessions` avec un `agent` nommé, et avec une `equipe` — même
-    chose : seul `AgentIntrouvable` était attrapé ;
+  * `POST /sessions` avec un `agent` nommé — même chose : seul
+    `AgentIntrouvable` était attrapé (le rappel d'une `equipe`, qui suivait le
+    même chemin, est retiré en O0) ;
   * `POST /sessions/<id>/tours` — même chose encore ;
   * `GET /sessions/<id>` et le flux `SSE` — un dossier d'agents **disparu**
     levait `CoffreIntrouvable`, que rien n'attrapait non plus.
 
 Or `vault.lister_agents` lit **tout** le dossier : un seul fichier mal formé
 fait lever pour **tous** les noms, y compris ceux dont la fiche est intacte —
-et même pour un agent qui n'appartient pas à l'équipe de la session. Et
+et même pour un agent que la session ne nomme pas. Et
 `do_GET` / `do_POST` n'avaient aucun filet : l'exception montait jusqu'à la
 fermeture de la connexion. L'écran affichait « le serveur ne répond pas »,
 et l'auteur du coffre n'avait aucun moyen de savoir **quel fichier** corriger.
@@ -105,14 +106,6 @@ def _corps_json(texte: str) -> dict:
         return json.loads(texte)
     except json.JSONDecodeError:
         return {"_brut": texte}
-
-
-def _presences(corps: dict) -> dict:
-    """Ce que la session dit de ses agents : `presence_agents` est un
-    dictionnaire `nom -> "present" | "manquant"`. Il porte l'agent de la session
-    **et** ceux de son équipe — c'est le seul endroit où l'écran lit la
-    présence, et il vaut `{}` si le serveur n'a rien pu dire."""
-    return corps.get("presence_agents") or {}
 
 
 def instantane_du_flux(base: str, id_session: str, jeton: str):
@@ -326,12 +319,9 @@ def main() -> int:
                  f"corps={corps}")
 
         code, corps, panne = requete("POST", f"{base}/sessions", jeton, {"equipe": "Revue de code"})
-        verifier(f"{quoi} : rappeler une équipe répond au lieu de couper",
-                 panne is None and code is not None,
-                 f"code={code} panne={panne}")
-        verifier(f"{quoi} : rappeler une équipe nomme le fichier fautif",
-                 fautif in str(corps.get("erreur", "")),
-                 f"corps={corps}")
+        verifier(f"{quoi} : un rappel d'équipe (retiré en O0) répond 400 au lieu de couper",
+                 panne is None and code == 400 and "retiré" in str(corps.get("erreur", "")),
+                 f"code={code} corps={corps} panne={panne}")
 
         code, corps, panne = requete("POST", f"{base}/sessions/{id_session}/tours", jeton,
                                      {"instruction": "regarde ce changement"})
@@ -344,13 +334,12 @@ def main() -> int:
 
         # La session ouverte **avant** la panne doit rester lisible : elle ne
         # dépend pas du fichier cassé. C'est le chemin qui, avant ce correctif,
-        # tombait pour un fichier d'agent **hors équipe**.
+        # tombait pour un fichier d'agent que la session ne nomme pas.
         code, corps, panne = requete("GET", f"{base}/sessions/{id_session}", jeton)
         verifier(f"{quoi} : la session déjà ouverte reste lisible (elle n'est pas cassée)",
                  panne is None and code == 200, f"code={code} panne={panne}")
-        verifier(f"{quoi} : et elle dit « manquant » au lieu de se taire ou de mentir",
-                 bool(corps) and bool(_presences(corps))
-                 and all(v == "manquant" for v in _presences(corps).values()),
+        verifier(f"{quoi} : et c'est bien elle qui revient, entière",
+                 corps.get("id") == id_session and corps.get("agent") == "batisseur",
                  f"corps={corps}")
 
         instantane, panne = instantane_du_flux(base, id_session, jeton)

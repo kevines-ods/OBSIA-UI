@@ -7,6 +7,11 @@ compris — et un élément détaché perd son défilement. Désormais le fil re
 en bas s'il y était, et garde sa position s'il avait été remonté pour relire.
 Mesuré dans Chromium.
 
+2026-12-19 (retour de l'utilisateur) : en passant d'une conversation à l'autre
+par le menu, le fil s'ouvrait à la position laissée dans la précédente — souvent
+tout en haut. Chaque conversation s'ouvre désormais sur son dernier message,
+au bureau et au téléphone.
+
 Usage : python3 tests/test_fil_garde_sa_place.py
 """
 import contextlib
@@ -19,8 +24,11 @@ import sys
 import tempfile
 import threading
 
+import fake_openai
+
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(ICI))
+sys.path.insert(0, ICI)
 ECHECS = []
 
 
@@ -35,9 +43,12 @@ donnees = tempfile.mkdtemp(prefix="obsia-fil-place-donnees-")
 os.makedirs(os.path.join(coffre, "OBSIA", "IA", "agents"))
 with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", encoding="utf-8") as f:
     f.write("---\nname: assistant\ndescription: un agent\nread_only: true\n---\n\nBonjour.\n")
+serveur_openai, port_openai = fake_openai.demarrer()
 avant = dict(os.environ)
 os.environ.update({"OBSIA_UI_TOKEN": "j", "OBSIA_VAULT_PATH": coffre, "OBSIA_UI_HOST": "127.0.0.1",
-                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees})
+                   "OBSIA_UI_PORT": "0", "OBSIA_UI_DATA": donnees,
+                   "OBSIA_UI_OPENAI_BASE_URL": f"http://127.0.0.1:{port_openai}",
+                   "OBSIA_UI_OPENAI_API_KEY": "bonne-cle"})
 from obsia_ui import config, server  # noqa: E402
 try:
     with contextlib.redirect_stderr(io.StringIO()):
@@ -60,7 +71,15 @@ try:
         verifier("en bas avant le changement de disposition, en bas après",
                  b.get("max", 0) > 400 and abs(b.get("haut", -1) - b["max"]) <= 8, str(b))
         verifier("remonté pour relire, il garde sa position", abs(r.get("haut", -1) - 200) <= 8, str(r))
+        for largeur in ("bureau", "telephone"):
+            for cle, quoi in (("a-ouverte", "une conversation ouverte depuis le menu"),
+                              ("b-apres-a-remontee", "la suivante, après avoir remonté la précédente"),
+                              ("retour-sur-a", "le retour sur la première, après avoir remonté la seconde")):
+                x = m.get(f"{largeur}-{cle}") or {}
+                verifier(f"{largeur} : {quoi} s'ouvre sur son dernier message",
+                         x.get("max", 0) > 400 and abs(x.get("haut", -1) - x["max"]) <= 8, str(x))
 finally:
     srv.shutdown()
+    serveur_openai.shutdown()
 print(f"\n{len(ECHECS)} échec(s)")
 sys.exit(1 if ECHECS else 0)

@@ -109,6 +109,8 @@ def etat(config) -> dict:
             "disponible": bool(config.tts_url),
             "service": service(config.tts_url),
         },
+        # La page borne sa propre attente un peu au-delà de celle du serveur.
+        "delai": _delai(config),
     }
 
 

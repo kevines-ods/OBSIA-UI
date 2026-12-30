@@ -55,7 +55,7 @@ arbitre = arbitre_reseau.fabriquer(magasin)
 
 
 def session_au_niveau(niveau: str, agent: str = "batisseur"):
-    s = magasin.creer(agent, "direct", "m", niveau=niveau if niveau != "dangereux" else "prudent")
+    s = magasin.creer(agent, "direct", "m", niveau=niveau)
     s.niveau = niveau
     return s
 
@@ -65,11 +65,11 @@ def qui(s, agent="batisseur"):
 
 
 # 1. l'arbitre par niveau
-for niveau in ("prudent", "confiance", "autonome", "dangereux"):
+for niveau in ("prudent", "confiance", "autonome"):
     s = session_au_niveau(niveau)
     magasin.demarrer_tour(s, "cherche")
     verdict, motif = arbitre(qui(s), "direct", "exemple.org", 443)
-    attendu = {"prudent": "refuse", "dangereux": "accorde"}.get(niveau, "carte_posee")
+    attendu = {"prudent": "refuse"}.get(niveau, "carte_posee")
     verifier(f"{niveau} : verdict {attendu}", verdict == attendu, (verdict, motif))
     if attendu == "carte_posee":
         verifier(f"{niveau} : le motif dit de relancer après la réponse",
@@ -87,8 +87,8 @@ for niveau in ("prudent", "confiance", "autonome", "dangereux"):
 s = session_au_niveau("autonome")
 magasin.demarrer_tour(s, "x")
 s.sorties_assumees = datetime.fromtimestamp(time.time() + 3600, timezone.utc).isoformat()
-verifier("autonome + sorties assumées : accordé sans carte (D4 bis)",
-         arbitre(qui(s), "direct", "exemple.org", 443)[0] == "accorde" and not s.tours[-1].cartes_reseau)
+verifier("autonome, un ancien cran « sorties assumées » encore dans l'heure : une carte (P3)",
+         arbitre(qui(s), "direct", "exemple.org", 443)[0] == "carte_posee" and len(s.tours[-1].cartes_reseau) == 1)
 
 s = session_au_niveau("confiance")
 magasin.demarrer_tour(s, "x")

@@ -34,7 +34,9 @@ with tempfile.TemporaryDirectory() as dossier:
     a = magasin.creer("batisseur", "acp", "claude", chantier="PROJETS/X/carnets/c.md", projet="OBSIA-UI")
     verifier("le nom par défaut est le nom du projet", a.nom == "OBSIA-UI", a.nom)
     verifier("le projet est rangé dans la session", a.vers_dict().get("projet") == "OBSIA-UI")
-    b = magasin.creer("batisseur", "acp", "claude", chantier="PROJETS/X/carnets/c.md", projet="OBSIA-UI")
+    # M3 (US-104) : une conversation par carnet — le second fil est sur un
+    # autre carnet du même projet.
+    b = magasin.creer("batisseur", "acp", "claude", chantier="PROJETS/X/carnets/c2.md", projet="OBSIA-UI")
     verifier("un second fil du même projet est numéroté", b.nom == "OBSIA-UI (2)", b.nom)
     c = magasin.creer("assistant", "openai_compat", "")
     verifier("sans projet, le nom reste « agent — date »", c.nom.startswith("assistant — "), c.nom)
@@ -52,14 +54,13 @@ with open(os.path.join(coffre, "OBSIA", "IA", "agents", "assistant.md"), "w", en
     f.write(AGENT)
 carnet = "PROJETS/alpha/carnets/2026-10-27-alpha.md"
 carnet_ancien = "PROJETS/beta/carnets/2026-10-27-beta.md"
-for chemin, texte in ((carnet, CARNET), (carnet_ancien, CARNET_ANCIEN)):
+# M3 (US-104) : une conversation par carnet — l'équipe vise un second carnet
+# du même projet.
+carnet_equipe = "PROJETS/alpha/carnets/2026-10-27-alpha-equipe.md"
+for chemin, texte in ((carnet, CARNET), (carnet_ancien, CARNET_ANCIEN), (carnet_equipe, CARNET)):
     os.makedirs(os.path.join(coffre, os.path.dirname(chemin)), exist_ok=True)
     with open(os.path.join(coffre, chemin), "w", encoding="utf-8") as f:
         f.write(texte)
-dossier_equipes = os.path.join(coffre, "PROJETS", "OBSIA-UI", "documents", "équipes")
-os.makedirs(dossier_equipes)
-with open(os.path.join(dossier_equipes, "equipe-alpha.md"), "w", encoding="utf-8") as f:
-    f.write(f"---\nnom: Équipe alpha\nchantier: {carnet}\nagents:\n  - assistant | openai_compat | test-model | faire\n---\n\nUne équipe.\n")
 # Une conversation d'avant la phase 27 : un chantier, pas de `projet` rangé.
 ancienne = MagasinDeSessions(donnees).creer("assistant", "openai_compat", "", chantier=carnet_ancien)
 
@@ -90,8 +91,10 @@ try:
     s1 = creer({"chantier": carnet})
     verifier("POST /sessions depuis un chantier : nom et projet = champ projet: du carnet",
              s1.get("nom") == "Voix et dictée" and s1.get("projet") == "Voix et dictée", str({k: s1.get(k) for k in ("nom", "projet")}))
-    s2 = creer({"equipe": "Équipe alpha"})
-    verifier("POST /sessions depuis une équipe à chantier : même projet, numéroté",
+    # O0 : l'équipe qui servait d'autre porte d'entrée est partie ; un second
+    # carnet du même projet tient le même rôle.
+    s2 = creer({"chantier": carnet_equipe})
+    verifier("POST /sessions depuis un autre carnet du même projet : même projet, numéroté",
              s2.get("projet") == "Voix et dictée" and s2.get("nom") == "Voix et dictée (2)", str({k: s2.get(k) for k in ("nom", "projet")}))
 
     # --- 3. la page : l'étiquette, à 1280 et 390 px --------------------------
