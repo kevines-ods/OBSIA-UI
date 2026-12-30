@@ -317,6 +317,7 @@ python3 tests/test_disposition_par_chantier_page.py     # une disposition par ch
 python3 tests/test_course_des_dispositions.py  # les deux chargements de disposition gagnés par le dernier parti : la réponse périmée ne s'applique plus (garde de séquence, sonde dansPage du harnais)
 python3 tests/test_mcp_par_version.py         # les MCP par version : cochés parmi ceux de l'agent, refus à la coche, disparition dite, MCP propres d'opencode coupés, version par défaut, page dans Chromium
 python3 tests/test_mcp_classes.py             # outils MCP des modèles directs : classe lue dans la fiche, tableau des niveaux (effet externe et non déclaré toujours demandés)
+python3 tests/test_outils_de_l_interface.py   # outils que l'interface sert : origine, doublon refusé des deux côtés, format des fiches livrées
 python3 tests/test_client_mcp.py              # client MCP des modèles directs : stdio et http (SSE, session), carte factuelle, serveur muet ou mort nommé
 python3 tests/test_harnais_mcp.py             # outils MCP dans la boucle du harnais : carte, décision unique par classe, masquage, plafond, trace
 python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct par le vrai serveur : liste envoyée dite, lecture accordée, non déclaré demandé même en Autonome, MCP sans la case des outils du harnais = outils MCP seuls

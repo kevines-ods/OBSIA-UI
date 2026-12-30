@@ -28,6 +28,13 @@ Une fiche sans entrée dans le gabarit est **listée quand même**, avec l'état
 « configuration absente » : la cacher reviendrait à mentir sur ce que le coffre
 déclare. Son activation est refusée, en nommant le fichier qui manque.
 
+Depuis le 2026-12-15 (contrat d'OBSIA, §5 : deux déclarants ; US-135, US-136),
+une troisième source : les fiches des outils que **l'interface sert
+elle-même**, au même format, dans `DOSSIER_INTERFACE` (son propre dépôt).
+Chaque serveur dit son **origine**. Un même nom — casse comprise — déclaré des
+deux côtés n'est listé qu'une fois, **refusé**, la raison nommant les deux
+fichiers : une fiche oubliée ne passe jamais en silence pour l'autre.
+
 Ce qu'une session embarque se choisit **par version d'agent** (phase 21,
 `versions.json`), jamais dans le coffre, et vaut « aucun » par défaut —
 embarquer un outil est une décision, pas un héritage. L'ancien `mcp.json`, qui
@@ -41,10 +48,17 @@ import os
 import shutil
 import socket
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from urllib.parse import urlparse
 
 DOSSIER_FICHES = os.path.join("OBSIA", "IA", "MCP")
+#: Les fiches des outils que l'interface sert elle-même (US-135) — son dépôt.
+DOSSIER_INTERFACE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fiches_mcp")
+ORIGINE_COFFRE = "coffre"
+ORIGINE_INTERFACE = "interface"
+#: Un nom déclaré des deux côtés (US-136) : listé une fois, refusé.
+ORIGINE_LES_DEUX = "coffre et interface"
+_PAR = {ORIGINE_COFFRE: "le coffre", ORIGINE_INTERFACE: "l'interface"}
 GABARIT = "mcp.example.json"
 #: Les vraies valeurs de cette machine — dans le dossier de données, hors dépôt.
 LOCAL = "mcp.local.json"
@@ -77,6 +91,11 @@ class ServeurMcp:
     lancement: dict | None
     #: outil → classe déclarée par la fiche (OBSIA #276) ; absent = non déclaré.
     classes: dict = field(default_factory=dict)
+    #: Qui le déclare (US-135) : `ORIGINE_COFFRE`, `ORIGINE_INTERFACE` ou, en
+    #: doublon, `ORIGINE_LES_DEUX`.
+    origine: str = ORIGINE_COFFRE
+    #: Non vide : le serveur est refusé, et voici pourquoi (US-136).
+    refus: str = ""
 
     @property
     def configurable(self) -> bool:
@@ -207,23 +226,15 @@ def classe_outil(serveur: ServeurMcp, outil: str) -> str:
     return serveur.classes.get(outil, NON_DECLARE)
 
 
-def lister(chemin_coffre: str, dossier_donnees: str | None = None) -> list[ServeurMcp]:
-    """Les serveurs que le coffre déclare, triés par nom.
-
-    Un fichier illisible lève `McpIllisible` en le nommant : la liste ne se
-    tait pas sur ce qu'elle n'a pas su lire.
-    """
-    dossier = os.path.join(chemin_coffre, DOSSIER_FICHES)
+def _fiches(dossier: str) -> list[tuple[str, dict]]:
+    """`(chemin, champs)` de chaque fiche `kind: mcp` du dossier, triées ; un
+    dossier absent n'en a aucune, un fichier illisible lève en se nommant."""
     if not os.path.isdir(dossier):
         return []
-    gabarit = _lire_gabarit(dossier)
-    # Les vraies valeurs de la machine complètent le gabarit, entrée par entrée.
-    local = chemin_local(dossier_donnees)
-    for nom, entree in _lire_gabarit(os.path.dirname(local) or ".", os.path.basename(local)).items():
-        gabarit[nom] = _fusionner(gabarit.get(nom) or {}, entree)
-    serveurs: list[ServeurMcp] = []
+    fiches = []
     for nom_fichier in sorted(os.listdir(dossier)):
-        if not nom_fichier.endswith(".md"):
+        # Le README d'un dossier de fiches le présente : ce n'est pas une fiche.
+        if not nom_fichier.endswith(".md") or nom_fichier == "README.md":
             continue
         chemin = os.path.join(dossier, nom_fichier)
         try:
@@ -232,21 +243,68 @@ def lister(chemin_coffre: str, dossier_donnees: str | None = None) -> list[Serve
         except OSError as exc:
             raise McpIllisible(f"{chemin} : illisible ({exc}).") from exc
         champs = _lire_frontmatter(texte, chemin)
-        if champs.get("kind", "") != "mcp":
-            continue
-        nom = champs.get("name") or os.path.splitext(nom_fichier)[0]
-        serveurs.append(
-            ServeurMcp(
-                nom=nom,
-                description=champs.get("description", ""),
-                transport=champs.get("transport") or champs.get("type") or "",
-                permission=champs.get("permission", ""),
-                lancement=gabarit.get(nom),
-                classes=_classes(champs),
-            )
-        )
-    serveurs.sort(key=lambda s: s.nom)
-    return serveurs
+        if champs.get("kind", "") == "mcp":
+            fiches.append((chemin, champs))
+    return fiches
+
+
+def _serveur(chemin: str, champs: dict, lancement: dict | None, origine: str) -> ServeurMcp:
+    return ServeurMcp(
+        nom=champs.get("name") or os.path.splitext(os.path.basename(chemin))[0],
+        description=champs.get("description", ""),
+        transport=champs.get("transport") or champs.get("type") or "",
+        permission=champs.get("permission", ""),
+        lancement=lancement,
+        classes=_classes(champs),
+        origine=origine,
+    )
+
+
+def lister(chemin_coffre: str, dossier_donnees: str | None = None,
+           dossier_interface: str | None = None) -> list[ServeurMcp]:
+    """Les serveurs que le coffre déclare et les outils que l'interface sert,
+    triés par nom, chacun avec son origine (US-135).
+
+    Un fichier illisible lève `McpIllisible` en le nommant : la liste ne se
+    tait pas sur ce qu'elle n'a pas su lire. Un nom déclaré plusieurs fois —
+    casse comprise, des deux côtés ou d'un seul — est listé une fois, refusé
+    (US-136).
+    """
+    dossier = os.path.join(chemin_coffre, DOSSIER_FICHES)
+    declares: dict[str, list[tuple[str, ServeurMcp]]] = {}
+    if os.path.isdir(dossier):
+        gabarit = _lire_gabarit(dossier)
+        # Les vraies valeurs de la machine complètent le gabarit, entrée par entrée.
+        local = chemin_local(dossier_donnees)
+        for nom, entree in _lire_gabarit(os.path.dirname(local) or ".", os.path.basename(local)).items():
+            gabarit[nom] = _fusionner(gabarit.get(nom) or {}, entree)
+        for chemin, champs in _fiches(dossier):
+            serveur = _serveur(chemin, champs, None, ORIGINE_COFFRE)
+            declares.setdefault(serveur.nom.casefold(), []).append(
+                (chemin, replace(serveur, lancement=gabarit.get(serveur.nom))))
+    # L'interface pose elle-même le lancement de ses outils : pas d'entrée de gabarit.
+    for chemin, champs in _fiches(dossier_interface or DOSSIER_INTERFACE):
+        serveur = _serveur(chemin, champs, None, ORIGINE_INTERFACE)
+        declares.setdefault(serveur.nom.casefold(), []).append((chemin, serveur))
+    return sorted((_seul_ou_refuse(memes) for memes in declares.values()), key=lambda s: s.nom)
+
+
+def _seul_ou_refuse(memes: list[tuple[str, ServeurMcp]]) -> ServeurMcp:
+    """Le serveur d'un nom déclaré une fois ; déclaré plusieurs fois, de deux
+    côtés ou d'un seul, une entrée refusée qui nomme chaque fiche (US-136)."""
+    premier = memes[0][1]
+    if len(memes) == 1:
+        return premier
+    origines = {s.origine for _, s in memes}
+    fiches = " et ".join(f"par {_PAR[s.origine]} ({chemin})" for chemin, s in memes)
+    return replace(premier, lancement=None, classes={},
+                   origine=premier.origine if len(origines) == 1 else ORIGINE_LES_DEUX,
+                   refus=f"nom déclaré {len(memes)} fois — {fiches} : n'en garder qu'une")
+
+
+def refus_du_nom(serveurs, nom: str) -> str:
+    """La raison du refus d'un nom, casse ignorée comme à la lecture ; ou `""`."""
+    return next((s.refus for s in serveurs if s.refus and s.nom.casefold() == nom.casefold()), "")
 
 
 def traduire(lancement: dict, nom: str) -> dict:

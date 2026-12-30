@@ -9,7 +9,19 @@
 // Un serveur qui ne répond pas est **nommé** avec la raison constatée
 // (« commande absente du PATH : npx », « ne répond pas sur … »), à sa place dans
 // sa ligne : c'est un outil qui manque, pas une panne de l'interface (US-24).
+//
+// US-135, US-136 (2026-12-15) : chaque ligne dit son origine ; un outil que
+// l'interface sert n'a pas d'entrée de gabarit — elle pose son lancement —, et
+// un nom déclaré des deux côtés est refusé, la raison à sa place.
+function origineServeur(s) {
+  if (s.origine === "interface") return " · servi par l'interface";
+  if (s.origine === "coffre et interface") return " · déclaré par le coffre et par l'interface";
+  return " · déclaré par le coffre";
+}
+
 function etatServeur(s) {
+  if (s.refus) return ` · <span class="raison">refusé</span> <span class="muet">${echapper(s.refus)}</span>`;
+  if (s.origine === "interface") return "";
   if (!s.configurable) return ` · <span class="raison">configuration absente</span> <span class="muet">aucune entrée dans mcp.example.json</span>`;
   if (s.joignable === true) return " · configuré, répond";
   return ` · <span class="raison">ne répond pas</span> <span class="muet">${echapper(s.raison)}</span>`;
@@ -30,7 +42,7 @@ function chargerMcp() {
       return;
     }
     bloc.innerHTML = `
-      <div class="panel-head">Serveurs MCP — dits par le coffre</div>
+      <div class="panel-head">Serveurs MCP — dits par le coffre et l'interface</div>
       <ul class="serveurs-mcp">${serveurs.map((s) => `
         <li>
           <div>
@@ -38,7 +50,7 @@ function chargerMcp() {
             <div class="ou description" title="${attribut(s.description || "")}">${echapper(s.description || "sans description")}</div>
             <div class="ou">${echapper(s.transport || "transport non déclaré")}${
               s.permission === "elevated" ? " · droits élevés" : ""
-            }${etatServeur(s)}</div>
+            }${origineServeur(s)}${etatServeur(s)}</div>
           </div>
         </li>`).join("")}</ul>
       <div class="ou note-mcp" id="note-mcp">${echapper(note || "")}</div>`;

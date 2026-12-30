@@ -36,7 +36,7 @@ class McpMixin:
             # Phase 21 (US-57) : le module contrôle — plus d'état
             # « actif », l'activation vit sur les versions. On éprouve
             # tout serveur configuré : c'est ce qu'on vient voir ici.
-            joignable, raison = mcp.eprouver(serveur) if serveur.configurable else (None, "")
+            joignable, raison = mcp.eprouver(serveur) if serveur.configurable and not serveur.refus else (None, "")
             listing.append(
                 {
                     "nom": serveur.nom,
@@ -46,6 +46,9 @@ class McpMixin:
                     "configurable": serveur.configurable,
                     "joignable": joignable,
                     "raison": raison,
+                    # US-135, US-136 : qui le déclare, et le refus d'un doublon.
+                    "origine": serveur.origine,
+                    "refus": serveur.refus,
                 }
             )
         self._json(200, {"serveurs": listing, "note": NOTE_MCP})
@@ -185,6 +188,10 @@ class McpMixin:
                 self._json(400, {"erreur": (
                     f"L'agent « {version['agent']} » ne déclare pas le MCP « {nom} » : une version "
                     "n'en prend jamais d'autres. L'ajouter à l'agent se fait dans le coffre.")})
+                return
+            if refus := mcp.refus_du_nom(serveurs.values(), nom):
+                # US-136 : un nom déclaré plusieurs fois ne se coche pas.
+                self._json(400, {"erreur": refus})
                 return
             if nom not in serveurs:
                 self._json(400, {"erreur": f"Le MCP « {nom} » n'a pas de fiche dans {mcp.DOSSIER_FICHES}/."})
