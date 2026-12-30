@@ -1664,7 +1664,7 @@ par ligne.
 
 ## Chantier « l'agent réveillé par la CI » (planifié le 2026-12-14)
 
-**Statut** : remplacé le 2026-12-15 — C1 à C3 ne se construisent pas ; le réveil général (chantier suivant) reprendra leurs décisions.
+**Statut** : remplacé le 2026-12-15 — C1 à C3 ne se construisent pas ; le chantier « le réveil général » reprend leurs décisions (RG6).
 
 Origine : piste du 2026-12-13, vécue le 2026-12-14 — une CI de 52 min attendue
 en silence. Cadrage : US-91 à US-94 et « L'agent réveillé par la CI » dans les
@@ -1760,6 +1760,107 @@ d'OBSIA admet deux déclarants (PR OBSIA #316, #317). Cadrage : US-135, US-136 e
   nom en casse différente (extrême). *Bloquée par* : rien.
 
 ### Journal
+
+- 2026-12-30 · T3 reprise sur `main`, devient RG1 du réveil général · PR #413
+
+## Chantier « le réveil général » (planifié le 2026-12-30)
+
+Origine : une CI attendue en silence (2026-12-14), un suivi promis sans rien
+d'armé (2026-12-15). Cadrage : US-137 à US-142 et « Le réveil général ».
+Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
+`visionnaire` : **rapproche**, sous la condition écrite en RG3.
+
+### Décisions structurantes
+
+- **Le canal** : un outil servi par l'interface, déclaré par elle (US-135),
+  coché par version comme les autres, offert à un agent CLI comme à un modèle
+  direct. L'appel rend tout de suite un accusé (identifiant, échéance) ou un
+  refus nommé, jamais le résultat.
+- **Le réveil armé** : un objet `{identifiant, conversation, forme : commande |
+  vérification, commande, dossier, départ, échéance, état}`. États : `en
+  cours`, puis un seul état final parmi `finie`, `arrêtée`, `échéance`,
+  `interrompue`.
+- **Le résultat** : code de sortie, durée, dernières lignes du journal, bornées
+  et masquées comme la sortie d'une commande ordinaire.
+- **Les droits** : ceux du niveau de la conversation au moment de l'appel —
+  mêmes cartes, mêmes refus, même isolement. Un sous-agent n'arme rien.
+- **Le message de réveil** : celui des sous-agents — conversation libre
+  attendue 4 h au plus, compté dans les réveils consécutifs, marqué comme ne
+  venant pas de l'utilisateur, le résultat donné comme une donnée.
+- **La vie à part** : la commande tourne hors du service de l'interface, avec
+  ses murs entiers. Si le lancement à part ou les murs manquent, rien ne part.
+
+### Tranches
+
+- RG1 — l'interface déclare ses outils. La tranche T3 ci-dessus. *Bloquée par* :
+  rien.
+- RG2 — « lance et réveille-moi », de bout en bout. *Livre* : l'agent confie une
+  commande, l'accord se demande comme d'habitude, la ligne s'affiche avec
+  « Arrêter », la commande tourne à part, la conversation est réveillée à la
+  fin. *Critères* : un code 0 et un code non nul réveillent la bonne
+  conversation avec le vrai code et la fin du journal ; une commande qui
+  demande une carte la demande, refusée elle ne part pas ; les murs sont
+  éprouvés en vrai (coffre, dossier personnel, réseau hors liste : fermés
+  comme pour une commande ordinaire) ; « Arrêter » tue tout ce que la commande
+  a lancé et le réveil dit `arrêtée` ; un agent CLI et un modèle direct s'en
+  servent ; un secret au journal arrive masqué ; un cycle réel. *Consomme* :
+  RG1, le réveil des sous-agents. *Produit* : le réveil armé et le résultat
+  ci-dessus. *Hors périmètre* : la survie au redémarrage — d'ici RG3, un
+  redémarrage perd le réveil, et la ligne du fil le dit. *Focus de revue* :
+  commande sans aucune sortie (vide) ; journal énorme ou sur une seule ligne
+  (extrême) ; « Arrêter » pendant que la commande finit (ordre) ; même commande
+  armée deux fois ; conversation supprimée avant la fin. *Bloquée par* : RG1.
+- RG3 — survivre au redémarrage. *Livre* : l'interface retrouve la commande en
+  revenant ; une fin survenue pendant la coupure réveille avec le vrai
+  résultat. *Critères* : interface arrêtée puis relancée pendant et après la
+  commande, les deux cas ; la commande retrouve le réseau après le retour, sa
+  liste d'hôtes inchangée ; redémarrage du poste simulé → `interrompue`, rien
+  n'est relancé ; un réveil déjà remis ne repart pas ; état illisible → dit au
+  fil, le service démarre ; **l'état gardé ne porte ni décision ni constat**.
+  *Consomme* : RG2. *Produit* : l'état durable d'un réveil armé. *Focus de
+  revue* : deux instances au démarrage ; identifiant de commande repris par une
+  autre ; coupure entre le lancement et l'écriture de l'état ; conversation
+  disparue. *Bloquée par* : RG2.
+- RG4 — silence, échéances, plafond. *Livre* : l'agent est prévenu une fois
+  après 30 min de silence, la commande continue ; arrêt à l'échéance ; trois
+  réveils armés au plus. *Critères* : le silence réveille une fois, jamais
+  deux ; l'échéance (6 h, ou celle demandée) arrête et réveille `échéance` avec
+  la fin du journal ; au-delà de 24 h, refus nommé ; le quatrième réveil armé
+  est refusé, et une place se libère à la fin d'un autre. *Consomme* : RG2.
+  *Produit* : l'échéance et le plafond, communs aux deux formes. *Focus de
+  revue* : échéance nulle, négative ou illisible (mauvaise entrée) ; horloge
+  changée ; fin et échéance au même instant (ordre). *Bloquée par* : RG2.
+- RG5 — « vérifie jusqu'à ». *Livre* : une vérification sans effet se répète
+  chaque minute, jusqu'au succès ou à l'échéance. *Critères* : succès au
+  troisième essai → un seul réveil ; une commande à effet est refusée ; la
+  carte, si elle est due, se pose une fois ; une vérification plus longue
+  qu'une minute ne se chevauche pas ; elle reprend après un redémarrage.
+  *Consomme* : RG3, RG4. *Produit* : la vérification répétée. *Focus de revue* :
+  succès au premier essai ; vérification qui ne rend jamais la main ; droits de
+  la conversation resserrés entre deux essais. *Bloquée par* : RG3, RG4.
+- RG6 — la CI. *Livre* : la surveillance de la CI d'un commit, un verdict par
+  contrôle, 3 h au plus (US-91 à US-94). *Critères* : ceux de C1 et C2, plus
+  haut, avec un faux GitHub local puis un cycle réel ; le jeton en lecture
+  seule ne sort jamais (réponse, journal, fil). *Consomme* : RG5, un jeton que
+  l'utilisateur crée. *Produit* : la surveillance et le verdict que O7
+  prolonge jusqu'à la fusion. *Focus de revue* : ceux de C1 et C2. *Bloquée
+  par* : RG5.
+- RG7 — la règle commune. *Livre* : dans OBSIA, par une PR relue, une règle
+  sans nom d'interface : armer un réveil avant d'annoncer un suivi, sinon dire
+  qu'on ne sera pas prévenu. *Critères* : vérificateurs d'OBSIA verts ; aucun
+  nom de harness dans la règle. *Consomme* : RG2. *Bloquée par* : RG2.
+
+### Hors périmètre
+
+- Notification au téléphone, panneau des réveils, relance automatique d'une
+  commande, réveil à heure fixe.
+
+### Journal
+
+- 2026-12-30 · essais avant plan, bac réduit : une commande isolée lancée à part
+  survit à l'arrêt du service et rend son code ; la socket du relais montée
+  seule reste morte après son redémarrage, montée par son dossier elle revient.
+  À reprouver avec les vrais murs (RG2, RG3).
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 
@@ -2646,16 +2747,16 @@ la retirer plutôt que de l'intégrer.
   proposition, et au départ le message attend que la conversation soit libre ;
   orchestration éteinte, niveau quitté, conversation arrêtée ou interface
   redémarrée : le message validé revient à valider, il ne part jamais seul.
-- O7 — les points clés des PR. *Livre* : la surveillance de C1 suit la PR
+- O7 — les points clés des PR. *Livre* : la surveillance de RG6 suit la PR
   jusqu'à sa fusion ou sa fermeture et émet `pr_ouverte`, `ci_finie`,
   `pr_fusionnee`, `pr_fermee` vers l'orchestrateur ; une PR dans OBSIA ajoute
   à `livraison-git` le rappel de demander la surveillance. *Critères* : faux
   GitHub local : ouverture, CI verte, fusion → trois points clés sur le bon
   carnet ; fermeture sans fusion → `pr_fermee` ; l'orchestrateur ne lit
-  jamais GitHub hors d'une surveillance demandée. *Consomme* : C1, O4.
+  jamais GitHub hors d'une surveillance demandée. *Consomme* : RG6, O4.
   *Produit* : les quatre types de point clé PR. *Focus de revue* : PR fusionnée
   avant la fin de la CI (ordre) ; nouveau push pendant le suivi ; GitHub en
-  5xx. *Bloquée par* : C1 (chantier « l'agent réveillé par la CI »), O4.
+  5xx. *Bloquée par* : RG6 (chantier « le réveil général »), O4.
 - O8 — la PR du contrat. *Livre* : dans OBSIA, une ligne générique au §7.2 (le
   programme qui lance l'agent peut porter une demande au nom de l'utilisateur,
   au niveau qu'il lui a accordé, et le dit) et l'exception au §3 pour une
