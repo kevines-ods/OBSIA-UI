@@ -38,14 +38,14 @@ class UniteEtSops(socle.PreparationSecrets, base.OutilsDuLanceur):
     """L'unité et le lanceur : le chemin absolu passe de l'une à l'autre."""
 
     def lancer_avec(self, *commandes: str, env=None) -> subprocess.CompletedProcess:
-        return subprocess.run(
+        return base.dire_ss_absent(subprocess.run(
             [str(self.script), *commandes],
             cwd=self.dossier,
             env={**os.environ, "OBSIA_UI_ENV": str(self.env), **(env or {})},
             capture_output=True,
             text=True,
             timeout=90,
-        )
+        ))
 
     def env_sans_path(self) -> None:
         """Le `.env` du test, sans la ligne qui met le faux sops dans le PATH.

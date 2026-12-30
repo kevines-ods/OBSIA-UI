@@ -129,6 +129,17 @@ def exiger_gestionnaire_utilisateur() -> None:
         )
 
 
+def dire_ss_absent(resultat: subprocess.CompletedProcess) -> subprocess.CompletedProcess:
+    """Le lanceur s'est arrêté parce que `ss` manque à cette machine : l'épreuve
+    n'a pas eu lieu, elle se saute en le disant au lieu d'accuser le code. En CI
+    (`CI=true`, posé par GitHub), où `ss` doit être là, c'est un échec."""
+    if shutil.which("ss") is None and "ss est introuvable" in resultat.stderr:
+        absence = AssertionError if os.environ.get("CI") == "true" else unittest.SkipTest
+        raise absence("ss est introuvable sur cette machine (paquet iproute2) — "
+                      "le lanceur ne peut pas être éprouvé")
+    return resultat
+
+
 class OutilsDuLanceur(unittest.TestCase):
     """Un dossier, un port, un script réécrit : l'outillage commun.
 
@@ -247,14 +258,14 @@ class OutilsDuLanceur(unittest.TestCase):
     def lancer(self, *commandes: str) -> subprocess.CompletedProcess:
         # Le .env du test, toujours : sans `OBSIA_UI_ENV`, un .env absent
         # ferait lire — et `nouveau-jeton` réécrire — celui de la machine.
-        return subprocess.run(
+        return dire_ss_absent(subprocess.run(
             [str(self.script), *commandes],
             cwd=self.dossier,
             env={**os.environ, "OBSIA_UI_ENV": str(self.env)},
             capture_output=True,
             text=True,
             timeout=90,
-        )
+        ))
 
     def _arreter(self) -> None:
         subprocess.run(
@@ -836,7 +847,7 @@ class VenvRecreeHorsDeTmp(OutilsDuLanceur):
 
     def lancer(self, *commandes: str) -> subprocess.CompletedProcess:
         # Le dossier du test d'abord dans PATH : c'est notre `uv` qui répond.
-        return subprocess.run(
+        return dire_ss_absent(subprocess.run(
             [str(self.script), *commandes],
             cwd=self.dossier,
             env={
@@ -847,7 +858,7 @@ class VenvRecreeHorsDeTmp(OutilsDuLanceur):
             capture_output=True,
             text=True,
             timeout=90,
-        )
+        ))
 
     def test_un_venv_absent_est_recree_avec_son_dossier_parent(self):
         self.uv_factice()
@@ -915,7 +926,7 @@ class UniteReporteLeVenv(OutilsDuLanceur):
         critère décide seul de la poser ou non.
         """
         depart = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_VENV"}
-        return subprocess.run(
+        return dire_ss_absent(subprocess.run(
             [str(self.script), "installer-unite"],
             cwd=self.dossier,
             env={
@@ -928,7 +939,7 @@ class UniteReporteLeVenv(OutilsDuLanceur):
             capture_output=True,
             text=True,
             timeout=90,
-        )
+        ))
 
     def test_sans_variable_lunite_ne_porte_aucune_ligne_de_venv(self):
         """Rien ne change pour qui ne règle rien : le défaut est celui du lanceur."""
