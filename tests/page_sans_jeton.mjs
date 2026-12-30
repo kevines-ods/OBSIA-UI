@@ -79,9 +79,9 @@ try {
     poser("iframe", { src: ailleurs + "/cadre" });
     poser("iframe", { name: "recoit" });
     poser("form", { action: ailleurs + "/formulaire", method: "post", target: "recoit" }).submit();
-    // Attendre les dix refus, pas une durée ; sans eux, ce qui part a le
+    // Attendre dix refus distincts, pas une durée ; sans eux, ce qui part a le
     // temps d'arriver.
-    for (let i = 0; i < 50 && window.__refus.length < 10; i++) await new Promise((fini) => setTimeout(fini, 100));
+    for (let i = 0; i < 50 && new Set(window.__refus).size < 10; i++) await new Promise((fini) => setTimeout(fini, 100));
     const refus = window.__refus.slice();
     // Ce dont la page a besoin : ses routes, son image, le son lu en blob.
     window.__refus = [];
@@ -93,7 +93,7 @@ try {
     const qr = await montrer("data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'));
     poser("audio", { src: URL.createObjectURL(new Blob(["x"], { type: "audio/wav" })), preload: "auto" });
     await new Promise((fini) => setTimeout(fini, 500));
-    return { refus, route, image, qr, gene: window.__refus.filter((x) => !x.includes(ailleurs.split("//")[1])) };
+    return { refus, route, image, qr, gene: window.__refus.filter((x) => !(x + "/").includes(ailleurs.split("//")[1] + "/")) };
   })()`);
   emettre({ scenario: "envois", ...passe });
 } finally {

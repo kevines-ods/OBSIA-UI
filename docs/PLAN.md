@@ -2137,10 +2137,11 @@ Origine : reste de la tranche précédente (« Hors périmètre » : `connect-sr
 - [ ] Sur l'appareil de Kev : la dictée, la lecture à voix haute et le terminal.
 
 *Portée* : la politique est fermée par défaut, une ressource d'un autre site se déclare
-donc dans l'en-tête. Elle ne borne ni le changement d'adresse (`location`, lien suivi),
-ni WebRTC (`webrtc 'block'` est sans effet dans Chromium, mesuré le 2026-12-30), ni la
-résolution d'un nom (`preconnect`, `dns-prefetch`) : les deux derniers demandent un script
-ou une balise injectés, que la politique et `echapper` refusent.
+donc dans l'en-tête. Elle ne borne pas :
+le changement d'adresse (`location`, lien suivi) ; WebRTC, que `webrtc 'block'` n'arrête
+pas dans Chromium 154 (un serveur UDP local reçoit ses paquets) et qui demande un
+script, refusé, lui ; la résolution d'un nom (`preconnect`, `dns-prefetch`), que seul
+l'échappement du texte reçu tient à l'écart.
 
 ## Tranche « une lecture à la fois, et des échecs qui se lisent » (2026-12-24)
 

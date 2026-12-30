@@ -174,10 +174,13 @@ try:
                  and i.get("base", "").startswith(base), f"{refus} {i.get('base')}")
         e = m.get("envois", {})
         verifier("la page n'envoie rien à un autre serveur", recus == [], str(sorted(recus)))
-        verifier("… et le navigateur dit chaque refus",
-                 {x.split()[0] for x in e.get("refus", [])} == {"connect-src", "img-src", "style-src-elem", "media-src",
-                                                                "frame-src", "form-action"}
-                 and sum(x.startswith("connect-src") for x in e.get("refus", [])) == 4, str(e.get("refus")))
+        # Un refus par voie ; un cadre se dit par son origine seule, sans chemin.
+        dits = sorted({(x.split()[0], x.split()[1].partition("//")[2].partition("/")[2]) for x in e.get("refus", [])})
+        verifier("… et le navigateur dit le refus de chacune des dix voies",
+                 dits == [("connect-src", "balise"), ("connect-src", "fetch"), ("connect-src", "flux"),
+                          ("connect-src", "prise"), ("form-action", "formulaire"), ("frame-src", ""),
+                          ("img-src", "fond"), ("img-src", "image"), ("media-src", "son"),
+                          ("style-src-elem", "style")], str(e.get("refus")))
         verifier("… et garde ses routes, ses images, le code QR (data:) et le son lu (blob:)",
                  e.get("route") == 200 and e.get("image") is True and e.get("qr") is True and e.get("gene") == [], str(e))
         verifier("ouverte avec le jeton, la page le retire de l'adresse et liste la conversation",
