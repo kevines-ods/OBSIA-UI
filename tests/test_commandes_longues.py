@@ -170,7 +170,7 @@ longues.DOSSIER = vrai
 
 # Windows n'a pas `os.getuid` : l'interface s'y importe et y démarre quand même.
 r = subprocess.run([sys.executable, "-c", "import os; del os.getuid; import obsia_ui.commandes_longues"],
-                   cwd=os.path.dirname(ICI), capture_output=True, text=True, timeout=30)
+                   cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), capture_output=True, text=True, timeout=30)
 verifier("sans `os.getuid` (Windows), le module s'importe", r.returncode == 0, r.stderr[-300:])
 
 shutil.rmtree(T, ignore_errors=True)
