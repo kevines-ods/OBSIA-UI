@@ -274,6 +274,7 @@ class SocleMixin:
         if len(morceaux) != 2:
             return False
         lire = {"mcp-interface": self.deps.pupitre.session_de,
+                "mcp-commande-longue": self.deps.pupitre.session_de,
                 "mcp-commiter": self.deps.pupitre.commiteur}.get(morceaux[0])
         return lire is not None and lire(morceaux[1]) is not None
 
@@ -339,6 +340,14 @@ class SocleMixin:
 
         if len(morceaux) == 2 and morceaux[0] == "mcp-commiter":
             self._post_mcp_commiter(chemin, morceaux, corps)
+            return
+
+        if len(morceaux) == 2 and morceaux[0] == "mcp-commande-longue":
+            self._post_mcp_commande_longue(chemin, morceaux, corps)
+            return
+
+        if len(morceaux) in (4, 5) and morceaux[0] == "sessions" and morceaux[2] == "commande-longue":
+            self._post_commande_longue(chemin, morceaux, corps)
             return
 
         # 4 : la décision, 5 : l'arrêt, 6 : la réponse à une écriture (T3b).

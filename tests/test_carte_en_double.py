@@ -55,6 +55,7 @@ def main():
         magasin=SimpleNamespace(
             demander_permission=lambda s, t, p, statut, delai=None: poses.append((statut, p)))))
     module_sessions.ntfy.prevenir = lambda *a, **k: None
+    porte._juger_demande = module_sessions.SessionsMixin._juger_demande.__get__(porte)
 
     def statut(outil, niveau="autonome", categorie=None, agent="batisseur", options=None, **plus):
         session = SimpleNamespace(agent=agent, fournisseur="acp", niveau=niveau, chantier="", projet="",

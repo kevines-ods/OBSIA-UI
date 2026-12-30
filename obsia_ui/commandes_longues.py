@@ -8,8 +8,10 @@ murs que l'appelant donne. Rien ici ne décide si la commande a le droit de part
 
 from __future__ import annotations
 
+import glob
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -153,6 +155,26 @@ def arreter(commande: CommandeLongue, raison: str = "arrêtée par la personne")
         except subprocess.TimeoutExpired:
             continue
     return False
+
+
+def arreter_les_restantes(dossier_donnees: str) -> int:
+    """Au démarrage : les commandes de **cette** interface que plus personne ne suit
+    (celles des agents isolés : `isolation.arreter_les_restants`), et leurs fichiers.
+    Provisoire : RG3 les retrouvera au lieu de les arrêter."""
+    instance, arretees = isolation._instance(dossier_donnees), 0
+    try:
+        sortie = subprocess.run([*SYSTEMCTL, "list-units", "--plain", "--no-legend", "--all",
+                                 f"obsia-commande-{instance}*.service"],
+                                capture_output=True, text=True, timeout=10).stdout
+        for nom in re.findall(rf"obsia-commande-{instance}[0-9a-f]{{16}}\.service", sortie):
+            arretees += subprocess.run([*SYSTEMCTL, "stop", nom], stdin=subprocess.DEVNULL, capture_output=True,
+                                       timeout=DELAI_ARRET).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        pass  # sans systemd, rien n'a pu être lancé
+    for chemin in glob.glob(os.path.join(glob.escape(DOSSIER), f"{instance}*")):
+        if os.path.isfile(chemin):
+            os.unlink(chemin)
+    return arretees
 
 
 def attendre(commande: CommandeLongue, pas: float = 1.0) -> dict:

@@ -255,8 +255,9 @@ def main():
         time.sleep(0.05)
     demande1 = CORPS[0] if CORPS else {}
     outils1 = [o["function"]["name"] for o in (demande1.get("tools") or [])]
-    verifier("le modèle direct reçoit l'outil de l'interface, avec ses outils natifs",
-             outils1 == ["lire", "ecrire", "terminal", f"{OUTIL}__proposer_sous_agent"],
+    verifier("le modèle direct reçoit les outils de l'interface, avec ses outils natifs",
+             outils1 == ["lire", "ecrire", "terminal", f"{OUTIL}__proposer_sous_agent",
+                         "lancer-et-reveiller__lancer_et_reveiller"],
              f"{outils1}")
     outil1 = next((o for o in (demande1.get("tools") or [])
                    if o["function"]["name"] == f"{OUTIL}__proposer_sous_agent"), {})

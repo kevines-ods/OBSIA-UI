@@ -938,15 +938,17 @@ def interface():
         ecrivain = version(nom="écrivain", agent="contradicteur", outil="acp:opencode")
         remis = serveurs(ecrivain)
         verifier("un agent isolé qui écrit reçoit `commiter`, sans le jeton de l'interface",
-                 [s["name"] for s in remis] == ["coffre-commiter"] and "jeton-is" not in json.dumps(remis), remis)
+                 [s["name"] for s in remis] == ["coffre-commiter", "lancer-et-reveiller"] and "jeton-is" not in json.dumps(remis), remis)
         fiche = f"{agents}/contradicteur.md"
         with open(fiche, encoding="utf-8") as f:
             texte_fiche = f.read()
         poser(fiche, texte_fiche.replace("read_only: false", "read_only: true"), 0o644)
-        verifier("un agent isolé en lecture seule ne le reçoit pas", serveurs(ecrivain) == [])
+        verifier("un agent isolé en lecture seule ne le reçoit pas",
+                 [s["name"] for s in serveurs(ecrivain)] == ["lancer-et-reveiller"])
         poser(fiche, texte_fiche, 0o644)
         verifier("un agent qui n'est pas isolé ne le reçoit pas",
-                 serveurs(version(nom="non isolé", agent="assistant", outil="acp:opencode")) == [] and lus(recu))
+                 [s["name"] for s in serveurs(version(nom="non isolé", agent="assistant", outil="acp:opencode"))]
+                 == ["lancer-et-reveiller"] and lus(recu))
         os.environ.pop("FAKE_ACP_JOURNAL")
         os.unlink(SOUS_L_INTERFACE)      # posé par ce dernier agent, à bon droit
         os.unlink(f"{T}/pilotage.json")

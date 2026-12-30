@@ -98,6 +98,7 @@ try:
     magasin = SimpleNamespace(demander_permission=lambda s, t, p, statut, delai=None: poses.append((statut, p)))
     porte = SimpleNamespace(deps=SimpleNamespace(config=config, journal_demandes=None, magasin=magasin))
     module_sessions.ntfy.prevenir = lambda *a, **k: None
+    porte._juger_demande = module_sessions.SessionsMixin._juger_demande.__get__(porte)
 
     def carte(commande, niveau="autonome", **entree):
         session = SimpleNamespace(agent="batisseur", fournisseur="acp", niveau=niveau, chantier="", projet="", machines_consultees=[])

@@ -21,7 +21,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field
 
-from . import limites, niveaux
+from . import limites, niveaux, reveil_de_commande
 
 #: Combien de temps un tour accepte d'attendre une décision humaine avant de
 #: la dire expirée — la valeur par défaut ; le serveur passe
@@ -122,6 +122,9 @@ class Tour:
     # l'instruction, elle, le dit en clair à l'agent (il ne doit jamais croire
     # que la personne vient de parler).
     reveil: dict | None = None
+    # Le réveil général (US-137, US-138) : les commandes longues confiées pendant ce
+    # tour, une carte chacune (`reveil_de_commande`). Elles peuvent finir après lui.
+    commandes_longues: list[dict] = field(default_factory=list)
     # Ce que l'écran montre à la place de l'instruction : `{qui: "vous", texte}`
     # (une relance au nom de la personne). L'instruction reste la consigne
     # complète envoyée au modèle. `None` ailleurs. *Les tours de l'ancienne
@@ -255,6 +258,7 @@ class Session:
             ):
                 tour.sous_agent = {**tour.sous_agent, "statut": "interrompu",
                                    "compte_rendu": "Interrompu par un redémarrage de l'interface."}
+            tour.commandes_longues = [reveil_de_commande.au_redemarrage(c) for c in tour.commandes_longues]
         return Session(
             id=d["id"],
             agent=d["agent"],
@@ -1212,6 +1216,15 @@ class MagasinDeSessions:
             tour.sous_agent = carte
         self._sauvegarder(session)
         self._publier(session.id, {"type": "sous_agent", "sous_agent": carte})
+
+    def poser_commande_longue(self, session: Session, tour: Tour, carte: dict) -> None:
+        """Pose ou remplace la carte d'une commande longue, et l'annonce aux écrans."""
+        with self._verrou:
+            autres = [c for c in tour.commandes_longues if c.get("id") != carte["id"]]
+            place = next((n for n, c in enumerate(tour.commandes_longues) if c.get("id") == carte["id"]), len(autres))
+            tour.commandes_longues = [*autres[:place], carte, *autres[place:]]
+        self._sauvegarder(session)
+        self._publier(session.id, {"type": "commande_longue", "commande_longue": carte})
 
     # Invariant sur lequel repose D4 : pendant qu'un tour vole, **un seul**
     # autre tour peut s'ajouter à la session — le délégué que

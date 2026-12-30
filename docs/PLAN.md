@@ -1892,6 +1892,16 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   512 Mo arrête sa commande. *Reste* : l'outil servi à l'agent et sa carte
   d'accord, la ligne au fil et « Arrêter », le réveil. *Pour RG3* : au démarrage,
   l'interface ne retrouve ni n'arrête encore les unités de `systemd --user`.
+- 2026-12-30 · RG2, l'outil, sa carte, la ligne au fil, « Arrêter » et le réveil.
+  L'outil est servi par l'interface et joint d'office aux tours ; il ne bloque
+  jamais l'agent. Cycle réel avec un agent claude, instance jetable : une carte,
+  un clic, une commande de 8 s sortie en code 3, l'agent réveillé rapporte le bon
+  code et la bonne ligne, aucune unité ne reste. *Vu en réel sur claude seulement* :
+  vibe et opencode peuvent demander un second accord, celui de l'appel de l'outil.
+  *Au démarrage*, l'interface arrête désormais les commandes restées en route (RG3
+  les retrouvera). *Limites jusqu'à RG4* : ni échéance, ni plafond de réveils
+  armés. *Limite* : une carte réseau posée par une commande longue après la fin du
+  tour ne peut pas être tranchée ; la connexion est alors refusée.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 

@@ -191,6 +191,7 @@ try:
     magasin.demander_permission = repondre
     porte = SimpleNamespace(deps=SimpleNamespace(config=config, journal_demandes=None, magasin=magasin))
     module_sessions.ntfy.prevenir = lambda *a, **k: None
+    porte._juger_demande = module_sessions.SessionsMixin._juger_demande.__get__(porte)
 
     def ouvrir(niveau="autonome", agent="administrateur"):
         return magasin.creer(agent, "acp", "claude", niveau=niveau)

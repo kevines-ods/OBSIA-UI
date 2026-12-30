@@ -147,8 +147,8 @@ def main():
         verifier("6. un coffre sans serveur MCP : le module s'ouvre quand même, page utilisable",
                  (vu.get("tiroir:mcp", {}).get("ouvert") or {}).get("vu") is True)
         texte_mcp = ((vu.get("tiroir:mcp", {}).get("ouvert") or {}).get("texte") or "")
-        verifier("6. un coffre sans serveur MCP : le module le dit dans son cadre",
-                 "Le coffre ne déclare aucun serveur MCP." in texte_mcp, texte_mcp[:120])
+        verifier("6. un coffre sans serveur MCP : le module montre celui de l'interface",
+                 "lancer-et-reveiller" in texte_mcp, texte_mcp[:120])
 
         # Le second cas du critère : un coffre **sans agents**. Le module le dit
         # dans son cadre, et la page reste debout — second serveur, coffre vide.

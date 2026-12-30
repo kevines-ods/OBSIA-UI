@@ -56,6 +56,8 @@ DOMAINES = {
         "_usage_du_contexte", "_post_permission", "_post_piece_jointe",
         "_decider_permission", "_demander_permission", "_ouvrir_mcp_direct",
         "_serveur_de_l_interface",
+        # Réveil général : le juge et le contexte, partagés avec une commande longue
+        "_juger_demande", "_contexte_terminal",
         # T2b : le réveil au compte rendu d'un sous-agent (`_reveil_en_echec`
         # n'est pas là : c'est une fonction de classe, sans `self`)
         "_reveiller_sur_sous_agent", "_derouler_reveils", "_reveiller_un_compte_rendu",
@@ -116,6 +118,9 @@ DOMAINES = {
         "_get_disposition", "_post_disposition", "_post_disposition_defaut", "_cible_existe",
         "_post_deplie",
     },
+    # Réveil général (US-137) : les commandes confiées à l'interface.
+    "commandes": {"_post_mcp_commande_longue", "_appel_commande_longue", "_derouler_commande_longue",
+                  "_mener_commande_longue", "_post_commande_longue", "_oublier_commandes_longues"},
     # T4-2 : la file des demandes déposées sans écran.
     "demandes": {"_demande_json", "_get_demandes", "_get_demande", "_post_demandes"},
     # Tranche S5 : le relevé du relais réseau — lire le journal, et rien d'autre.
@@ -151,7 +156,7 @@ DOMAINES = {
 
 #: L'ordre d'assemblage dans `Gestionnaire`, du plus général au plus précis.
 ORDRE = ["SocleMixin", "StatiqueMixin", "SessionsMixin", "BornesMixin", "VersionsMixin",
-         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "ProjetsMixin", "MessagesMixin", "DemandesMixin",
+         "AgentsMixin", "McpMixin", "TerminalMixin", "ChantiersMixin", "CommandesMixin", "ProjetsMixin", "MessagesMixin", "DemandesMixin",
          "RelaisMixin", "MiseAJourMixin", "TestsMixin"]
 
 racine = tempfile.mkdtemp(prefix="obsia-domaines-")
@@ -228,11 +233,11 @@ try:
     # → 160 : l'interrupteur de l'orchestration (O4a, 2026-12-28).
     # → 163 : le modèle et le journal de l'orchestrateur (O4b, 2026-12-28).
     # → 164 : les deux accords d'une tâche planifiée proposée (2026-12-29).
-    verifier("les 171 méthodes du gestionnaire sont toutes réparties", len(tout) == 171, len(tout))
+    verifier("les 179 méthodes du gestionnaire sont toutes réparties", len(tout) == 179, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
-    verifier("les quatorze mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
+    verifier("les seize mixins sont assemblés dans l'ordre prévu", mixins == ORDRE, mixins)
     verifier("le gestionnaire reste une seule classe du module",
              inspect.isclass(classe) and classe.__module__ == "obsia_ui.gestionnaire")
 

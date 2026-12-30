@@ -18,7 +18,8 @@ import tempfile
 import time
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, RACINE)
+sys.path[:0] = [RACINE, os.path.join(RACINE, "tests")]
+import faux_systemd  # noqa: E402
 from obsia_ui import client_mcp, commandes_longues as longues, harnais, isolation  # noqa: E402
 
 ECHECS = []
@@ -31,33 +32,12 @@ def verifier(nom, condition, detail=""):
 
 
 T = tempfile.mkdtemp(prefix="obsia-longues-")
-DONNEES, TRAVAIL, UNITES = f"{T}/donnees", f"{T}/travail", f"{T}/unites"
-for d in (DONNEES, TRAVAIL, UNITES):
+DONNEES, TRAVAIL = f"{T}/donnees", f"{T}/travail"
+for d in (DONNEES, TRAVAIL):
     os.mkdir(d)
 
 
-def poser(nom, corps):
-    with open(f"{T}/{nom}", "w", encoding="utf-8") as f:
-        f.write(f"#!{sys.executable}\nimport os, signal, sys\nU = {UNITES!r}\n" + corps)
-    os.chmod(f"{T}/{nom}", 0o755)
-    return f"{T}/{nom}"
-
-
-LANCER = poser("systemd-run", """
-import subprocess
-i = sys.argv.index('--')
-unite = next(a[7:] for a in sys.argv if a.startswith('--unit='))
-open(f'{U}/{unite}.argv', 'w').write('\\n'.join(sys.argv))
-p = subprocess.Popen(sys.argv[i + 1:], start_new_session=True)
-open(f'{U}/{unite}', 'w').write(str(p.pid))
-sys.exit(p.wait() and 1)
-""")
-ARRETER = poser("systemctl", """
-try:
-    os.killpg(int(open(f'{U}/{sys.argv[-1]}').read()), signal.SIGKILL)
-except (OSError, ValueError):
-    sys.exit(5)
-""")
+LANCER, ARRETER, UNITES = faux_systemd.poser(T)
 longues.SYSTEMD_RUN, longues.SYSTEMCTL = [LANCER, "--user"], [ARRETER, "--user"]
 longues.DOSSIER = f"{T}/journaux"
 ENV = {"PATH": "/usr/bin:/bin", "HOME": T}
@@ -151,7 +131,19 @@ longues.arreter(c)
 isolation.arreter_commande = vrai
 verifier("une commande isolée s'arrête par le lanceur", appels and set(appels) == {c.identifiant}, appels)
 
+c, autre = lancer("sleep 60"), longues.lancer("sleep 60", TRAVAIL, T, ENV)
+while not all(os.path.exists(f"{UNITES}/{longues.unite(x.identifiant)}") for x in (c, autre)):
+    time.sleep(0.02)
+arretees = longues.arreter_les_restantes(DONNEES)
+c.processus.wait(timeout=5)
+verifier("au démarrage, ce qui reste de cette interface s'arrête et s'efface, et elle seule",
+         arretees >= 1 and not os.path.exists(c.journal) and autre.processus.poll() is None
+         and os.path.exists(autre.journal), arretees)
+longues.arreter(autre)
+
 # ------------------------------------------------------------- 4. le dossier
+c = lancer("true")
+c.processus.wait()
 modes = {stat.S_IMODE(os.stat(p).st_mode) for p in (c.journal, c.resultat)}
 verifier("dossier et fichiers à nous seuls", modes == {0o600} and stat.S_IMODE(os.stat(longues.DOSSIER).st_mode) == 0o700, modes)
 argv = harnais.argv_du_bac("/usr/bin/bwrap", TRAVAIL, "")

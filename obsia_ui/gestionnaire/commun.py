@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import acces, agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import acces, agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, reveil_de_commande, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -359,7 +359,7 @@ class Dependances:
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
         "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour", "redemarrage", "deploiement",
-        "tests", "orchestrateur",
+        "tests", "orchestrateur", "commandes_longues",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -385,6 +385,8 @@ class Dependances:
         # O4b : le guetteur des carnets, posé par le serveur une fois les autres prêts.
         self.orchestrateur = None
         self.magasin = magasin
+        # US-137 : les commandes longues qui attendent un clic ou tournent.
+        self.commandes_longues = reveil_de_commande.Registre()
         self.registre_fournisseurs = registre_fournisseurs
         self.env_fournisseurs = env_fournisseurs
         self.registre_versions = registre_versions
