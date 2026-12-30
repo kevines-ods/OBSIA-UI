@@ -2129,7 +2129,7 @@ envois (`connect-src`, `form-action`).
 Origine : reste de la tranche précédente (« Hors périmètre » : `connect-src`,
 `form-action`).
 
-- [x] Requête, flux, prise, image, fond, style, son, cadre et formulaire vers un autre
+- [x] Requête, balise, flux, prise, image, fond, style, son, cadre et formulaire vers un autre
   serveur sont refusés : il ne reçoit rien — `test_page_sans_jeton`, qui en comptait dix
   sur dix avec l'ancien en-tête.
 - [x] La page garde ses routes, ses images, le code QR d'appairage (`data:`) et le son lu
@@ -2137,8 +2137,10 @@ Origine : reste de la tranche précédente (« Hors périmètre » : `connect-sr
 - [ ] Sur l'appareil de Kev : la dictée, la lecture à voix haute et le terminal.
 
 *Portée* : la politique est fermée par défaut, une ressource d'un autre site se déclare
-donc dans l'en-tête. Changer d'adresse (`location`, lien suivi) reste possible : aucun
-en-tête ne le borne.
+donc dans l'en-tête. Elle ne borne ni le changement d'adresse (`location`, lien suivi),
+ni WebRTC (`webrtc 'block'` est sans effet dans Chromium, mesuré le 2026-12-30), ni la
+résolution d'un nom (`preconnect`, `dns-prefetch`) : les deux derniers demandent un script
+ou une balise injectés, que la politique et `echapper` refusent.
 
 ## Tranche « une lecture à la fois, et des échecs qui se lisent » (2026-12-24)
 

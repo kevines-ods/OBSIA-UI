@@ -54,11 +54,11 @@ FICHIERS_SANS_JETON = {
     # script de plus est donc un fichier de plus (`SCRIPTS_DE_LA_PAGE`). Les
     # styles en ligne restent permis : la page en porte.
     # Fermée par défaut (2026-12-30) : la page ne charge et n'envoie rien
-    # ailleurs qu'ici — requête, flux, image, cadre, formulaire (les siens
+    # ailleurs qu'ici — requête, flux, image, son, cadre, formulaire (les siens
     # passent par `fetch`). Deux exceptions, qui ne sortent pas du navigateur :
     # le code QR d'appairage (`data:`) et le son lu à voix haute (`blob:`).
-    # Changer d'adresse (lien, `location`) reste possible : aucun en-tête ne
-    # le borne.
+    # Restent hors de portée d'un en-tête : changer d'adresse (lien,
+    # `location`), WebRTC et la résolution d'un nom (`preconnect`).
     # Revalidée à chaque chargement : jamais un vieux code face à des routes
     # qui ont changé.
     "/": ("app.html", "text/html; charset=utf-8", {
