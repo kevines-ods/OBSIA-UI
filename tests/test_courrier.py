@@ -161,7 +161,7 @@ CAS_DE_REFUS = [
                           "ambigu": False}], None, True),
     ("de_dans_le_bloc", [bloc(de="visionnaire")], None, False),
     ("cle_inconnue", [bloc(autre=["lu: []"])], None, True),
-    ("cle_manquante", [bloc(projet=None)], None, True),
+    ("cle_manquante", [bloc(sujet=None)], None, True),
     ("adresses_vides", [bloc(pour="", projet="")], None, True),
     ("sujet_vide", [bloc(sujet="")], None, True),
     ("pour_inconnu", [bloc(pour="fantome")], None, True),
@@ -200,6 +200,26 @@ def verifier_les_refus() -> None:
     verifier("les refus ne se confondent pas : un code, une phrase",
              len(set(motifs.values())) == len(CAS_DE_REFUS),
              len(set(motifs.values())))
+
+
+def verifier_une_adresse_absente() -> None:
+    """`pour:` et `projet:` sont facultatifs : une ligne absente vaut une ligne vide."""
+    for absente in ("projet", "pour"):
+        racine = coffre_de_test()
+        sans, vide = bloc(**{absente: None}), bloc(**{absente: ""})
+        carte = courrier.analyser(racine, [sans], "assistant", QUAND)
+        verifier(f"sans ligne `{absente}:`, la carte propose d'envoyer",
+                 carte["statut"] == "en_attente", carte.get("refus"))
+        verifier(f"sans ligne `{absente}:`, l'aperçu est celui d'une ligne vide",
+                 bool(carte["apercu"]) and carte["apercu"]
+                 == courrier.analyser(racine, [vide], "assistant", QUAND)["apercu"])
+        refus, ecrit = courrier.ecrire(racine, sans, "assistant", QUAND)
+        verifier(f"sans ligne `{absente}:`, l'envoi écrit le fichier de l'aperçu",
+                 ecrit is not None and texte_ecrit(racine, ecrit["nom"]) == carte["apercu"], refus)
+    racine = coffre_de_test()
+    carte = courrier.analyser(racine, [bloc(pour=None, projet=None)], "assistant", QUAND)
+    verifier("sans aucune des deux adresses, le message reste refusé",
+             (carte.get("refus") or {}).get("code") == "adresses_vides", carte.get("refus"))
 
 
 def verifier_les_bornes() -> None:
@@ -885,6 +905,7 @@ def verifier_l_injection() -> None:
 
 def main() -> int:
     verifier_les_refus()
+    verifier_une_adresse_absente()
     verifier_les_bornes()
     verifier_le_de()
     verifier_le_second_envoi()
