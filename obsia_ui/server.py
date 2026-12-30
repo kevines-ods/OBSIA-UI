@@ -139,6 +139,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
 
 
     serveur = ThreadingHTTPServer((config.hote, config.port), Gestionnaire)
+    # Tout de suite : dès ici, une connexion au port attend d'être servie.
+    relais.ecoute_de_l_interface = serveur.server_address[:2]
     # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
     # qui ne sont pas ses enfants. Le port est à nous : aucune autre interface ne
     # sert ces données, ce qui reste est bien un reste.
@@ -152,7 +154,6 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     fermer_serveur = serveur.server_close
 
     pupitre.port = serveur.server_address[1]
-    relais.ports_de_l_interface = frozenset({serveur.server_address[1]})
 
     def server_close():
         garde.arreter()

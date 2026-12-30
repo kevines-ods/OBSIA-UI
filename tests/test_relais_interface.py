@@ -2,12 +2,12 @@
 
   1. HTTP simple : toute requête absolue part en forme origine, chemin vide
      compris (`GET http://h:81` ou `GET http://h:81/` partait telle quelle, et
-     un serveur local rendait 404) ; une seule requête par connexion, sans quoi
-     la suivante partirait brute, sans être jugée ni réécrite ;
+     un serveur local rendait 404) ; la connexion se ferme après la réponse,
+     sans quoi la requête suivante d'un client honnête partirait brute ;
   2. l'interface elle-même ne se joint jamais par le relais, même déclarée en
      liste ou accordée par l'arbitre : le relais tourne hors du bac, sa boucle
      locale est celle du poste. Jugé sur l'adresse réellement jointe, pas sur
-     le nom demandé.
+     le nom demandé ; un autre service du poste sur le même port se joint.
 
 Usage : python3 tests/test_relais_interface.py
 """
@@ -108,15 +108,19 @@ class Jointe:
         return self._ici
 
 
-for libelle, la_bas, ici, attendu in (
-        ("la boucle locale", ("127.0.0.2", 81), ("127.0.0.1", 5), True),
-        ("la boucle IPv6", ("::1", 81, 0, 0), ("::1", 5, 0, 0), True),
-        ("la boucle IPv4 vue en IPv6", ("::ffff:127.0.0.1", 81, 0, 0), ("::ffff:127.0.0.1", 5, 0, 0), True),
-        ("l'adresse du poste sur son réseau", ("192.0.2.7", 81), ("192.0.2.7", 5), True),
-        ("le même port sur une autre machine", ("192.0.2.9", 81), ("192.0.2.7", 5), False),
-        ("un autre port du poste", ("127.0.0.1", 82), ("127.0.0.1", 5), False)):
+PRIVEE = ("192.0.2.7", 81)
+for libelle, ecoute, la_bas, ici, attendu in (
+        ("son adresse exacte", PRIVEE, PRIVEE, ("192.0.2.7", 5), True),
+        ("la même, vue en IPv6", ("127.0.0.1", 81), ("::ffff:127.0.0.1", 81, 0, 0), ("::1", 5, 0, 0), True),
+        ("un autre service du poste, même port", PRIVEE, ("127.0.0.1", 81), ("127.0.0.1", 5), False),
+        ("l'inverse aussi", ("127.0.0.1", 81), PRIVEE, ("192.0.2.7", 5), False),
+        ("un autre port à son adresse", PRIVEE, ("192.0.2.7", 82), ("192.0.2.7", 5), False),
+        ("écoute partout, par la boucle", ("0.0.0.0", 81), ("127.0.0.2", 81), ("127.0.0.1", 5), True),
+        ("écoute partout, par la boucle IPv6", ("::", 81), ("::1", 81, 0, 0), ("::1", 5, 0, 0), True),
+        ("écoute partout, par son adresse privée", ("0.0.0.0", 81), PRIVEE, ("192.0.2.7", 5), True),
+        ("écoute partout, mais une autre machine", ("0.0.0.0", 81), ("192.0.2.9", 81), ("192.0.2.7", 5), False)):
     verifier(f"{libelle} : {'interface' if attendu else 'pas l’interface'}",
-             relais.joint_l_interface(Jointe(la_bas, ici), {81}) is attendu)
+             relais.joint_l_interface(Jointe(la_bas, ici), ecoute) is attendu)
 
 
 # ------------------------------------------- 3. bout en bout, vraie interface

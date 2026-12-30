@@ -224,18 +224,28 @@ def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
             and cible in la_liste[pont])
 
 
-def joint_l_interface(cible: socket.socket, ports_de_l_interface) -> bool:
-    """`True` si cette connexion mène à l'interface elle-même : un port
-    qu'elle écoute, à une adresse de cette machine (boucle locale, ou la même
-    des deux côtés). Le relais tourne hors du bac : sa boucle est celle du
-    poste. Se juge sur l'adresse **jointe**, pas sur le nom demandé : un nom
-    du fichier hosts, `0.0.0.0` ou `2130706433` y mènent aussi."""
-    la_bas = cible.getpeername()
-    if la_bas[1] not in ports_de_l_interface:
+def _ip(adresse: str):
+    ip = ipaddress.ip_address(adresse.split("%")[0])
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def joint_l_interface(cible: socket.socket, ecoute: "Optional[tuple]") -> bool:
+    """`True` si cette connexion mène à l'interface elle-même, qui écoute
+    `ecoute` (adresse, port). Le relais tourne hors du bac : il joint tout ce
+    que le poste joint. Se juge sur l'adresse **jointe**, pas sur le nom
+    demandé : un nom du fichier hosts, `0.0.0.0` ou `2130706433` y mènent aussi.
+
+    Un autre service du poste, sur le même port mais une autre adresse, n'est
+    pas l'interface. Si elle écoute partout, toute adresse du poste y mène."""
+    if ecoute is None:
         return False
-    ip = ipaddress.ip_address(la_bas[0].split("%")[0])
-    ip = getattr(ip, "ipv4_mapped", None) or ip
-    return ip.is_loopback or la_bas[0] == cible.getsockname()[0]
+    la_bas = cible.getpeername()
+    if la_bas[1] != ecoute[1]:
+        return False
+    jointe, la_sienne = _ip(la_bas[0]), _ip(ecoute[0])
+    if la_sienne.is_unspecified:
+        return jointe.is_loopback or jointe == _ip(cible.getsockname()[0])
+    return jointe == la_sienne
 
 
 #: Les bornes du relais (revue #208) : un sous-agent hostile ne doit pas
@@ -684,9 +694,9 @@ class Relais:
         #: identité — `arbitre(identite, pont, hote, port) -> (verdict, raison)`,
         #: posé par l'interface. Absent : refus, comme avant (fail-closed).
         self.arbitre = None
-        #: Les ports que l'interface écoute, posés par elle après son bind :
-        #: aucun pont ne les joint, même déclarés (`joint_l_interface`).
-        self.ports_de_l_interface: frozenset = frozenset()
+        #: Où l'interface écoute, (adresse, port), posé par elle dès son bind :
+        #: aucun pont ne la joint, même déclarée (`joint_l_interface`).
+        self.ecoute_de_l_interface: Optional[tuple] = None
 
     def demarrer(self) -> None:
         """Idempotent : socket vivante, on ne touche à rien — une deuxième
@@ -1079,7 +1089,7 @@ class Relais:
                 return
             try:
                 cible = socket.create_connection((hote, port), timeout=DELAI_CONNEXION)
-                if joint_l_interface(cible, self.ports_de_l_interface):
+                if joint_l_interface(cible, self.ecoute_de_l_interface):
                     # Rien n'est encore parti vers elle.
                     self._refuser(client, "interface", sous_agent=sous_agent,
                                   hote=hote, port=port, session=identite)
@@ -1239,7 +1249,9 @@ class Relais:
                 chemin = "/" + chemin
             # Une requête par connexion : après la tête, le relais ne fait que
             # recopier, et une suivante partirait brute, vers la même cible quoi
-            # qu'elle demande. Le serveur ferme donc après sa réponse.
+            # qu'elle demande. Le serveur est donc prié de fermer après sa
+            # réponse : c'est pour un client honnête, pas une barrière (la cible
+            # est déjà autorisée, et un tunnel vers elle porte ce qu'il veut).
             gardees = [l for l in lignes[1:] if l.strip() and not l.lower().startswith(
                 ("connection:", "proxy-connection:", "keep-alive:"))]
             tete = "\r\n".join([f"{morceaux[0]} {chemin} {protocol}"] + gardees
