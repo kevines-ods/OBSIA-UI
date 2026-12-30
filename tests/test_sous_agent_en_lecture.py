@@ -446,8 +446,8 @@ def main():
         pids_nue = {e["pid"] for e in lus(evenements)
                     if e.get("nature") == "session/prompt" and "Bonjour." in (e.get("texte") or "")}
         j_nue = [j for j in lus(journal) if "mcpServers" in j and j.get("_pid") in pids_nue]
-        verifier("un fil sans version n'a aucun MCP, donc pas l'outil",
-                 j_nue and j_nue[0]["mcpServers"] == [], f"{j_nue}")
+        verifier("un fil sans version n'a aucun MCP coché, donc pas l'outil",
+                 j_nue and [m["name"] for m in j_nue[0]["mcpServers"]] == ["lancer-et-reveiller"], f"{j_nue}")
         st_refus, _ = appel("POST", f"/versions/{v_sous['id']}/mcp", {"mcp": [OUTIL]})
         verifier("une version dont l'agent ne déclare pas l'outil ne peut pas le cocher", st_refus == 400, f"{st_refus}")
 
