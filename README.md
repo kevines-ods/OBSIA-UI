@@ -323,6 +323,7 @@ python3 tests/test_harnais_mcp_session.py     # outils MCP d'un modèle direct p
 python3 tests/test_mcp_bac.py                # serveurs MCP stdio d'un modèle direct dans le bac : fermé sans déclaration, `bac` (écriture, lecture, réseau) respecté, sorties par le relais sous `mcp:<nom>`
 python3 tests/test_socket_principale_masquee.py  # bacs : seule la socket du pont visible, où que vive XDG_RUNTIME_DIR
 python3 tests/test_identite_session_relais.py  # relais : identité de session, détenteurs, arbitre par niveau
+python3 tests/test_relais_interface.py         # relais : requête HTTP en forme origine, une par connexion ; l'interface elle-même jamais jointe, même déclarée
 python3 tests/test_carte_reseau.py             # carte réseau Confiance/Autonome : accord « une fois », route, bout en bout
 python3 tests/test_carte_reseau_page.py        # carte réseau dans la page : gestes, « autorisée une fois », 409 « expirée » relu
 python3 tests/test_carte_reseau_sous_agents.py # T4 : carte réseau des sous-agents — niveau du sous-agent, tour du principal, pas de fuite d'accord, admin fermé, bout en bout sous bwrap

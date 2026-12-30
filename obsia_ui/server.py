@@ -152,6 +152,7 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     fermer_serveur = serveur.server_close
 
     pupitre.port = serveur.server_address[1]
+    relais.ports_de_l_interface = frozenset({serveur.server_address[1]})
 
     def server_close():
         garde.arreter()

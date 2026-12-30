@@ -46,6 +46,7 @@ sonne à travers le relais joint, et le journal en dit les octets.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import selectors
@@ -221,6 +222,21 @@ def autorise_pont(la_liste: dict, pont: str, hote: str, port: int) -> bool:
     cible = f"{hote}:{port}"
     return (isinstance(la_liste.get(pont), list)
             and cible in la_liste[pont])
+
+
+def joint_l_interface(cible: socket.socket, ports_de_l_interface) -> bool:
+    """`True` si cette connexion mène à l'interface elle-même : un port
+    qu'elle écoute, à une adresse de cette machine (boucle locale, ou la même
+    des deux côtés). Le relais tourne hors du bac : sa boucle est celle du
+    poste. Se juge sur l'adresse **jointe**, pas sur le nom demandé : un nom
+    du fichier hosts, `0.0.0.0` ou `2130706433` y mènent aussi."""
+    la_bas = cible.getpeername()
+    if la_bas[1] not in ports_de_l_interface:
+        return False
+    ip = ipaddress.ip_address(la_bas[0].split("%")[0])
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback or la_bas[0] == cible.getsockname()[0]
+
 
 #: Les bornes du relais (revue #208) : un sous-agent hostile ne doit pas
 #: pouvoir faire tomber l'interface — ni saturer ses descripteurs, ni
@@ -668,6 +684,9 @@ class Relais:
         #: identité — `arbitre(identite, pont, hote, port) -> (verdict, raison)`,
         #: posé par l'interface. Absent : refus, comme avant (fail-closed).
         self.arbitre = None
+        #: Les ports que l'interface écoute, posés par elle après son bind :
+        #: aucun pont ne les joint, même déclarés (`joint_l_interface`).
+        self.ports_de_l_interface: frozenset = frozenset()
 
     def demarrer(self) -> None:
         """Idempotent : socket vivante, on ne touche à rien — une deuxième
@@ -900,7 +919,8 @@ class Relais:
         ouvert pour attendre.
 
         Un refus de **liste blanche** (`hors_liste`, `pont_inconnu`,
-        `sans_pont`) est un `403` avec son explication, une cible invalide
+        `sans_pont`), ou de l'interface elle-même (`interface`), est un
+        `403` avec son explication, une cible invalide
         (`cible_invalide`) un `400` qui se nomme : un `503` muet faisait conclure l'agent à
         une panne réseau (2026-11-26, un modèle direct sur huggingface.co).
         Le `503` reste aux vraies indisponibilités (plafonds, tête illisible).
@@ -920,8 +940,12 @@ class Relais:
                        + b"Content-Type: text/plain; charset=utf-8\r\n"
                        + f"Content-Length: {len(corps)}\r\n".encode()
                        + b"Connection: close\r\n\r\n" + corps)
-        elif raison in ("hors_liste", "pont_inconnu", "sans_pont", "cible_invalide"):
-            if raison == "cible_invalide":
+        elif raison in ("hors_liste", "pont_inconnu", "sans_pont", "cible_invalide", "interface"):
+            if raison == "interface":
+                statut = b"HTTP/1.1 403 Forbidden\r\n"
+                texte = (f"Refusé par OBSIA-UI (relais) : {hote}:{port} est l'interface elle-même, "
+                         "qu'aucun agent ne joint par le relais. Ce n'est pas une panne réseau.\n")
+            elif raison == "cible_invalide":
                 statut = b"HTTP/1.1 400 Bad Request\r\n"
                 texte = ("Refusé par OBSIA-UI (relais) : la destination demandée n'est pas "
                          "un hôte:port valide (nom DNS, IPv4 ou [IPv6], sans point final). "
@@ -1055,6 +1079,11 @@ class Relais:
                 return
             try:
                 cible = socket.create_connection((hote, port), timeout=DELAI_CONNEXION)
+                if joint_l_interface(cible, self.ports_de_l_interface):
+                    # Rien n'est encore parti vers elle.
+                    self._refuser(client, "interface", sous_agent=sous_agent,
+                                  hote=hote, port=port, session=identite)
+                    return
                 cible.settimeout(None)
                 client.settimeout(None)
                 if a_ecrire is not None:
@@ -1192,7 +1221,9 @@ class Relais:
             return cible, 443, None
         if len(morceaux) >= 2 and "://" in morceaux[1]:
             schema, reste = morceaux[1].split("://", 1)
-            autorite, _, chemin = reste.partition("/")
+            # L'autorité s'arrête au premier « / », « ? » ou « # ».
+            coupe = min((i for i in map(reste.find, "/?#") if i >= 0), default=len(reste))
+            autorite, chemin = reste[:coupe], reste[coupe:]
             port = 443 if schema.lower() == "https" else 80
             hote = autorite
             if ":" in autorite:
@@ -1202,9 +1233,17 @@ class Relais:
                 except ValueError:
                     return "", 0, None
             protocol = morceaux[2] if len(morceaux) > 2 else "HTTP/1.1"
-            premiere = f"{morceaux[0]} /{chemin} {protocol}" if chemin else requete
-            tete = "\r\n".join([premiere]
-                               + [l for l in lignes[1:] if l.strip()]) + "\r\n\r\n"
+            # Toujours en forme origine, chemin vide compris : un serveur local
+            # rend 404 à une forme absolue.
+            if not chemin.startswith("/"):
+                chemin = "/" + chemin
+            # Une requête par connexion : après la tête, le relais ne fait que
+            # recopier, et une suivante partirait brute, vers la même cible quoi
+            # qu'elle demande. Le serveur ferme donc après sa réponse.
+            gardees = [l for l in lignes[1:] if l.strip() and not l.lower().startswith(
+                ("connection:", "proxy-connection:", "keep-alive:"))]
+            tete = "\r\n".join([f"{morceaux[0]} {chemin} {protocol}"] + gardees
+                               + ["Connection: close"]) + "\r\n\r\n"
             return hote, port, tete.encode("latin-1", "replace")
         return "", 0, None
 
