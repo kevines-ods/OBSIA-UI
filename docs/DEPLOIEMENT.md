@@ -330,6 +330,41 @@ Limites : une action importante cachée dans un script ne se voit pas, ni des do
 dans l'adresse d'une lecture (`curl 'https://…?x=1'`) ; les tâches
 `mode: commande`, sans agent, ne sont pas concernées.
 
+## Un compte GitHub pour les agents (facultatif)
+
+Tant que les agents poussent avec le compte de la personne, GitHub ne peut pas
+exiger son approbation : on n'approuve pas sa propre PR. D'où un second compte,
+invité en écriture seulement, jamais administrateur.
+
+1. **Le jeton** : classique, `repo` et `workflow`, avec une date d'expiration (pourquoi
+   pas « fine-grained » : fiche `git-hub` du dépôt OBSIA). Il se range sous `GH_TOKEN` dans le
+   fichier commun chiffré. `gh auth login` le refuserait : il exige d'autres portées.
+2. **`gh` et Git** : déplacer le vrai `gh` dans `~/.local/libexec/obsia/gh`, puis poser à sa place,
+   dans `~/.local/bin/gh`, une enveloppe exécutable. Git la suit s'il s'authentifie par `gh auth git-credential`.
+
+   ```sh
+   #!/bin/sh
+   GH_TOKEN=$("$HOME/.local/bin/sops" decrypt --extract '["GH_TOKEN"]' \
+       "$HOME/.config/obsia/secrets.enc.yaml") || GH_TOKEN=
+   [ -n "$GH_TOKEN" ] || { echo "gh : jeton des agents illisible, rien n'a été fait." >&2; exit 1; }
+   export GH_TOKEN
+   exec "$HOME/.local/libexec/obsia/gh" "$@"
+   ```
+
+   Sans jeton lisible, elle s'arrête : retomber sur le compte de la personne rouvrirait ce qu'on
+   ferme. Un `GH_TOKEN` déjà présent dans l'environnement est remplacé, pour la même raison.
+   Contrôler ensuite que `gh api user --jq .login` rend le second compte : sinon, un autre `gh`
+   passe avant l'enveloppe dans le `PATH`. Mettre `gh` à jour, c'est remplacer le vrai programme,
+   pas l'enveloppe.
+3. **Le MCP `git-hub`** : son en-tête `Authorization`, dans `mcp.local.json` du dossier de données
+   (`0600`), porte le même jeton, en clair. Un renouvellement se fait donc aux **deux** endroits.
+4. **La règle de `main`** : PR obligatoire, une approbation exigée, annulée par toute nouvelle
+   poussée, et aucun contournement autorisé, même pour un administrateur.
+5. **En dernier** : `gh auth logout` avec le vrai programme, puis révoquer l'ancien jeton. Avant
+   cela, un agent lancé sous le compte de l'interface peut encore lire celui de la personne.
+
+Un agent isolé ne reçoit pas `GH_TOKEN`.
+
 ## Éprouvé par
 
 `tests/test_deploiement.py` — un amont local (dépôt nu), un clone de service,
