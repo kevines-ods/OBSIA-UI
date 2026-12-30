@@ -192,6 +192,10 @@ class McpMixin:
             if nom not in serveurs:
                 self._json(400, {"erreur": f"Le MCP « {nom} » n'a pas de fiche dans {mcp.DOSSIER_FICHES}/."})
                 return
+            if serveurs[nom].refus:
+                # US-136 : un nom déclaré des deux côtés ne se coche pas.
+                self._json(400, {"erreur": serveurs[nom].refus})
+                return
             if not serveurs[nom].configurable:
                 self._json(400, {"erreur": (
                     f"Le MCP « {nom} » n'a pas d'entrée dans {mcp.DOSSIER_FICHES}/{mcp.GABARIT} : "

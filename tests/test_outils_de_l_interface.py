@@ -29,6 +29,7 @@ sys.path.insert(0, RACINE)
 
 from obsia_ui import mcp  # noqa: E402
 from obsia_ui.gestionnaire import commun  # noqa: E402
+from obsia_ui.gestionnaire.mcp import McpMixin  # noqa: E402
 from obsia_ui.gestionnaire.versions import VersionsMixin  # noqa: E402
 
 echecs = 0
@@ -119,12 +120,21 @@ try:
     config = SimpleNamespace(chemin_coffre=coffre, dossier_donnees=DONNEES)
     valides, disparus = commun._mcp_de_version(config, {"agent": "assistant", "mcp": ["searxng"]})
     proposes = VersionsMixin._mcp_proposes(SimpleNamespace(deps=SimpleNamespace(config=config)), "assistant")
+    # Le geste lui-même, au cas où la page l'enverrait quand même.
+    reponses = []
+    version = {"id": "v1", "agent": "assistant", "mcp": [], "outil": "acp:claude", "catalogue": "conversation"}
+    McpMixin._regler_mcp(SimpleNamespace(
+        deps=SimpleNamespace(config=config, registre_versions=SimpleNamespace(
+            obtenir=lambda _: version, regler_mcp=lambda *_: {"cochée": True})),
+        _json=lambda code, corps: reponses.append((code, corps))), "v1", ["searxng"])
 finally:
     mcp.DOSSIER_INTERFACE = ancien
 verifier("la version ne l'embarque pas", not valides, f"valides : {[s.nom for s in valides]}")
 case = next((m for m in proposes if m["nom"] == "searxng"), {})
 verifier("sa case n'est pas cochable, et dit la raison du doublon",
          case.get("configurable") is False and case.get("raison") == raison, f"case : {case!r}")
+verifier("cocher quand même est refusé, avec la raison du doublon",
+         reponses == [(400, {"erreur": raison})], f"réponses : {reponses!r}")
 verifier("la version dit pourquoi, avec la raison du doublon",
          disparus.get("searxng") == raison, f"disparus : {disparus!r}")
 
