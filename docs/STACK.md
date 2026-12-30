@@ -197,7 +197,9 @@ Deux conséquences, toutes deux dans le bon sens :
 
 - **Aucun client MCP à écrire.** Le harness est déjà client MCP ; l'interface se
   contente de **traduire** les fiches `IA/MCP/` du coffre dans la configuration
-  qu'elle remet à l'agent (cadrage, « Serveurs MCP »). Pas de protocole MCP, pas
+  qu'elle remet à l'agent (cadrage, « Serveurs MCP »). *Depuis le 2026-12-15,
+  elle lit aussi les fiches des outils qu'elle sert, dans son propre dépôt, au
+  même format (cadrage, « Les outils de l'interface, déclarés par elle »).* Pas de protocole MCP, pas
   de boucle d'outils, pas de garde par outil à inventer — et le « valider ou
   refuser une action » du cadrage (US-14) arrive par `request_permission` d'ACP.
   *Amendement du 2026-11-16 : vrai pour un agent ACP ; pour un modèle direct,

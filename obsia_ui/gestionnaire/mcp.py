@@ -35,7 +35,7 @@ class McpMixin:
             # Phase 21 (US-57) : le module contrôle — plus d'état
             # « actif », l'activation vit sur les versions. On éprouve
             # tout serveur configuré : c'est ce qu'on vient voir ici.
-            joignable, raison = mcp.eprouver(serveur) if serveur.configurable else (None, "")
+            joignable, raison = mcp.eprouver(serveur) if serveur.configurable and not serveur.refus else (None, "")
             listing.append(
                 {
                     "nom": serveur.nom,
@@ -45,6 +45,9 @@ class McpMixin:
                     "configurable": serveur.configurable,
                     "joignable": joignable,
                     "raison": raison,
+                    # US-95, US-96 : qui le déclare, et le refus d'un doublon.
+                    "origine": serveur.origine,
+                    "refus": serveur.refus,
                 }
             )
         self._json(200, {"serveurs": listing, "note": NOTE_MCP})

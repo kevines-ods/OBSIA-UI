@@ -1664,6 +1664,8 @@ par ligne.
 
 ## Chantier « l'agent réveillé par la CI » (planifié le 2026-12-14)
 
+**Statut** : remplacé le 2026-12-15 — C1 à C3 ne se construisent pas ; le réveil général (chantier suivant) reprendra leurs décisions.
+
 Origine : piste du 2026-12-13, vécue le 2026-12-14 — une CI de 52 min attendue
 en silence. Cadrage : US-91 à US-94 et « L'agent réveillé par la CI » dans les
 décisions produit. Porte 3 franchie et découpage validé par Kev le 2026-12-14 ;
@@ -1724,3 +1726,38 @@ contrôle de cap du `visionnaire` : **rapproche**.
 
 - Notification au téléphone, panneau ou menu d'état de la CI, surveillance
   automatique des PR, extrait de journal dans le verdict.
+
+## Chantier « les outils de l'interface, déclarés par elle » (planifié le 2026-12-15)
+
+Origine : chantier OBSIA « outils de l'interface hors d'OBSIA » ; le contrat
+d'OBSIA admet deux déclarants (PR OBSIA #316, #317). Cadrage : US-95, US-96 et
+« Les outils de l'interface, déclarés par elle ». Découpage validé par Kev le
+2026-12-15 ; T3 bornée à ce qui se démontre sans outil réel.
+
+### Décisions structurantes
+
+- **Où vivent les fiches** : un dossier du paquet de l'interface, au format des
+  fiches d'OBSIA (`kind: mcp`, `name`, `description`, `transport`,
+  `permission`, `module`, classes d'outils).
+- **L'origine** : chaque serveur listé porte `coffre` ou `interface`.
+- **Le doublon** : un nom des deux côtés est listé une fois, origine
+  `coffre et interface`, avec sa raison, et n'est jamais embarquable.
+
+### Tranches
+
+- T3 — l'interface déclare ses outils. *Livre* : la liste MCP montre les
+  outils de l'interface avec leur origine ; un doublon est refusé et dit.
+  *Critères* : un outil de test déclaré dans le dossier de l'interface est
+  listé « servi par l'interface » ; un nom des deux côtés est listé en erreur,
+  et une version qui le coche ne l'embarque pas, en disant pourquoi ; un test
+  lit chaque fiche du dossier de l'interface et vérifie son format ;
+  `proposer-un-sous-agent` inchangé ; suites et garde-plancher verts.
+  *Consomme* : la lecture des fiches du coffre. *Produit* : l'origine d'un
+  serveur, que le chantier du réveil consommera. *Hors périmètre* : embarquer,
+  lancer et nommer à l'agent un outil de l'interface (chantier du réveil) ;
+  déplacer `proposer-un-sous-agent`. *Focus de revue* : dossier absent ou vide
+  (vide) ; fiche illisible, nommée et jamais avalée (mauvaise entrée) ; même
+  nom en casse différente (extrême). *Bloquée par* : rien.
+
+### Journal
+

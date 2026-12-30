@@ -292,6 +292,10 @@ class VersionsMixin:
                     "raison": module_versions.raison_reserve_sans_shell(nom, acp),
                 })
                 continue
+            if s and s.refus:
+                # US-96 : un nom déclaré des deux côtés ne se coche pas.
+                proposes.append({"nom": nom, "configurable": False, "raison": s.refus})
+                continue
             proposes.append({
                 "nom": nom,
                 "reserve_sans_shell": nom in module_versions.RESERVES_SANS_SHELL,

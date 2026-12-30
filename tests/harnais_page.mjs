@@ -229,6 +229,30 @@ function donneesPlausibles(methode, chemin) {
           joignable: null,
           raison: "",
         },
+        // US-95, US-96 (2026-12-15) : un outil que l'interface sert, sans
+        // entrée de gabarit, et un nom déclaré des deux côtés, refusé.
+        {
+          nom: "reveil-de-test",
+          description: "Un outil que l'interface sert.",
+          transport: "http",
+          permission: "normal",
+          configurable: false,
+          joignable: null,
+          raison: "",
+          origine: "interface",
+          refus: "",
+        },
+        {
+          nom: "doublon",
+          description: "Déclaré deux fois.",
+          transport: "http",
+          permission: "normal",
+          configurable: false,
+          joignable: null,
+          raison: "",
+          origine: "coffre et interface",
+          refus: "nom déclaré deux fois — par le coffre (a.md) et par l'interface (b.md) : retirer l'une des deux fiches",
+        },
       ],
       note: "On choisit les MCP par version d'agent, au module Agents : un agent lancé sans version n'a aucun MCP.",
     };
@@ -1264,6 +1288,9 @@ async function scenarioServeursMcp() {
   const avecClasse = html.includes("serveurs-mcp");
   const nommeMuet = html.includes("chrome-devtools") && html.includes("commande absente du PATH");
   const sansConfig = /gisement[\s\S]*configuration absente/.test(html);
+  const ligne = (nom) => (html.split("<li>").find((l) => l.includes(`>${nom}<`)) || "");
+  const outilInterface = ligne("reveil-de-test");
+  const doublon = ligne("doublon");
   const sansPanne = !/panne/i.test(html);
   const sansBouton = !/<button/.test(html);
   const lit = page.appels.some((a) => a.methode === "GET" && a.chemin === "/mcp");
@@ -1289,6 +1316,21 @@ async function scenarioServeursMcp() {
       "un outil qui ne répond pas n'est jamais appelé « en panne »",
       sansPanne,
       "le mot « panne » apparaît dans le panneau",
+    ),
+    verif(
+      "un outil de l'interface dit son origine, sans « configuration absente »",
+      outilInterface.includes("servi par l'interface") && !outilInterface.includes("configuration absente"),
+      "ligne : " + outilInterface.slice(0, 240),
+    ),
+    verif(
+      "un serveur du coffre dit son origine",
+      ligne("coffre-parent").includes("déclaré par le coffre"),
+      "ligne : " + ligne("coffre-parent").slice(0, 240),
+    ),
+    verif(
+      "un doublon est dit refusé, avec sa raison",
+      doublon.includes("refusé") && doublon.includes("retirer l'une des deux fiches"),
+      "ligne : " + doublon.slice(0, 240),
     ),
     // Phase 21 (US-57) : le module contrôle, il n'active plus rien.
     verif("le module n'a plus aucun bouton d'activation", sansBouton, "un bouton reste dans le panneau"),
