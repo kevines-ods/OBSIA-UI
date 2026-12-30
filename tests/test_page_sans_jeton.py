@@ -13,9 +13,13 @@ cette suite prouve :
   2. les routes de données refusent toujours sans jeton, ou avec un faux (401) ;
   3. bout à bout (Chromium) : ouverte avec le jeton, la page le retire de
      l'adresse ; rafraîchie, elle se recharge et liste les conversations, sans
-     aucun refus.
+     aucun refus ;
+  4. la page n'envoie rien à un autre serveur (requête, image, formulaire…),
+     et garde ce dont elle a besoin : ses routes, ses images, le code QR
+     d'appairage, le son lu.
 """
 import contextlib
+import http.server
 import io
 import json
 import os
@@ -132,10 +136,30 @@ try:
     node = shutil.which("node")
     verifier("node est là (requis pour l'épreuve de page)", bool(node))
     if node:
-        sortie = subprocess.run([node, os.path.join(ICI, "page_sans_jeton.mjs"), f"{base}/?token=le-vrai-jeton"],
-                                capture_output=True, text=True, timeout=120)
+        recus: list[str] = []
+
+        class Ailleurs(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                recus.append(self.path)
+                self.send_response(204)
+                self.end_headers()
+
+            do_POST = do_GET
+
+            def log_message(self, *_):
+                pass
+
+        ailleurs = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ailleurs)
+        threading.Thread(target=ailleurs.serve_forever, daemon=True).start()
+        try:
+            sortie = subprocess.run([node, os.path.join(ICI, "page_sans_jeton.mjs"), f"{base}/?token=le-vrai-jeton",
+                                     f"http://127.0.0.1:{ailleurs.server_address[1]}"],
+                                    capture_output=True, text=True, timeout=120)
+        finally:
+            ailleurs.shutdown()
+            ailleurs.server_close()
         m = {x["scenario"]: x for x in (json.loads(l) for l in sortie.stdout.splitlines() if l.startswith("{"))}
-        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 3, sortie.stderr.strip()[-300:])
+        verifier("le navigateur a rendu ses mesures", sortie.returncode == 0 and len(m) == 4, sortie.stderr.strip()[-300:])
         p, r = m.get("premier", {}), m.get("rafraichi", {})
         i = m.get("injection", {})
         verifier("la page s'amorce sans que sa politique refuse rien", i.get("amorce") == [], str(i.get("amorce")))
@@ -148,6 +172,14 @@ try:
                  sum(x.startswith("script-src") for x in refus) == 5
                  and any(x.startswith("object-src") for x in refus) and any(x.startswith("base-uri") for x in refus)
                  and i.get("base", "").startswith(base), f"{refus} {i.get('base')}")
+        e = m.get("envois", {})
+        verifier("la page n'envoie rien à un autre serveur", recus == [], str(sorted(recus)))
+        verifier("… et le navigateur dit chaque refus",
+                 {x.split()[0] for x in e.get("refus", [])} == {"connect-src", "img-src", "style-src-elem", "media-src",
+                                                                "frame-src", "form-action"}
+                 and sum(x.startswith("connect-src") for x in e.get("refus", [])) == 4, str(e.get("refus")))
+        verifier("… et garde ses routes, ses images, le code QR (data:) et le son lu (blob:)",
+                 e.get("route") == 200 and e.get("image") is True and e.get("qr") is True and e.get("gene") == [], str(e))
         verifier("ouverte avec le jeton, la page le retire de l'adresse et liste la conversation",
                  "token" not in p.get("adresse", "token") and p.get("conversations") == 1, str(p))
         verifier("rafraîchie, la page se recharge sans redemander le jeton",

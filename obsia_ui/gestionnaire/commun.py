@@ -52,12 +52,19 @@ FICHIERS_SANS_JETON = {
     # Elle n'exécute que les fichiers de script servis ici : ni script en ligne,
     # ni gestionnaire `onclick="…"`, ni `eval`, ni script d'un autre site. Un
     # script de plus est donc un fichier de plus (`SCRIPTS_DE_LA_PAGE`). Les
-    # styles ne sont pas bornés : la page en porte en ligne.
+    # styles en ligne restent permis : la page en porte.
+    # Fermée par défaut (2026-12-30) : la page ne charge et n'envoie rien
+    # ailleurs qu'ici — requête, flux, image, cadre, formulaire (les siens
+    # passent par `fetch`). Deux exceptions, qui ne sortent pas du navigateur :
+    # le code QR d'appairage (`data:`) et le son lu à voix haute (`blob:`).
+    # Changer d'adresse (lien, `location`) reste possible : aucun en-tête ne
+    # le borne.
     # Revalidée à chaque chargement : jamais un vieux code face à des routes
     # qui ont changé.
     "/": ("app.html", "text/html; charset=utf-8", {
         "X-Frame-Options": "DENY",
-        "Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        "Content-Security-Policy": ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; "
+                                    "script-src 'self'; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'"),
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-cache",
