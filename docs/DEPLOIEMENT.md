@@ -344,20 +344,22 @@ invité en écriture seulement, jamais administrateur.
 
    ```sh
    #!/bin/sh
-   if [ -z "${GH_TOKEN:-}" ]; then
-       GH_TOKEN=$("$HOME/.local/bin/sops" decrypt --extract '["GH_TOKEN"]' \
-           "$HOME/.config/obsia/secrets.enc.yaml" 2>/dev/null) || GH_TOKEN=
-       [ -n "$GH_TOKEN" ] || { echo "gh : jeton des agents illisible, rien n'a été fait." >&2; exit 1; }
-       export GH_TOKEN
-   fi
+   GH_TOKEN=$("$HOME/.local/bin/sops" decrypt --extract '["GH_TOKEN"]' \
+       "$HOME/.config/obsia/secrets.enc.yaml") || GH_TOKEN=
+   [ -n "$GH_TOKEN" ] || { echo "gh : jeton des agents illisible, rien n'a été fait." >&2; exit 1; }
+   export GH_TOKEN
    exec "$HOME/.local/libexec/obsia/gh" "$@"
    ```
 
    Sans jeton lisible, elle s'arrête : retomber sur le compte de la personne rouvrirait ce qu'on
-   ferme. Mettre `gh` à jour, c'est remplacer le vrai programme, pas l'enveloppe.
+   ferme. Un `GH_TOKEN` déjà présent dans l'environnement est remplacé, pour la même raison.
+   Contrôler ensuite que `gh api user --jq .login` rend le second compte : sinon, un autre `gh`
+   passe avant l'enveloppe dans le `PATH`. Mettre `gh` à jour, c'est remplacer le vrai programme,
+   pas l'enveloppe.
 3. **Le MCP `git-hub`** : son en-tête `Authorization`, dans `mcp.local.json` du dossier de données
    (`0600`), porte le même jeton, en clair. Un renouvellement se fait donc aux **deux** endroits.
-4. **La règle de `main`** : une approbation exigée, annulée par toute nouvelle poussée.
+4. **La règle de `main`** : PR obligatoire, une approbation exigée, annulée par toute nouvelle
+   poussée, et aucun contournement autorisé, même pour un administrateur.
 5. **En dernier** : `gh auth logout` avec le vrai programme, puis révoquer l'ancien jeton. Avant
    cela, un agent lancé sous le compte de l'interface peut encore lire celui de la personne.
 
