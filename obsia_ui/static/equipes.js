@@ -311,16 +311,21 @@ const MD_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 // posée sur le texte échappé — qui ne contient plus aucun `<` d'origine.
 function enLigneMd(texte) {
   const reserve = [];
-  const garder = (html) => `\u0000${reserve.push(html) - 1}\u0000`;
+  const garder = (html, recu) => `\u0000${reserve.push({ html, recu }) - 1}\u0000`;
+  // Un libellé de lien peut porter une réserve faite avant lui (code, caractère
+  // échappé). Une adresse aussi, mais elle va dans un attribut : elle reprend
+  // le texte reçu, que `attribut` protège, jamais le HTML mis de côté.
+  const rendre = (html) => html.replace(/\u0000(\d+)\u0000/g, (_, n) => rendre(reserve[Number(n)].html));
+  const recue = (url) => url.replace(/\u0000(\d+)\u0000/g, (_, n) => reserve[Number(n)].recu);
   let t = String(texte || "").replace(/\u0000/g, "");
-  t = t.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _b, code) => garder(`<code>${echapper(code.replace(/^ (.*) $/, "$1"))}</code>`));
-  t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, (_, c) => garder(echapper(c)));
-  const lien = (url, libelle) => garder(`<a href="${attribut(url)}" target="_blank" rel="noopener noreferrer">${libelle}</a>`);
+  t = t.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (tout, _b, code) => garder(`<code>${echapper(code.replace(/^ (.*) $/, "$1"))}</code>`, tout));
+  t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, (_, c) => garder(echapper(c), c));
+  const lien = (url, libelle) => garder(`<a href="${attribut(recue(url))}" target="_blank" rel="noopener noreferrer">${libelle}</a>`);
   t = t.replace(/\[([^\]\n]+)\]\(\s*((?:https?:\/\/|mailto:)[^\s()<>"]+)\s*\)/g, (_, l, url) => lien(url, emphaseMd(echapper(l))));
   t = t.replace(/<((?:https?:\/\/|mailto:)[^\s<>"]+)>/g, (_, url) => lien(url, echapper(url)));
   t = t.replace(/(^|[\s(])(https?:\/\/[^\s<>"\u0000]*[^\s<>"\u0000.,;:!?)'])/g, (_, avant, url) => avant + lien(url, echapper(url)));
   t = emphaseMd(echapper(t));
-  return t.replace(/\u0000(\d+)\u0000/g, (_, n) => reserve[Number(n)]);
+  return rendre(t);
 }
 
 function emphaseMd(t) {

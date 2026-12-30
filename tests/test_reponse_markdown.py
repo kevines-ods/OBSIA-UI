@@ -125,6 +125,17 @@ def main():
              r.get("langue") == "bash" and r.get("code") == "$ ls -la\n$ echo **pas gras**"
              and r.get("boutonCopier") == "Copier", str(r))
 
+    lc = vu.get("liens-code", {})
+    verifier("un lien garde le code, l'emphase et les caractères échappés de son libellé et de son adresse",
+             lc.get("liens", [])[:3] == [
+                 ["<code>niveaux.py</code>", "https://exemple.org/x"],
+                 ["le <strong><code>b</code></strong> de <code>a</code>", "https://exemple.org/y"],
+                 ["mon_fichier", "https://exemple.org/mon_fichier"]], str(lc))
+    verifier("le code d'un lien n'en sort pas : ni balise par le libellé, ni attribut par l'adresse",
+             len(lc.get("liens", [])) == 5 and lc.get("images") == 0
+             and lc.get("attributs") == ["href", "rel", "target"]
+             and lc["liens"][4][1] == 'https://exemple.org/`" onmouseover="vol(6)" x="`', str(lc))
+
     inj = vu.get("injection", {})
     verifier("aucune balise reçue ne devient du HTML",
              inj.get("scripts") == 0 and inj.get("images") == 0 and inj.get("enClair"), str(inj))
