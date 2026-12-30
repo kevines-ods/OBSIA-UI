@@ -260,13 +260,16 @@ def commander(**demande):
 journal, resultat, argv = commander(commande="echo un; echo deux >&2; pwd; exit 7", dossier=f"{T}/longue")
 verifier("commande longue : sortie et erreurs au journal, le code seul au résultat",
          journal.splitlines() == ["un", "deux", f"{T}/longue"] and json.loads(resultat) == {"code": 7}, (journal, resultat))
-verifier("… sous son propre nom d'unité, sans que systemd-run l'attende",
-         f"--unit=obsia-commande-{BON}.service" in argv and "--wait" not in argv, argv)
+verifier("… sous son propre nom d'unité", f"--unit=obsia-commande-{BON}.service" in argv, argv)
 subprocess.run([f"{LIB}/lanceur", "lancer", U, "opencode", "coffre", BON, "{}"], input=b"x\n", capture_output=True, timeout=20)
 ordinaire = [x["argv"] for x in lus(JOURNAL_SYSTEME) if x["programme"] == "systemd-run"][-1]
-verifier("… derrière les mêmes murs et les mêmes bornes que son agent",
-         [a for a in argv if a.startswith(("--property", "--uid", "--gid"))]
-         == [a for a in ordinaire if a.startswith(("--property", "--uid", "--gid"))], argv)
+verifier("… et rien d'autre ne change : mêmes murs et mêmes bornes que son agent",
+         [a for a in argv[:-1] if not a.startswith("--unit=")]
+         == [a for a in ordinaire[:-1] if not a.startswith("--unit=")] and argv[-1] == "commande", argv)
+journal, resultat, _ = commander(commande="tr '\\0' ' ' < /proc/$$/cmdline; echo; env; exit 3 # MARQUE")
+verifier("… son texte ne se lit ni dans la liste des processus, ni dans ce qu'elle transmet",
+         "bash" in journal and "MARQUE" not in journal and json.loads(resultat) == {"code": 3}, (journal, resultat))
+verifier("… tuée avec ce qui l'attend, elle ne laisse aucun code", commander(commande="kill -9 $PPID")[1] == "")
 journal, resultat, _ = commander(commande="env; ls /proc/self/fd | wc -l")
 verifier("… sans aucune connexion, ni accès au fichier du résultat", CELUI_DE_L_INTERFACE not in journal
          and JETON not in journal and "HOME=" in journal and journal.splitlines()[-1] == "4", journal[-300:])

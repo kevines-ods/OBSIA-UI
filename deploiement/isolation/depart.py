@@ -91,7 +91,9 @@ def commande_longue(demande, env):
         abandonner("dossier de la commande mal formé")
     try:
         os.chdir(dossier)  # déjà sous l'utilisateur de l'agent, derrière ses murs
-        code = subprocess.run(["/bin/bash", "-c", commande], stdin=subprocess.DEVNULL, stderr=1, env=env).returncode
+        # Tout compte lit les arguments d'un processus ; son environnement, lui seul.
+        code = subprocess.run(["/bin/bash", "-c", 'eval "unset OBSIA_COMMANDE; $OBSIA_COMMANDE"'],
+                              stdin=subprocess.DEVNULL, stderr=1, env=env | {"OBSIA_COMMANDE": commande}).returncode
     except (OSError, ValueError) as exc:
         abandonner(f"la commande n'est pas partie ({type(exc).__name__})")
     sys.stderr.write(json.dumps({"code": code if code >= 0 else 128 - code}))

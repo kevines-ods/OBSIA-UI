@@ -1872,6 +1872,11 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   l'interface, donc RG3 ne devrait pas retoucher le lanceur. *À éprouver après
   installation* : le même essai avec `sudo` et un vrai utilisateur isolé.
   *Limite* : le `/tmp` de la commande n'est pas celui de l'agent.
+- 2026-12-30 · RG2, relecture du lanceur : le texte de la commande ne paraît plus
+  dans la liste des processus ; `--wait` rétabli, la commande survit aussi bien
+  avec. *À tenir par l'outil* : créer le fichier du résultat en 0600 et n'en
+  croire qu'un `{"code": n}` exact ; sans code et sans arrêt demandé, dire
+  « interrompue », pas « arrêtée » ; lancer hors du fil qui répond aux requêtes.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 

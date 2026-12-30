@@ -216,7 +216,7 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
         # Un agent isolé ne compte plus dans la mémoire du service : la sienne est bornée ici.
         "MemoryMax": "4G", "TasksMax": "1024",
     }
-    return [SYSTEMD_RUN, "--quiet", "--pipe", *(() if longue else ("--wait",)), "--collect", "--service-type=exec",
+    return [SYSTEMD_RUN, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec",
             f"--unit={nom}", f"--uid={utilisateur}", f"--gid={utilisateur}",
             f"--working-directory={chemin}",
             *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()),
