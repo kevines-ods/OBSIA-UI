@@ -22,7 +22,7 @@ from . import isolation, masquage
 
 #: Sur disque, et pas au dossier personnel : SELinux refuse à systemd les fichiers de
 #: `~/.cache` et `~/.local/share` (éprouvé le 2026-12-30).
-DOSSIER = f"/var/tmp/obsia-ui-{os.getuid()}"
+DOSSIER = f"/var/tmp/obsia-ui-{os.getuid() if hasattr(os, 'getuid') else 'sans-uid'}"  # Windows s'importe
 SYSTEMD_RUN = ["/usr/bin/systemd-run", "--user"]
 SYSTEMCTL = ["/usr/bin/systemctl", "--user"]
 DEPART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "depart_commande.py")
