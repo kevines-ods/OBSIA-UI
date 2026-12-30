@@ -1877,6 +1877,14 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   avec. *À tenir par l'outil* : créer le fichier du résultat en 0600 et n'en
   croire qu'un `{"code": n}` exact ; sans code et sans arrêt demandé, dire
   « interrompue », pas « arrêtée » ; lancer hors du fil qui répond aux requêtes.
+- 2026-12-30 · RG2, lanceur installé, essai réel avec `sudo`, `obsia-notes` et
+  `obsia-lecture` : murs tenus, codes 7, 0 et 3 rendus, départ manqué expliqué,
+  arrêt en 3 s qui emporte un processus détaché, commande et résultat qui
+  survivent à l'arrêt du service qui l'a lancée ; résultat infalsifiable par la
+  commande. *Contrainte trouvée* : SELinux interdit à systemd de recevoir un
+  fichier de `~/.cache` ou de `~/.local/share` (« Connection reset by peer »,
+  rien ne part) ; le journal et le résultat naissent donc sous `/var/tmp`, dans
+  un dossier en 0700.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 

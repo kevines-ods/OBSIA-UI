@@ -352,7 +352,8 @@ def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donne
     """Une commande longue, sous l'utilisateur de son agent et derrière les mêmes murs. Elle
     écrit elle-même dans les deux fichiers : elle survit à l'interface. `resultat` porte
     `{"code": n}` à la fin, la raison si elle n'est pas partie, rien si elle est arrêtée ou
-    tuée (mémoire, signal) : seul qui a demandé l'arrêt peut dire lequel des deux."""
+    tuée (mémoire, signal) : seul qui a demandé l'arrêt peut dire lequel des deux.
+    Les deux naissent sous `/var/tmp` : SELinux refuse à systemd ceux du dossier personnel."""
     try:
         regles = acces.lire(dossier_donnees)
     except acces.AccesIllisibles as exc:
