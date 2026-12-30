@@ -1859,6 +1859,11 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   survit à l'arrêt du service et rend son code ; la socket du relais montée
   seule reste morte après son redémarrage, montée par son dossier elle revient.
   À reprouver avec les vrais murs (RG2, RG3).
+- 2026-12-30 · RG2, essai avant code, vrai bac et vrai relais, commande lancée
+  par `systemd-run --user` : clés et dossier personnel invisibles, coffre fermé,
+  hôte de la liste joint, hôte hors liste et sortie directe refusés, code 7
+  rendu ; arrêt et fin emportent un petit-fils détaché. Restent les deux autres
+  régimes : agent CLI (hors bac, cartes seules) et agent isolé (lanceur).
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 
