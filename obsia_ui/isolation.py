@@ -31,7 +31,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Optional
+from typing import BinaryIO, Optional
 
 from . import acces, ouverture, pieces_jointes
 from .providers.base import FournisseurMalConfigure
@@ -347,9 +347,36 @@ class Lancement:
         print(f"isolation : l'agent {self.identifiant} ne s'est pas arrêté", file=sys.stderr)
 
 
-def arreter_unite(identifiant: str) -> bool:
+def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donnees: str,
+                    journal: BinaryIO, resultat: BinaryIO) -> tuple[str, subprocess.Popen]:
+    """Une commande longue, sous l'utilisateur de son agent et derrière les mêmes murs. Elle
+    écrit elle-même dans les deux fichiers : elle survit à l'interface. `resultat` porte
+    `{"code": n}` à la fin, la raison si elle n'est pas partie, rien si elle est arrêtée."""
     try:
-        return subprocess.run([*APPEL, "arreter", identifiant], stdin=subprocess.DEVNULL,
+        regles = acces.lire(dossier_donnees)
+    except acces.AccesIllisibles as exc:
+        raise RefusIsolation(f"{exc} La commande ne part pas.") from exc
+    identifiant = _identifiant(dossier_donnees)
+    processus = subprocess.Popen([*APPEL, "lancer", utilisateur, "commande", "coffre", identifiant,
+                                  json.dumps(regles, ensure_ascii=False)],
+                                 stdin=subprocess.PIPE, stdout=journal, stderr=resultat,
+                                 # Rien du serveur : ses secrets vivent dans son environnement.
+                                 env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+    try:
+        processus.stdin.write(json.dumps({"commande": commande, "dossier": dossier}).encode() + b"\n")
+        processus.stdin.close()
+    except OSError:
+        pass  # refusée avant d'avoir lu : la raison est dans `resultat`
+    return identifiant, processus
+
+
+def arreter_commande(identifiant: str) -> bool:
+    return arreter_unite(identifiant, "arreter-commande")
+
+
+def arreter_unite(identifiant: str, ordre: str = "arreter") -> bool:
+    try:
+        return subprocess.run([*APPEL, ordre, identifiant], stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=DELAI_ARRET).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
@@ -360,15 +387,18 @@ def arreter_les_restants(dossier_donnees: str) -> int:
     dossiers de travail. Seulement ceux de **cette** instance."""
     if not os.environ.get(REGLAGE, "").strip():
         return 0
-    prefixe = f"obsia-agent-{_instance(dossier_donnees)}"
+    instance = _instance(dossier_donnees)
     try:
         sortie = subprocess.run(
-            ["systemctl", "list-units", "--plain", "--no-legend", "--all", f"{prefixe}*.service"],
+            ["systemctl", "list-units", "--plain", "--no-legend", "--all",
+             f"obsia-agent-{instance}*.service", f"obsia-commande-{instance}*.service"],
             capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return 0
-    motif = re.compile(rf"obsia-agent-({_instance(dossier_donnees)}[0-9a-f]{{16}})\.service")
-    arretes = sum(arreter_unite(i) for i in motif.findall(sortie))
+    motif = re.compile(rf"obsia-(agent|commande)-({instance}[0-9a-f]{{16}})\.service")
+    # Les commandes longues aussi, tant qu'aucun état gardé ne permet de les retrouver (RG3).
+    arretes = sum(arreter_unite(i) if sorte == "agent" else arreter_commande(i)
+                  for sorte, i in motif.findall(sortie))
     for utilisateur in actifs():
         for dossier in glob.glob(os.path.join(
                 RENCONTRE, utilisateur, f"travail-{_instance(dossier_donnees)}_*")):

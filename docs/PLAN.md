@@ -1802,8 +1802,8 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   demande une carte la demande, refusée elle ne part pas ; les murs sont
   éprouvés en vrai (coffre, dossier personnel, réseau hors liste : fermés
   comme pour une commande ordinaire) ; « Arrêter » tue tout ce que la commande
-  a lancé et le réveil dit `arrêtée` ; un agent CLI et un modèle direct s'en
-  servent ; un secret au journal arrive masqué ; un cycle réel. *Consomme* :
+  a lancé et le réveil dit `arrêtée` ; un agent CLI, un modèle direct et un
+  agent isolé s'en servent, l'isolé sous son propre utilisateur ; un secret au journal arrive masqué ; un cycle réel. *Consomme* :
   RG1, le réveil des sous-agents. *Produit* : le réveil armé et le résultat
   ci-dessus. *Hors périmètre* : la survie au redémarrage — d'ici RG3, un
   redémarrage perd le réveil, et la ligne du fil le dit. *Focus de revue* :
@@ -1864,6 +1864,14 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   hôte de la liste joint, hôte hors liste et sortie directe refusés, code 7
   rendu ; arrêt et fin emportent un petit-fils détaché. Restent les deux autres
   régimes : agent CLI (hors bac, cartes seules) et agent isolé (lanceur).
+- 2026-12-30 · RG2, décision de l'utilisateur : les agents isolés sont servis dès
+  cette tranche. Le lanceur reçoit un programme `commande` et un ordre
+  `arreter-commande` : mêmes murs que l'agent, unité `obsia-commande-*`, journal
+  et code de sortie écrits dans les fichiers de l'interface. Essai sous le compte
+  de l'interface : la commande et ses deux fichiers survivent à l'arrêt de
+  l'interface, donc RG3 ne devrait pas retoucher le lanceur. *À éprouver après
+  installation* : le même essai avec `sudo` et un vrai utilisateur isolé.
+  *Limite* : le `/tmp` de la commande n'est pas celui de l'agent.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 

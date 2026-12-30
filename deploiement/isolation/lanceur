@@ -4,6 +4,7 @@
   lanceur lancer  <utilisateur> <programme> <dossier> <identifiant> <accès>
   lanceur juger   <accès>
   lanceur arreter <identifiant>
+  lanceur arreter-commande <identifiant>
 
 Il tourne en root : tout ce qui vient de l'appelant est un nom, comparé à une liste
 fermée ou à une forme stricte. Aucune commande, aucune variable. Les seuls chemins sont
@@ -22,7 +23,7 @@ SYSTEMCTL = "/usr/bin/systemctl"
 PYTHON = "/usr/bin/python3"
 
 UTILISATEURS = {"obsia-admin", "obsia-code", "obsia-notes", "obsia-lecture"}
-PROGRAMMES = {"claude", "vibe", "opencode", "claude-bac", "vibe-bac", "opencode-bac", "menage", "ouvrir"}
+PROGRAMMES = {"claude", "vibe", "opencode", "claude-bac", "vibe-bac", "opencode-bac", "menage", "ouvrir", "commande"}
 IDENTIFIANT = re.compile(r"[0-9a-f]{24}")
 TRAVAIL = re.compile(r"travail-[A-Za-z0-9_]{4,32}")
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
@@ -169,10 +170,10 @@ def montage(coffre, utilisateur, ecrit, acces):
     return [f"--property={r}=" + '"' + c.replace("\\", "\\\\").replace('"', '\\"') + '"' for c, r in vus.items()]
 
 
-def unite(identifiant):
+def unite(identifiant, sorte="agent"):
     if not IDENTIFIANT.fullmatch(identifiant):
         refuser("identifiant invalide")
-    return f"obsia-agent-{identifiant}.service"
+    return f"obsia-{sorte}-{identifiant}.service"
 
 
 def lire_acces(acces):
@@ -183,7 +184,10 @@ def lire_acces(acces):
 
 
 def lancer(utilisateur, programme, dossier, identifiant, acces):
-    nom = unite(identifiant)
+    # Une commande longue porte un autre nom : elle vit plus longtemps que l'agent et que
+    # l'interface, qui arrête au démarrage les agents qu'elle a laissés.
+    longue = programme == "commande"
+    nom = unite(identifiant, "commande" if longue else "agent")
     with open(CONFIGURATION, encoding="utf-8") as f:
         pose = json.load(f)
     if utilisateur not in UTILISATEURS or utilisateur not in pose["utilisateurs"]:
@@ -197,6 +201,8 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
         if programme == "menage" or programme.endswith("-bac"):
             refuser("ce programme demande un dossier de travail")
         chemin = pose["coffre"]
+    elif longue:
+        refuser("une commande longue part du coffre")
     elif TRAVAIL.fullmatch(dossier):
         chemin = f"{RENCONTRE}/{utilisateur}/{dossier}"
     else:
@@ -210,7 +216,7 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
         # Un agent isolé ne compte plus dans la mémoire du service : la sienne est bornée ici.
         "MemoryMax": "4G", "TasksMax": "1024",
     }
-    return [SYSTEMD_RUN, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec",
+    return [SYSTEMD_RUN, "--quiet", "--pipe", *(() if longue else ("--wait",)), "--collect", "--service-type=exec",
             f"--unit={nom}", f"--uid={utilisateur}", f"--gid={utilisateur}",
             f"--working-directory={chemin}",
             *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()),
@@ -228,6 +234,8 @@ def main(args):
         return
     elif len(args) == 2 and args[0] == "arreter":
         argv = [SYSTEMCTL, "stop", unite(args[1])]
+    elif len(args) == 2 and args[0] == "arreter-commande":
+        argv = [SYSTEMCTL, "stop", unite(args[1], "commande")]
     else:
         refuser("ordre inconnu")
     os.chdir("/")

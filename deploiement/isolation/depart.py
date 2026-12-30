@@ -8,6 +8,7 @@ import json
 import os
 import pwd
 import re
+import subprocess
 import sys
 
 CONFIGURATION = "/etc/obsia-ui/isolation.json"
@@ -26,7 +27,7 @@ COMMANDES = {
     "ouvrir": [PYTHON, "-I", f"{LIBEXEC}/ouverture.py", "ouvrir", "."],
 }
 PERMISES = {"claude": {"CLAUDE_CODE_OAUTH_TOKEN"}, "vibe": {"VIBE_ENABLE_SUBAGENTS"},
-            "opencode": {"OPENCODE_CONFIG_CONTENT"}, "menage": set(), "ouvrir": set()}
+            "opencode": {"OPENCODE_CONFIG_CONTENT"}, "menage": set(), "ouvrir": set(), "commande": set()}
 SECRET_MCP = re.compile(r"OBSIA_MCP_SECRET_[0-9]+")
 PRISE = re.compile(r"pont-[0-9a-f]{16}\.sock")
 SILENCE = {"DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
@@ -80,6 +81,22 @@ def bac(harness, demande, compte, coffre, cible):
             f"acp:{harness}", "3128", *cible]
 
 
+def commande_longue(demande, env):
+    """Une commande de l'agent, sans l'agent ni l'interface pour l'attendre. Tout ce qu'elle
+    dit va sur la sortie ; l'erreur ne porte que son code, ou la raison d'un départ manqué."""
+    commande, dossier = demande.get("commande"), demande.get("dossier", os.getcwd())
+    if not isinstance(commande, str) or not commande.strip() or "\0" in commande:
+        abandonner("commande absente ou mal formée")
+    if not isinstance(dossier, str) or not os.path.isabs(dossier) or "\0" in dossier:
+        abandonner("dossier de la commande mal formé")
+    try:
+        os.chdir(dossier)  # déjà sous l'utilisateur de l'agent, derrière ses murs
+        code = subprocess.run(["/bin/bash", "-c", commande], stdin=subprocess.DEVNULL, stderr=1, env=env).returncode
+    except (OSError, ValueError) as exc:
+        abandonner(f"la commande n'est pas partie ({type(exc).__name__})")
+    sys.stderr.write(json.dumps({"code": code if code >= 0 else 128 - code}))
+
+
 def main():
     programme = sys.argv[1]
     harness = programme.removesuffix("-bac")
@@ -90,7 +107,8 @@ def main():
             raise ValueError
     except (ValueError, AttributeError):
         abandonner("première ligne mal formée")
-    if [n for n in variables if n not in PERMISES[harness] and not SECRET_MCP.fullmatch(n)]:
+    if [n for n in variables if n not in PERMISES[harness]
+            and (programme == "commande" or not SECRET_MCP.fullmatch(n))]:
         abandonner("variable hors de la liste permise")
     with open(CONFIGURATION, encoding="utf-8") as f:
         coffre = json.load(f)["coffre"]
@@ -105,6 +123,8 @@ def main():
            # Les dépôts du coffre appartiennent à un autre compte : sans ceci, git refuse
            # de les lire.
            "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
+    if programme == "commande":
+        return commande_longue(demande, env)
     if harness == "claude":
         env |= SILENCE
     argv = COMMANDES[harness]
