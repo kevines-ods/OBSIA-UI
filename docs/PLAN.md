@@ -1885,6 +1885,13 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   fichier de `~/.cache` ou de `~/.local/share` (« Connection reset by peer »,
   rien ne part) ; le journal et le résultat naissent donc sous `/var/tmp`, dans
   un dossier en 0700.
+- 2026-12-30 · RG2, le cœur (`commandes_longues`) : lancer, attendre, arrêter,
+  lire l'issue (`finie`, `arretee`, `non_partie`, `interrompue`), pour un modèle
+  direct, un agent CLI et un agent isolé ; éprouvé en vrai dans les trois. Les
+  journaux sont masqués aux bacs qui voient le disque ; un journal de plus de
+  512 Mo arrête sa commande. *Reste* : l'outil servi à l'agent et sa carte
+  d'accord, la ligne au fil et « Arrêter », le réveil. *Pour RG3* : au démarrage,
+  l'interface ne retrouve ni n'arrête encore les unités de `systemd --user`.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 

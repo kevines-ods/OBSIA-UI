@@ -218,10 +218,10 @@ def argv_du_bac(bwrap: str, nom: str, decl: dict, socket_pont: str,
     la socket **du pont** seule montée par-dessus, en dernier. Le dossier de
     session (`relais.masque_de_session`) est masqué **avant** les zones : une
     zone déclarée dessous reste visible."""
-    from . import relais as module_relais
+    from . import commandes_longues, relais as module_relais
     argv = [bwrap, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session",
             "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-            "--tmpfs", "/tmp", "--tmpfs", "/run"]
+            "--tmpfs", "/tmp", "--tmpfs", "/run", *commandes_longues.masque()]
     if maison and os.path.isdir(maison):
         argv += ["--tmpfs", maison]
     if coffre and os.path.isdir(coffre):

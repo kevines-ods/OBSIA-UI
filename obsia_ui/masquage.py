@@ -39,9 +39,10 @@ _MOTIFS = (
 #: d'un mot qui dit ce qu'ils sont (sans majuscule, c'est une empreinte).
 _AWS = re.compile(r"((?:[Aa][Ww][Ss]|[Ss]ecret|SECRET)[^\n]{0,40}?)"
                   r"\b((?=[A-Za-z0-9/+=]*[A-Z])[A-Za-z0-9/+=]{40})\b")
-#: La valeur d'un secret affecté (`OPENAI_API_KEY=…`, `mot de passe : …`).
+#: La valeur d'un secret affecté (`OPENAI_API_KEY=…`, `mot de passe : …`). Sans motif pour ce
+#: qui précède le mot : sur une seule ligne énorme, il coûtait le carré de sa longueur.
 _AFFECTE = re.compile(
-    r"(?i)((?:[\w-]*[_-])?(?:password|passwd|api[_-]?key|secret|token|jeton|mdp"
+    r"(?i)((?:password|passwd|api[_-]?key|secret|token|jeton|mdp"
     r"|mot[ _-]de[ _-]passe|cl[ée])(?:[_-][A-Za-z0-9]+)?\b[\"']?\s*[=:]\s*)"
     r"([\"'][^\"']{8,}[\"']|[^\s\"'()\[\]{},]{8,}(?=[\s,}]|$))")
 _HEX = re.compile(r"^[0-9a-fA-F-]+$")

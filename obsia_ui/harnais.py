@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import acces, bornes, client_mcp, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
+from . import acces, bornes, client_mcp, commandes_longues, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
 from .permissions import APRES_UN_REFUS_OFFICE, HorsZone, _candidat, _secret, chemin_lisible, zones_autorisees
 from .providers.base import Morceau
 
@@ -448,6 +448,7 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
       contient, même un petit-fils détaché par `setsid` (`--die-with-parent`
       couvre la mort du service) ;
     - `--new-session` : pas d'injection dans un terminal ;
+    - les journaux des commandes longues masqués : ils sont à d'autres conversations ;
     - le dossier des sockets du relais masqué, la socket du pont seule remontée
       (`relais.masque_des_sockets`) : où que vive `XDG_RUNTIME_DIR`.
 
@@ -470,7 +471,7 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
             # le reste porte des sockets joignables qui contournent la
             # coupure du réseau — tailscaled (le tailnet), systemd-resolved
             # (le DNS), le D-Bus système. Seule la socket du relais revient.
-            "--tmpfs", "/run"]
+            "--tmpfs", "/run", *commandes_longues.masque()]
     if maison and os.path.isdir(maison):
         argv += ["--tmpfs", maison]
     # Le dossier de session (bus, trousseau, gpg) avant les lectures : une
