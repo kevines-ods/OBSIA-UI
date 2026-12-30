@@ -296,6 +296,29 @@ def main():
              f"rc={r.returncode} exécuté={os.path.exists(piege)} stderr={r.stderr[-200:]!r}")
     with contextlib.suppress(FileNotFoundError):
         os.remove(env["OBSIA_UI_VERROU"] + ".attente")
+    # Horloge reculée après l'écriture : une date à venir rendrait l'attente
+    # négative, donc jamais dépassée.
+    with open(marque_attente, "w") as f:
+        f.write("999999999999\n")
+    r = passer()
+    verifier("une marque datée du futur repart de maintenant, la limite reste atteignable",
+             r.returncode == 0 and tete() == avant_attente
+             and int(open(marque_attente).read()) <= time.time() and "attente -" not in trace_lue(),
+             f"rc={r.returncode} trace={trace_lue()[-200:]!r}")
+    # Une marque qui ne s'écrit ni ne s'enlève (ici un dossier à sa place).
+    os.remove(marque_attente)
+    os.makedirs(marque_attente)
+    r = passer()
+    verifier("une marque qui ne s'écrit pas : le report dit que la limite ne compte plus",
+             r.returncode == 0 and tete() == avant_attente and "marque d'attente non écrite" in trace_lue(),
+             f"rc={r.returncode} trace={trace_lue()[-200:]!r}")
+    r = passer(OBSIA_UI_ATTENTE_MAX=0)
+    verifier("une marque qui ne s'enlève pas n'arrête pas le déploiement annoncé",
+             r.returncode == 0 and tete() != avant_attente,
+             f"rc={r.returncode} trace={trace_lue()[-200:]!r} stderr={r.stderr[-200:]!r}")
+    os.rmdir(marque_attente)
+    pousser(lambda d: open(os.path.join(d, "attente.txt"), "w").write("un troisième sommet\n"))
+    avant_attente = tete()
     with open(marque_attente, "w") as f:
         f.write("1\n")
     r = passer()

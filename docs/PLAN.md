@@ -2181,6 +2181,9 @@ côté du verrou, donc dans `/tmp` sans dossier de session.
 - [x] La marque vit dans le dossier de données, comme celle de la CI — `test_deploiement`.
 - [x] Une marque illisible ne bloque pas le déploiement, rien n'en est exécuté, et l'attente
   repart de zéro — `test_deploiement`, rouge sur l'ancien script.
+- [x] Une marque datée du futur repart de maintenant ; une marque qui ne s'écrit pas se dit
+  dans la trace ; une marque qui ne s'enlève pas n'arrête pas le déploiement —
+  `test_deploiement`.
 
 ## Tranche « une liste permise de variables pour les agents » (2026-12-25)
 

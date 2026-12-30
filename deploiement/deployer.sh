@@ -663,26 +663,33 @@ rm -f "$MARQUE_CI"
 ATTENTE_MAX="${OBSIA_UI_ATTENTE_MAX:-3600}"
 # La marque vit dans les données, comme celle de la CI : le verrou peut être
 # dans /tmp. Son contenu ne vaut que s'il est un nombre — un calcul du shell
-# exécuterait autre chose —, sinon l'attente repart de maintenant.
+# exécuterait autre chose — et une date passée — une horloge reculée rendrait
+# l'attente négative, jamais dépassée —, sinon l'attente repart de maintenant.
 MARQUE_ATTENTE="$DONNEES/attente-d-un-tour"
 OCCUPATION=$(curl -fsS --max-time 5 "$URL_TEST/occupation" 2>/dev/null || true)
 if printf '%s' "$OCCUPATION" | grep -q '"occupe": *true'; then
     DEPUIS=""
+    MAINTENANT=$(date +%s)
+    SANS_MARQUE=""
     read -r DEPUIS 2>/dev/null <"$MARQUE_ATTENTE" || true
-    if ! [[ "$DEPUIS" =~ ^[1-9][0-9]{0,11}$ ]]; then
-        DEPUIS=$(date +%s)
-        { mkdir -p "$DONNEES" && printf '%s\n' "$DEPUIS" >"$MARQUE_ATTENTE"; } 2>/dev/null || true
+    if ! [[ "$DEPUIS" =~ ^[1-9][0-9]{0,11}$ ]] || [ "$DEPUIS" -gt "$MAINTENANT" ]; then
+        DEPUIS=$MAINTENANT
+        # Sans marque, chaque passage repart de zéro : la limite ne s'atteint
+        # plus, et cela doit se lire dans la trace.
+        { mkdir -p "$DONNEES" && printf '%s\n' "$DEPUIS" >"$MARQUE_ATTENTE"; } 2>/dev/null \
+            || SANS_MARQUE=" — marque d'attente non écrite ($MARQUE_ATTENTE) : la limite ne compte plus"
     fi
-    ATTENDU=$(( $(date +%s) - DEPUIS ))
+    ATTENDU=$(( MAINTENANT - DEPUIS ))
     if [ "$ATTENDU" -lt "$ATTENTE_MAX" ]; then
-        consigner "reporté $LOIN : un tour est en cours (attente ${ATTENDU} s sur ${ATTENTE_MAX} s)"
+        consigner "reporté $LOIN : un tour est en cours (attente ${ATTENDU} s sur ${ATTENTE_MAX} s)$SANS_MARQUE"
         VERDICT="reportée : un tour est en cours"
         REMETTRE_DEMANDE=1
         exit 0
     fi
     consigner "attente dépassée (${ATTENDU} s) : déploiement de $LOIN malgré un tour en cours"
 fi
-rm -f "$MARQUE_ATTENTE"
+# Une marque qui ne s'enlève pas n'arrête pas un déploiement déjà annoncé.
+rm -f "$MARQUE_ATTENTE" || consigner "marque d'attente non retirée ($MARQUE_ATTENTE)"
 
 # L'échec du ff-only ne déplace rien (arbre non tenu, untracked en travers) :
 # rien n'est à rattraper, mais le refus se dit — une fusion non déployée doit se
