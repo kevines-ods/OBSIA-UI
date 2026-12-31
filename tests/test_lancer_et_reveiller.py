@@ -355,6 +355,14 @@ attendre(lambda: cartes(s)[0]["statut"] == "finie")
 magasin.terminer_tour(s, tour)
 verifier("finie avant que l'avis ait pu être remis, seul le résultat arrive", reveille(s) and time.sleep(0.6) is None
          and len(reveils(s)) == 1 and "code 9" in reveils(s)[0].instruction, [t.instruction for t in reveils(s)])
+s, tour = ouvrir()
+for n in (4, 5, 6):
+    confier(s, f"sleep 5; exit {n}")
+magasin.terminer_tour(s, tour)
+reveille(s, 6)
+verifier("trois commandes muettes : leurs avis ne mangent pas le réveil de fin d'aucune",
+         [n for n in (4, 5, 6) if any(f"code {n}" in t.instruction for t in reveils(s))] == [4, 5, 6]
+         and sum(bool(t.reveil.get("silence")) for t in reveils(s)) == 3, [c.get("reveil") for c in cartes(s)])
 longues.SILENCE = garde
 
 os.environ.clear()

@@ -377,8 +377,27 @@ tuer()
 time.sleep(max(0, 4.0 - (time.monotonic() - debut)))
 demarrer()
 verifier("le silence compte la coupure", attendre(lambda: reveils(muette), 2.5) and reveils(muette)[0].reveil.get("silence"), carte(muette))
+attendre(lambda: len(reveils(muette)) == 2)
+longues.SILENCE = 60.0
+muette = confier("sleep 3; exit 5")
+os.utime(longues.CommandeLongue(next(x["identifiant"] for x in gardees.lire_tout(DONNEES) if x["session"] == muette)).journal,
+         (time.time() - 7200,) * 2)
+tuer()
+demarrer()
+verifier("muette depuis deux heures au retour : l'avis dit deux heures, pas le seuil", attendre(lambda: reveils(muette))
+         and "depuis 120 min" in reveils(muette)[0].instruction, [t.instruction for t in reveils(muette)])
 longues.SILENCE = garde
 attendre(lambda: len(reveils(muette)) == 2)
+# Le disque lâche en donnant son échéance à un état ancien : la place n'est pas perdue.
+pleine = confier("sleep 60; true h")
+gardees.marquer(DONNEES, carte(pleine)["id"], limite=0.0)
+tuer()
+marquer, gardees.marquer = gardees.marquer, lambda *a, **k: (_ for _ in ()).throw(OSError(errno.ENOSPC, "disque plein"))
+with contextlib.redirect_stderr(io.StringIO()):
+    demarrer()
+gardees.marquer = marquer
+verifier("une reprise qui échoue ne garde pas de place", not srv.dependances.commandes_longues._vivantes)
+verifier("… et sa commande s'arrête", attendre(lambda: not etats()), etats())
 
 # ------------------------------------------------- 6. le réseau du bac
 principal = f"{T}/obsia-bac/essai/relais.sock"

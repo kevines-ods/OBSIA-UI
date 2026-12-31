@@ -151,14 +151,14 @@ class CommandesMixin:
                 return
             if entree["oubliee"]:
                 return
-            silence = commandes_longues.SILENCE
+            silence = time.monotonic() - entree["commande"].derniere_sortie
             self.deps.magasin.poser_commande_longue(session, tour, {**carte, "silence_signale_le": time.time()})
             self._reveiller_sur_sous_agent(session.id, {
-                "id": carte["id"], "_vue": f"{carte['id']}-silence", "_posee_le": depart, "_muette": muette,
+                "id": carte["id"], "_avis": True, "_posee_le": depart, "_muette": muette,
                 "_perime": lambda: entree["fermee"], "_remis": lambda: self.deps.magasin.enregistrer(session),
                 "_message": reveil.message_de_silence(
                     {**carte, "commande": entree["texte"], "fin": commandes_longues.fin_du_journal(entree["commande"])},
-                    round(silence / 60)),
+                    int(silence / 60)),
                 "_reveil": {"commande": carte["id"], "tache": carte.get("explication") or "", "silence": True},
             }, lambda etat: print(f"commandes longues : {carte['id']}, avis de silence : {etat['reveil']}", file=sys.stderr))
         return signaler
@@ -200,14 +200,14 @@ class CommandesMixin:
         if carte is None or remise:
             threading.Thread(target=self._abandonner_commande, args=(garde,), daemon=True).start()
             return
-        entree = self.deps.commandes_longues.ouvrir(session.id, garde["texte"], garde["carte"])
-        self.deps.commandes_longues.decider(session.id, entree["id"], True)
-        commande = commandes_longues.CommandeLongue(garde["identifiant"], isolee=garde["isolee"], arret=garde["arret"])
         # Sans échéance gardée (un état d'avant RG4), elle repart du retour ; jamais au-delà du plafond.
         maintenant = time.monotonic()
         if not garde["limite"]:
             garde["limite"] = maintenant + reveil.ECHEANCE_DEFAUT * 3600
             commandes_gardees.marquer(self.deps.config.dossier_donnees, garde["carte"], limite=garde["limite"])
+        entree = self.deps.commandes_longues.ouvrir(session.id, garde["texte"], garde["carte"])
+        self.deps.commandes_longues.decider(session.id, entree["id"], True)
+        commande = commandes_longues.CommandeLongue(garde["identifiant"], isolee=garde["isolee"], arret=garde["arret"])
         commande.limite = min(garde["limite"], maintenant + reveil.ECHEANCE_MAX * 3600)
         commande.derniere_sortie = maintenant - commandes_longues.silence_avant_reprise(commande)
         commande.signalee = bool(recus)

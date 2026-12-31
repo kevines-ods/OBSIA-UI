@@ -1214,7 +1214,7 @@ function rendreCommandeLongue(c) {
     const depuis = heureDe(c.lancee_le || c.posee_le);
     return `<div class="action-card commande-harnais">
       <div>Commande en cours${depuis ? ` depuis ${depuis}` : ""} — ${quoi}</div>
-      ${c.silence_signale_le ? `<div class="aide">Aucune sortie pendant 30 min, constaté à ${heureDe(c.silence_signale_le)}</div>` : ""}
+      ${c.silence_signale_le ? `<div class="aide">Aucune sortie pendant au moins 30 min, constaté à ${heureDe(c.silence_signale_le)}</div>` : ""}
       ${c.echeance_le ? `<div class="aide">Arrêtée d'office à ${heureDe(c.echeance_le)}</div>` : ""}
       ${commande}<div>${bouton("arreter", "Arrêter")}</div></div>`;
   }
