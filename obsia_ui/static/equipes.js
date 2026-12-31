@@ -311,16 +311,22 @@ const MD_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 // posée sur le texte échappé — qui ne contient plus aucun `<` d'origine.
 function enLigneMd(texte) {
   const reserve = [];
-  const garder = (html) => `\u0000${reserve.push(html) - 1}\u0000`;
+  const garder = (html, recu) => `\u0000${reserve.push({ html, recu }) - 1}\u0000`;
+  // Un libellé de lien peut porter une réserve faite avant lui (code, caractère
+  // échappé). Une adresse aussi, mais elle va dans un attribut : elle reprend
+  // le texte reçu, que `attribut` protège, jamais le HTML mis de côté.
+  const rendre = (html) => html.replace(/\u0000(\d+)\u0000/g, (_, n) => rendre(reserve[Number(n)].html));
+  const recue = (url) => url.replace(/\u0000(\d+)\u0000/g, (_, n) => reserve[Number(n)].recu);
   let t = String(texte || "").replace(/\u0000/g, "");
-  t = t.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _b, code) => garder(`<code>${echapper(code.replace(/^ (.*) $/, "$1"))}</code>`));
-  t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, (_, c) => garder(echapper(c)));
-  const lien = (url, libelle) => garder(`<a href="${attribut(url)}" target="_blank" rel="noopener noreferrer">${libelle}</a>`);
-  t = t.replace(/\[([^\]\n]+)\]\(\s*((?:https?:\/\/|mailto:)[^\s()<>"]+)\s*\)/g, (_, l, url) => lien(url, emphaseMd(echapper(l))));
-  t = t.replace(/<((?:https?:\/\/|mailto:)[^\s<>"]+)>/g, (_, url) => lien(url, echapper(url)));
-  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<>"\u0000]*[^\s<>"\u0000.,;:!?)'])/g, (_, avant, url) => avant + lien(url, echapper(url)));
+  t = t.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (tout, _b, code) => garder(`<code>${echapper(code.replace(/^ (.*) $/, "$1"))}</code>`, tout));
+  t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, (_, c) => garder(echapper(c), c));
+  // Un lien retient aussi son texte reçu : une adresse entre chevrons peut le contenir.
+  const lien = (url, libelle, tout) => garder(`<a href="${attribut(recue(url))}" target="_blank" rel="noopener noreferrer">${libelle}</a>`, recue(tout));
+  t = t.replace(/\[([^\]\n]+)\]\(\s*((?:https?:\/\/|mailto:)[^\s()<>"]+)\s*\)/g, (tout, l, url) => lien(url, emphaseMd(echapper(l)), tout));
+  t = t.replace(/<((?:https?:\/\/|mailto:)[^\s<>"]+)>/g, (tout, url) => lien(url, echapper(recue(url)), tout));
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<>"\u0000]*[^\s<>"\u0000.,;:!?)'])/g, (_, avant, url) => avant + lien(url, echapper(url), url));
   t = emphaseMd(echapper(t));
-  return t.replace(/\u0000(\d+)\u0000/g, (_, n) => reserve[Number(n)]);
+  return rendre(t);
 }
 
 function emphaseMd(t) {
@@ -574,6 +580,8 @@ function rendreTour(tour, index, agentSession) {
     ? `Orchestrateur · ${relance.corrige ? "réécrit et validé" : "validé"} par vous${heure ? ` · ${heure}` : ""}`
     : courrier
     ? `Courrier reçu · ${courrier.length} message${courrier.length > 1 ? "s" : ""}${heure ? ` · ${heure}` : ""}`
+    : reveil && reveil.commande
+      ? `Commande réglée${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
     : reveil
       ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
       : "";
@@ -581,6 +589,8 @@ function rendreTour(tour, index, agentSession) {
     ? "message de l'orchestrateur"
     : courrier
     ? `courrier reçu : ${courrier.length} message${courrier.length > 1 ? "s" : ""}`
+    : reveil && reveil.commande
+    ? `résultat d'une commande${reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`
     : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`;
   // Un tour qui porte un `affichage` montre la demande de la personne, jamais
   // la consigne complète envoyée au modèle. `qui: "boucle"` ne vient plus que
@@ -616,7 +626,7 @@ function rendreTour(tour, index, agentSession) {
   // pas un ornement de la réponse — un tour qui échoue après une délégation
   // native ne doit pas l'avaler (relecture adverse, PR #129, point 2).
   if (tour.erreur && !tour.reponse && !tour.raisonnement && !tour.permission && !tour.delegation && !tour.sous_agent
-    && !(tour.delegations_non_conduites || []).length) {
+    && !(tour.commandes_longues || []).length && !(tour.delegations_non_conduites || []).length) {
     return vous + erreurEnHtml(tour.erreur, `e${index}`) + limiteEnHtml(tour) + boutonReprise(tour, index) + boutonsRelais(tour, index);
   }
   // un tour, complet — repris tel quel qu'il soit seul (Phase 1) ou l'un
@@ -756,6 +766,7 @@ function rendreTour(tour, index, agentSession) {
   }
 
   if (tour.sous_agent) html += rendreSousAgent(tour.sous_agent);
+  html += (tour.commandes_longues || []).map(rendreCommandeLongue).join("");
 
   // T2 du courrier : le bloc ```message du tour est devenu une carte. Elle
   // s'affiche ici, à la place du bloc dans le fil — le texte de la réponse ne
@@ -1171,6 +1182,43 @@ function tacheDeLaCarte(c) {
 function mentionRelecture(c) {
   const raison = (c.relecture || {}).raison;
   return raison ? `<div class="aide" data-sous-agent-relecture="${attribut(c.id)}">${echapper(raison)}</div>` : "";
+}
+
+// Réveil général (US-138) : une commande confiée à l'interface. La même carte que
+// pour une commande ordinaire, puis une ligne avec « Arrêter », puis l'issue.
+const ISSUES_COMMANDE = {
+  arretee: "arrêtée", interrompue: "interrompue", non_partie: "n'est pas partie",
+  refusee: "refusée", expiree: "personne n'a répondu, elle n'est pas partie",
+};
+function rendreCommandeLongue(c) {
+  const id = attribut(c.id);
+  const bouton = (geste, texte, accent = "") =>
+    `<button type="button"${accent} data-commande-longue="${id}" data-geste="${geste}">${texte}</button>`;
+  const commande = pliCommande(`l${c.id}`, String(c.commande || ""), c.commande_longueur);
+  if (c.statut === "a_valider") {
+    return `<div class="action-card carte-accord">
+      <div class="carte-titre"><strong>L'agent veut lancer une commande longue, puis être réveillé à la fin</strong></div>
+      ${ligneDeCarte("Pourquoi cette carte", c.motif || (c.niveau ? `au niveau ${c.niveau}, ce genre de demande attend votre accord` : ""))}
+      ${ligneExplication(c.explication)}
+      ${(c.consequences || []).map((x) => `<div class="action-motif">⚠ ${echapper(x)}</div>`).join("")}
+      ${commande}
+      <div>${bouton("refuser", "Refuser")} ${bouton("accepter", "Accepter", ' class="accent"')}</div></div>`;
+  }
+  const quoi = echapper(enUneLigne(c.explication || c.commande, 120));
+  if (c.statut === "en_cours") {
+    const depuis = heureDe(c.lancee_le || c.posee_le);
+    return `<div class="action-card commande-harnais">
+      <div>Commande en cours${depuis ? ` depuis ${depuis}` : ""} — ${quoi}</div>
+      ${commande}<div>${bouton("arreter", "Arrêter")}</div></div>`;
+  }
+  const issue = c.statut === "finie"
+    ? (c.code === 0 ? "terminée avec succès" : `terminée en échec (code ${c.code})`)
+    : ISSUES_COMMANDE[c.statut] || String(c.statut);
+  return `<details class="sous-agent-fini"${ouvertSi(`l${c.id}f`)} data-pli="l${id}f"><summary>Commande ${echapper(issue)} — ${quoi}</summary>
+    ${c.raison ? `<div class="aide">${echapper(c.raison)}</div>` : ""}
+    <pre class="action-apercu">${echapper(c.commande || "")}</pre>
+    <pre class="action-apercu sortie-commande">${echapper(c.fin || "(aucune sortie)")}</pre></details>`
+    + (c.reveil ? `<div class="aide" data-reveil-non-remis="${id}">${echapper(String(c.reveil))}</div>` : "");
 }
 
 function rendreSousAgent(c) {

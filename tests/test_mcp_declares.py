@@ -164,9 +164,9 @@ def main() -> int:
     serveurs = mcp.lister(coffre)
     noms = [s.nom for s in serveurs]
     verifier(
-        "les fiches du coffre sont listées, triées par nom",
-        noms == ["alpha", "beta", "gamma"],
-        preciser(noms == ["alpha", "beta", "gamma"], f"liste rendue : {noms}"),
+        "les fiches du coffre et de l'interface sont listées, triées par nom",
+        noms == ["alpha", "beta", "gamma", "lancer-et-reveiller"],
+        preciser(noms == ["alpha", "beta", "gamma", "lancer-et-reveiller"], f"liste rendue : {noms}"),
     )
 
     alpha = next(s for s in serveurs if s.nom == "alpha")
@@ -374,7 +374,7 @@ def main() -> int:
     liste = corps.get("serveurs") or []
     verifier(
         "GET /mcp rend les serveurs du coffre, sans état « actif » (phase 21)",
-        statut == 200 and [s["nom"] for s in liste] == ["alpha", "beta", "gamma"]
+        statut == 200 and [s["nom"] for s in liste] == ["alpha", "beta", "gamma", "lancer-et-reveiller"]
         and all("actif" not in s for s in liste),
         preciser(statut == 200, f"statut {statut}, serveurs {[s.get('nom') for s in liste]}"),
     )

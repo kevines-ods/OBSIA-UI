@@ -530,6 +530,7 @@ class VersionsMixin:
         if not trouvee:
             self._json(404, {"erreur": "session introuvable"})
             return
+        self._oublier_commandes_longues(id_session)
         self.deps.reserve.oublier(id_session)  # phase 23 : son pont ne lui survit pas
         try:  # M2 : un « lu » orphelin ne gêne personne, une suppression faite ne répond pas 500
             etats.lus(self.deps.config.dossier_donnees).oublier(id_session)
@@ -558,6 +559,7 @@ class VersionsMixin:
         except FilOccupe as exc:
             self._json(409, {"erreur": str(exc)})
             return
+        self._oublier_commandes_longues(id_session)
         # Phase 23 : repartir à zéro vide aussi la session de l'agent —
         # sinon il garderait en tête ce que l'écran vient d'effacer.
         self.deps.reserve.oublier(id_session, raison="la conversation a été remise à zéro")

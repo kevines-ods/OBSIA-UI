@@ -11,4 +11,5 @@ Une fiche a le format d'une fiche d'OBSIA — frontmatter `schema`, `kind: mcp`,
 `tests/test_outils_de_l_interface.py`. Elle s'écrit par une PR de ce dépôt,
 jamais depuis l'interface en marche.
 
-Un même nom déclaré ici et dans le coffre est refusé des deux côtés (US-136).
+Un même nom déclaré plusieurs fois, ici, dans le coffre ou des deux côtés, est
+refusé (US-136).

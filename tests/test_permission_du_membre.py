@@ -55,6 +55,7 @@ def main():
     permissions.classer = lambda *a, **k: ("secret", "« ~/.ssh/id » est un secret : clé.")
     module_sessions.ntfy.prevenir = lambda *a, **k: None
     juger = module_sessions.SessionsMixin._demander_permission
+    fake._juger_demande = module_sessions.SessionsMixin._juger_demande.__get__(fake)
     try:
         for qui in ("visionnaire", "batisseur"):
             tour.agent = qui

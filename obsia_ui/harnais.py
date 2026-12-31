@@ -34,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Iterator
 
-from . import acces, bornes, client_mcp, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
+from . import acces, bornes, client_mcp, commandes_longues, ecritures, ligne_de_tour, masquage, mcp as module_mcp, niveaux, relais as module_relais, ssh_admin as module_ssh_admin
 from .permissions import APRES_UN_REFUS_OFFICE, HorsZone, _candidat, _secret, chemin_lisible, zones_autorisees
 from .providers.base import Morceau
 
@@ -448,6 +448,7 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
       contient, même un petit-fils détaché par `setsid` (`--die-with-parent`
       couvre la mort du service) ;
     - `--new-session` : pas d'injection dans un terminal ;
+    - les journaux des commandes longues masqués : ils sont à d'autres conversations ;
     - le dossier des sockets du relais masqué, la socket du pont seule remontée
       (`relais.masque_des_sockets`) : où que vive `XDG_RUNTIME_DIR`.
 
@@ -470,7 +471,7 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
             # le reste porte des sockets joignables qui contournent la
             # coupure du réseau — tailscaled (le tailnet), systemd-resolved
             # (le DNS), le D-Bus système. Seule la socket du relais revient.
-            "--tmpfs", "/run"]
+            "--tmpfs", "/run", *commandes_longues.masque()]
     if maison and os.path.isdir(maison):
         argv += ["--tmpfs", maison]
     # Le dossier de session (bus, trousseau, gpg) avant les lectures : une
@@ -518,37 +519,31 @@ def argv_du_transfereur(socket_relais: str, etiquette: str) -> list[str]:
             socket_relais, etiquette, PONT_RELAIS, str(PORT_TRANSFEREUR)]
 
 
-def lancer(arguments: str, demander: Callable[[dict], bool | None],
-           contexte: "ContexteTerminal | None") -> str:
-    """Le résultat d'un appel `terminal`."""
-    try:
-        valeurs = json.loads(arguments or "{}")
-    except ValueError:
-        return "Erreur : les arguments ne sont pas du JSON valide."
-    commande = valeurs.get("commande") if isinstance(valeurs, dict) else None
-    if not isinstance(commande, str) or not commande.strip():
-        return "Erreur : l'argument « commande » manque."
-    if contexte is None:
-        return "Erreur : le terminal n'est pas disponible dans cette conversation."
-    if _SUDO.search(commande):
-        return "Refusé : jamais de sudo — une commande qui demande des droits se donne à la personne."
-    if raison := _ferme(contexte.murs, contexte.dossier):
-        return _refus_du_mur(raison, "la commande")
-    explication = valeurs.get("explication")
-    demande = {
+def demande_de_commande(commande: str, explication, dossier: str) -> dict:
+    """La demande d'accord d'une commande, telle que la session la juge."""
+    return {
         "toolCall": {
             "kind": "execute",
-            "title": f"Lancer dans {contexte.dossier}",
+            "title": f"Lancer dans {dossier}",
             "rawInput": {"command": commande, **({"description": explication} if explication else {})},
         },
         "options": _OPTIONS,
-        # Marque du harnais : la commande part du dossier du projet, et le pont
-        # `admin` peut s'y appliquer (`_demander_permission`).
-        "harnais": True,
     }
-    verdict = demander(demande)
-    if verdict is not True:
-        return _refus(demande, verdict, "la commande")
+
+
+@dataclass
+class CommandePreparee:
+    """Une commande derrière ses murs, prête à partir. `liberer` rend sa place au
+    relais : à appeler une fois la commande finie, quoi qu'il arrive."""
+    murs: list
+    env: dict
+    commande: str
+    liberer: Callable[[], None]
+
+
+def preparer(contexte: ContexteTerminal, commande: str) -> "CommandePreparee | str":
+    """Les murs, l'environnement et le texte d'une commande accordée ; ou ce qu'on dit
+    au modèle quand elle ne peut pas partir. Fail-closed partout."""
     try:  # relus après la question
         murs = contexte.murs() if contexte.murs else None
     except acces.AccesIllisibles as exc:
@@ -581,23 +576,61 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
         return ("Erreur : le relais n'a pas ouvert la socket du pont des commandes "
                 "(plafond des sockets du relais atteint, ou identité refusée) : "
                 "aucune commande ne se lance.")
-    # La place de détenteur se rend sur **tous** les chemins, exceptions
-    # comprises (accès distant qui casse, suivi qui lève) — relecture de #292.
-    try:
+
+    def liberer() -> None:
+        module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
+
+    try:  # un accès distant qui casse rend sa place aussi (relecture de #292)
         env.update(ENV_PROXY)
         murs_admin = admin.montages(env.get("HOME", "")) if admin else []
         if admin:
             admin.recharger_si_vide()
             env["SSH_AUTH_SOCK"] = admin.socket
+        return CommandePreparee(
+            argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
+                        socket_relais=socket_pont, murs=murs) + murs_admin
+            + argv_du_transfereur(socket_pont, "harnais"),
+            env,
+            # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
+            _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones),
+            liberer)
+    except BaseException:
+        liberer()
+        raise
+
+
+def lancer(arguments: str, demander: Callable[[dict], bool | None],
+           contexte: "ContexteTerminal | None") -> str:
+    """Le résultat d'un appel `terminal`."""
+    try:
+        valeurs = json.loads(arguments or "{}")
+    except ValueError:
+        return "Erreur : les arguments ne sont pas du JSON valide."
+    commande = valeurs.get("commande") if isinstance(valeurs, dict) else None
+    if not isinstance(commande, str) or not commande.strip():
+        return "Erreur : l'argument « commande » manque."
+    if contexte is None:
+        return "Erreur : le terminal n'est pas disponible dans cette conversation."
+    if _SUDO.search(commande):
+        return "Refusé : jamais de sudo — une commande qui demande des droits se donne à la personne."
+    if raison := _ferme(contexte.murs, contexte.dossier):
+        return _refus_du_mur(raison, "la commande")
+    # Marque du harnais : la commande part du dossier du projet, et le pont
+    # `admin` peut s'y appliquer (`_demander_permission`).
+    demande = {**demande_de_commande(commande, valeurs.get("explication"), contexte.dossier), "harnais": True}
+    verdict = demander(demande)
+    if verdict is not True:
+        return _refus(demande, verdict, "la commande")
+    prepare = preparer(contexte, commande)
+    if isinstance(prepare, str):
+        return prepare
+    # La place de détenteur se rend sur **tous** les chemins, exceptions
+    # comprises (suivi qui lève) — relecture de #292.
+    try:
         try:
             processus = subprocess.Popen(
-                # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
-                argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
-                            socket_relais=socket_pont, murs=murs) + murs_admin
-                + argv_du_transfereur(socket_pont, "harnais")
-                + ["/bin/bash", "-c",
-                   _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones)],
-                cwd=contexte.dossier, env=env,
+                [*prepare.murs, "/bin/bash", "-c", prepare.commande],
+                cwd=contexte.dossier, env=prepare.env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 start_new_session=True)
         except OSError as exc:
@@ -661,7 +694,7 @@ def lancer(arguments: str, demander: Callable[[dict], bool | None],
             texte = f"[… tronqué : seuls les {LIMITE_SORTIE} derniers caractères sur {complet}]\n" + texte[-LIMITE_SORTIE:]
         return f"{entete}\n{texte}"
     finally:
-        module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
+        prepare.liberer()
 
 
 NOMS_NATIFS = frozenset(o["function"]["name"] for o in OUTILS)

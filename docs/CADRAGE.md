@@ -214,6 +214,15 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 - **US-135** — En tant qu'utilisateur, je veux voir dans la même liste que les serveurs du coffre les outils que l'interface **sert elle-même**, chacun avec son **origine** (« servi par l'interface » ou « déclaré par le coffre »), afin de savoir où corriger une fiche.
 - **US-136** — En tant qu'utilisateur, je veux qu'un **même nom déclaré des deux côtés** soit **refusé des deux côtés** — aucun des deux n'est embarqué — et que la liste le dise en nommant les deux origines, afin qu'une fiche oubliée ne passe jamais en silence pour l'autre. *Étendu le 2026-12-30 : deux fiches de même nom d'un même côté sont refusées pareil.*
 
+**Le réveil général (2026-12-30)** — un agent qui attend une commande longue, une CI ou une fusion promet un suivi qu'il ne peut pas tenir : son tour finit, et rien ne le relance. Remplace l'outil limité à la CI ; US-91 à US-94 en deviennent un cas (RG6).
+
+- **US-137** — En tant qu'utilisateur, je veux qu'un agent puisse **confier une commande longue à l'interface** et finir son tour, avec les **mêmes cartes d'accord et le même isolement** qu'une commande ordinaire, puis soit **réveillé à la fin** avec le résultat et les dernières lignes du journal.
+- **US-138** — En tant qu'utilisateur, je veux voir dans le fil **une ligne au départ**, avec un bouton **« Arrêter »**, puis le message de réveil — sans panneau nouveau.
+- **US-139** — En tant qu'utilisateur, je veux que la commande et son réveil **survivent à un redémarrage de l'interface** ; après un redémarrage du **poste**, l'agent est réveillé avec « interrompue » et rien n'est relancé tout seul.
+- **US-140** — En tant qu'utilisateur, je veux que l'agent soit **prévenu une seule fois après 30 min de silence**, la commande continuant, et qu'elle soit **arrêtée à l'échéance** : 6 h par défaut, 24 h au plus si l'agent le demande.
+- **US-141** — En tant qu'utilisateur, je veux qu'un agent puisse demander de **répéter une vérification sans effet chaque minute**, jusqu'au succès ou à l'échéance, en ne me demandant mon accord **qu'une fois, au départ**.
+- **US-142** — En tant qu'utilisateur, je veux qu'une conversation ait **3 réveils armés au plus** en même temps, et que chaque réveil compte dans la limite existante de réveils consécutifs.
+
 **Quotas et relais (2026-12-16)** — vécu le 2026-12-15 : une limite de session claude tombe en séance, l'heure de reprise se lit sur claude.ai, et la conversation reprise sur une autre version ne reçoit que ses derniers échanges, sans son carnet.
 
 - **US-95** — En tant qu'utilisateur, je veux que **toute erreur de tour**, quel que soit le fournisseur, me propose d'un clic **« Continuer avec une autre version »** ou **« Repartir à neuf, même version »** — jamais un relais sans mon clic.
@@ -271,7 +280,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 7. **Rien de lourd n'est nécessaire.** L'usage complet en solo fonctionne sans compte, sans service en ligne et sans base de données **qui appartiennent à l'interface** : observable en l'installant sur un poste neuf sans créer aucun compte ni lancer aucun service **de son fait**. Si OBSIA et le coffre se trouvent sur une autre machine du réseau privé de l'utilisateur, l'interface les y rejoint — c'est son infrastructure existante, pas un service exigé par l'interface.
 8. **Le coffre reste complet sans elle.** Après suppression de l'interface, le coffre reste lisible et pilotable à la main : aucune information nécessaire au travail n'existe uniquement dans l'interface.
 9. **Le travail se suit et se tranche dans l'interface.** Un agent qui propose une action attend visiblement une décision, et l'utilisateur la valide ou la refuse depuis l'interface — observable sans regarder ailleurs.
-10. **Amendé le 2026-10-22 (phase 21) : on n'active plus un serveur pour toute l'interface, on le choisit par version (critère 17).** Le reste tient : l'interface liste exactement les serveurs que le coffre déclare, sans rien changer dans le coffre, et nomme un serveur injoignable, distinct du cas « modèle injoignable ». Texte d'origine : **Les serveurs MCP déclarés se pilotent depuis l'interface.** L'interface liste exactement les serveurs que le coffre déclare ; en désactiver un le retire de **ses** outils sans rien changer dans le coffre — vérifiable en relisant la fiche, intacte. Un serveur rendu injoignable est **nommé**, distinct du cas « modèle injoignable ». *Amendé le 2026-12-15 (chantier OBSIA « outils de l'interface hors d'OBSIA ») : l'interface liste aussi les outils qu'elle sert elle-même, déclarés dans son dépôt, avec leur origine (US-135) ; un nom déclaré des deux côtés est refusé des deux côtés (US-136).*
+10. **Amendé le 2026-10-22 (phase 21) : on n'active plus un serveur pour toute l'interface, on le choisit par version (critère 17).** Le reste tient : l'interface liste exactement les serveurs que le coffre déclare, sans rien changer dans le coffre, et nomme un serveur injoignable, distinct du cas « modèle injoignable ». Texte d'origine : **Les serveurs MCP déclarés se pilotent depuis l'interface.** L'interface liste exactement les serveurs que le coffre déclare ; en désactiver un le retire de **ses** outils sans rien changer dans le coffre — vérifiable en relisant la fiche, intacte. Un serveur rendu injoignable est **nommé**, distinct du cas « modèle injoignable ». *Amendé le 2026-12-15 (chantier OBSIA « outils de l'interface hors d'OBSIA ») : l'interface liste aussi les outils qu'elle sert elle-même, déclarés dans son dépôt, avec leur origine (US-135) ; un nom déclaré plusieurs fois, des deux côtés ou d'un seul, est refusé (US-136).*
 11. **Le contexte alerte avant la panne, et repart à zéro sans perdre la session.** Un seuil fixé par l'utilisateur déclenche une alerte **visible avant** la limite ; le bouton de réinitialisation remet le contexte à zéro et **vide le fil**, sans fermer la session — observable en réinitialisant en pleine session : le fil est vide, la session et son chantier sont retrouvés intacts. Tant qu'aucun seuil n'est fixé, aucune alerte n'apparaît.
 12. **La voix marche sans rien ajouter au dépôt, et son absence ne gêne pas.** Avec les deux services vocaux joignables, dicter un message et écouter une réponse fonctionnent ; en les arrêtant, l'interface reste **entièrement utilisable** et nomme le service absent — observable en coupant les services en pleine session. Aucune ligne de `requirements.txt` n'a changé pour la voix.
 13. **Aucun harness ne lui est nécessaire.** Avec `claude`, `opencode` et `vibe` retirés du `PATH`, l'interface démarre, une session se tient et un message part par le chemin direct — observable en les désinstallant. Elle reste **le programme qu'on lance** : elle convoque un harness comme un invité, elle ne s'y installe jamais.
@@ -352,7 +361,7 @@ Enfin, elle reste légère et à sa main : elle n'exige ni compte, ni service en
 
 **Serveurs MCP**
 
-- La liste affichée est celle des fiches de `IA/MCP/`, **à l'identique** ; un serveur retiré du coffre disparaît sans action manuelle. *Amendé le 2026-12-15 : s'y ajoutent les outils que l'interface sert, lus dans les fiches de son dépôt, au même format, chacun avec son origine (US-135) ; un nom des deux côtés est refusé des deux côtés (US-136).*
+- La liste affichée est celle des fiches de `IA/MCP/`, **à l'identique** ; un serveur retiré du coffre disparaît sans action manuelle. *Amendé le 2026-12-15 : s'y ajoutent les outils que l'interface sert, lus dans les fiches de son dépôt, au même format, chacun avec son origine (US-135) ; un nom déclaré plusieurs fois, des deux côtés ou d'un seul, est refusé (US-136).*
 - Activer ou désactiver un serveur est un réglage **local à l'interface** : il ne modifie aucune fiche du coffre et ne se propage à personne d'autre.
 - L'interface **n'écrit jamais** de fiche MCP ; déclarer un nouveau serveur se fait dans le coffre. *Amendé le 2026-12-15 : la fiche d'un outil que l'interface sert vit dans son dépôt, écrite par une PR (US-135).*
 - Une fiche MCP se **déclare par le fil** : on le demande à un agent, qui écrit le fichier dans le dépôt OBSIA selon les règles de celui-ci — rédaction de la fiche, revue, livraison. L'interface porte la conversation et rien de plus : **aucun formulaire de création**. *C'est la même règle pour un skill ; une équipe, elle, est devenue un réglage du projet le 2026-12-21* (voir « Équipes »).
@@ -489,7 +498,7 @@ Décidé avec l'utilisateur au terme d'une interrogation (US-91 à US-94), contr
 - **Ce qui survit au redémarrage est un état de travail** (dépôt, PR, commit, échéance), dans le dossier de données de l'interface, jamais une mémoire de décision (vision Q2).
 - **GitHub se lit par un jeton en lecture seule**, chiffré par sops et injecté par l'environnement comme celui de ntfy — pas la session `gh` de la machine, dont le jeton est en clair.
 
-*Suspendu le 2026-12-15* : l'outil `surveiller_ci` n'est pas construit. Il cède la place à un **réveil général** (CI, compilation, téléchargement), chantier suivant, qui reprendra ces décisions. Sa fiche a quitté OBSIA (PR OBSIA #317).
+*Repris le 2026-12-30 par « Le réveil général » (RG6).* *Suspendu le 2026-12-15* : l'outil `surveiller_ci` n'est pas construit. Il cède la place à un **réveil général** (CI, compilation, téléchargement), chantier suivant, qui reprendra ces décisions. Sa fiche a quitté OBSIA (PR OBSIA #317).
 
 ### Les outils de l'interface, déclarés par elle (2026-12-15)
 
@@ -498,9 +507,22 @@ Décidé avec l'utilisateur (chantier OBSIA « outils de l'interface hors d'OBSI
 - **Deux déclarants** : le coffre déclare ce qu'il sert lui-même ou qu'un tiers sert ; l'interface déclare ce qu'elle sert. Le critère est **qui sert l'outil**.
 - **Un seul format de fiche**, celui d'OBSIA, contrôlé ici par un test.
 - **Pas de rattachement fiche → agent** : une version choisit ses outils (US-57), comme pour ceux du coffre.
-- **Un même nom des deux côtés est refusé des deux côtés**, et la liste le dit (US-136).
+- **Un même nom déclaré plusieurs fois est refusé**, des deux côtés ou d'un seul, et la liste le dit (US-136).
 - **L'agent apprend un outil de l'interface par sa description** ; l'interface lui nomme ses outils dans la demande, comme elle y joint sa consigne de délégation. *Embarquer, lancer et nommer un outil de l'interface* se construisent avec le premier vrai outil (chantier du réveil) : rien ne les démontre avant.
 - **`proposer-un-sous-agent` reste dans OBSIA** pour l'instant ; on décidera de le déplacer après un temps d'usage.
+
+### Le réveil général (2026-12-30)
+
+Décidé avec l'utilisateur au terme d'une interrogation (US-137 à US-142) ; contrôle de cap du `visionnaire` du même jour : **rapproche**, à condition que l'état gardé reste un état de travail.
+
+- **Un outil, deux formes** : « lance et réveille-moi » et « vérifie jusqu'à ». La CI et le suivi d'une PR sont des cas de la seconde.
+- **C'est l'interface qui lance**, pas l'agent en arrière-plan : la commande ne dépend plus de son tour, et son résultat est sûr.
+- **La commande vit à part de l'interface** : un déploiement redémarre l'interface sans l'arrêter. Une commande qui utilise le réseau peut échouer pendant la coupure ; il revient ensuite.
+- **Prévenir avant d'arrêter** : le silence ne tue pas une commande longue, l'échéance oui. La règle du silence d'une commande ordinaire ne change pas.
+- **L'état gardé est un état de travail** (commande, conversation, échéance, résultat), au dossier de données de l'interface : jamais une décision ni un constat (vision Q2). Ce que l'agent en conclut s'écrit au carnet.
+- **Il sert tout agent**, modèle direct compris, jamais un seul harness (vision Q1).
+- **Le résultat est une donnée**, jamais une consigne : le message de réveil le dit, et dit qu'il ne vient pas de l'utilisateur.
+- **Hors périmètre** : notification au téléphone, panneau des réveils, relance automatique d'une commande, réveil à heure fixe.
 
 ### Quotas et relais (2026-12-16)
 

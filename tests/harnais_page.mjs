@@ -2068,6 +2068,52 @@ async function scenarioEcritureDemandee() {
   return resultats;
 }
 
+// Réveil général (US-138) — une commande longue : sa carte, sa ligne avec « Arrêter »,
+// son issue, et le tour qu'elle ouvre.
+async function scenarioCommandeLongue() {
+  const c = { commande: "make <tout>", explication: "compiler le projet", niveau: "confiance", posee_le: 1 };
+  const tours = [
+    { ...TOUR_DU_FIL, num: 1, commandes_longues: [
+      { ...c, id: "l1", statut: "a_valider", consequences: ["Elle efface un dossier."] },
+      { ...c, id: "l2", statut: "en_cours" },
+      { ...c, id: "l3", statut: "finie", code: 2, fin: "erreur <b>ligne 4</b>", reveil: "compte rendu non remis : plafond" },
+      { ...c, id: "l4", statut: "interrompue", raison: "l'interface a redémarré" }] },
+    { ...TOUR_DU_FIL, num: 2, instruction: "résultat", reveil: { commande: "l3", tache: "compiler le projet", statut: "finie" } },
+  ];
+  const ouvrir = (refus) => ouvrirEtLaisserFaire((methode, chemin) => {
+    if (methode === "GET" && chemin === "/sessions/s1") return { statut: 200, corps: { ...donneesPlausibles(methode, chemin), tours } };
+    if (refus && chemin.includes("/commande-longue/")) return { statut: 409, corps: { erreur: "cette commande ne tourne plus" } };
+    return { statut: 200, corps: donneesPlausibles(methode, chemin) };
+  });
+  const page = await ouvrir(false);
+  const fil = page.htmlPanneau();
+  const boutons = [...fil.matchAll(/data-commande-longue="(l\d)" data-geste="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`).join(" ");
+  const clic = (p, id, geste) => p.evenement("tache", "click", { target: { closest: () => ({ dataset: { commandeLongue: id, geste } }) } });
+  for (const [id, geste] of [["l1", "accepter"], ["l1", "refuser"], ["l2", "arreter"]]) await clic(page, id, geste);
+  await laisserFaire();
+  const envois = page.appels.filter((a) => a.methode === "POST" && String(a.chemin).includes("/commande-longue/"))
+    .map((a) => `${a.chemin} ${a.corps}`);
+  const refusee = await ouvrir(true);
+  await clic(refusee, "l2", "arreter");
+  await laisserFaire();
+  return [
+    verif("chaque état offre ses gestes, et une commande finie aucun", boutons === "l1:refuser l1:accepter l2:arreter", boutons),
+    verif("la carte dit ce que fait la commande et ce qu'elle entraîne",
+      fil.includes("compiler le projet") && fil.includes("Elle efface un dossier."), fil.slice(0, 300)),
+    verif("l'issue dit l'échec et son code, l'interruption et sa raison",
+      fil.includes("terminée en échec (code 2)") && fil.includes("l'interface a redémarré".replace("'", "&#39;"))
+      || fil.includes("terminée en échec (code 2)") && fil.includes("l'interface a redémarré"), fil.slice(0, 300)),
+    verif("un réveil qui n'a pas pu se faire se dit", fil.includes("non remis : plafond"), ""),
+    verif("la commande et son journal ne s'interprètent pas",
+      !fil.includes("make <tout>") && !fil.includes("<b>ligne 4"), ""),
+    verif("le tour de réveil dit d'où il vient", fil.includes("Commande réglée") && !fil.includes("Compte rendu d'un sous-agent"), ""),
+    verif("chaque clic part sur sa route, l'accord en vrai booléen",
+      envois.length === 3 && envois[0].endsWith('/commande-longue/l1 {"accorde":true}')
+      && envois[1].endsWith('/commande-longue/l1 {"accorde":false}') && envois[2].includes("/commande-longue/l2/arret"), envois.join(" ; ")),
+    verif("un clic arrivé trop tard le dit à l'écran", refusee.refusVisible(), refusee.texteRefus()),
+  ];
+}
+
 async function scenarioReveilSousAgent() {  // T2b : un sous-agent fini revient dans un tour neuf. La bulle doit dire d'où
   // elle vient — sinon la personne croirait s'être parlé à elle-même — et un
   // tour ordinaire ne doit pas porter la marque.
@@ -3431,6 +3477,7 @@ async function main() {
     ["rattachement", scenarioRattachement],
     ["file des sous-agents", scenarioFileSousAgents],
     ["relecture d'une PR", scenarioRelecturePr],
+    ["commande longue", scenarioCommandeLongue],
     ["bac selon le niveau", scenarioBacSelonNiveau],
     ["niveau sur la carte", scenarioEcritureParCarte],
     ["écriture demandée", scenarioEcritureDemandee],

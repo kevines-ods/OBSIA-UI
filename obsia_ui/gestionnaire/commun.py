@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Callable
 
-from .. import acces, agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, sous_agents, terminal, versions as module_versions, vault
+from .. import acces, agents_cli, chantiers, isolation, demandes as module_demandes, disposition as module_disposition, efforts as module_efforts, fournisseurs as module_fournisseurs, mcp, mcp_propres, niveaux as module_niveaux, permissions, reserve_acp, reveil_de_commande, sous_agents, terminal, versions as module_versions, vault
 from ..config import Config
 from ..providers.acp import AcpProvider
 from ..providers.base import FournisseurMalConfigure
@@ -52,12 +52,19 @@ FICHIERS_SANS_JETON = {
     # Elle n'exécute que les fichiers de script servis ici : ni script en ligne,
     # ni gestionnaire `onclick="…"`, ni `eval`, ni script d'un autre site. Un
     # script de plus est donc un fichier de plus (`SCRIPTS_DE_LA_PAGE`). Les
-    # styles ne sont pas bornés : la page en porte en ligne.
+    # styles en ligne restent permis : la page en porte.
+    # Fermée par défaut (2026-12-30) : la page ne charge et n'envoie rien
+    # ailleurs qu'ici — requête, flux, image, son, cadre, formulaire (les siens
+    # passent par `fetch`). Deux exceptions, qui ne sortent pas du navigateur :
+    # le code QR d'appairage (`data:`) et le son lu à voix haute (`blob:`).
+    # Restent hors de portée d'un en-tête : changer d'adresse (lien,
+    # `location`), WebRTC et la résolution d'un nom (`preconnect`).
     # Revalidée à chaque chargement : jamais un vieux code face à des routes
     # qui ont changé.
     "/": ("app.html", "text/html; charset=utf-8", {
         "X-Frame-Options": "DENY",
-        "Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        "Content-Security-Policy": ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; "
+                                    "script-src 'self'; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'"),
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-cache",
@@ -359,7 +366,7 @@ class Dependances:
         "pupitre", "registre_disposition", "registre_fournisseurs", "registre_versions",
         "reserve", "reveils", "terminaux", "verrou_arretables", "file_demandes",
         "journal_demandes", "refus_office", "verrou_refus_office", "mise_a_jour", "redemarrage", "deploiement",
-        "tests", "orchestrateur",
+        "tests", "orchestrateur", "commandes_longues",
     )
 
     def __init__(self, config: Config, magasin: MagasinDeSessions,
@@ -385,6 +392,8 @@ class Dependances:
         # O4b : le guetteur des carnets, posé par le serveur une fois les autres prêts.
         self.orchestrateur = None
         self.magasin = magasin
+        # US-137 : les commandes longues qui attendent un clic ou tournent.
+        self.commandes_longues = reveil_de_commande.Registre()
         self.registre_fournisseurs = registre_fournisseurs
         self.env_fournisseurs = env_fournisseurs
         self.registre_versions = registre_versions

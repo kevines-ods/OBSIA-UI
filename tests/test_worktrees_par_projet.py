@@ -195,6 +195,7 @@ porte = SimpleNamespace(deps=SimpleNamespace(
     magasin=SimpleNamespace(demander_permission=lambda s, t, p, statut, delai=None: statuts.append(statut)),
     journal_demandes=None))
 module_sessions.ntfy.prevenir = lambda *a, **k: None
+porte._juger_demande = module_sessions.SessionsMixin._juger_demande.__get__(porte)
 
 
 def porte_rend(outil, chantier, **plus):

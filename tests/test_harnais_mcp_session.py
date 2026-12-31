@@ -189,10 +189,12 @@ t = tour(base, confiance["id"], "Appelle faux__lire_note")
 envoyes = [o["function"]["name"] for o in corps_recus[0].get("tools") or []]
 verifier("le tour finit sans erreur", t.get("erreur") is None, t.get("erreur"))
 verifier("le modèle reçoit les outils natifs et ceux du serveur coché",
-         envoyes == ["lire", "ecrire", "terminal", "faux__lire_note", "faux__envoyer"], f"{envoyes}")
+         envoyes == ["lire", "ecrire", "terminal", "faux__lire_note", "faux__envoyer",
+                     "lancer-et-reveiller__lancer_et_reveiller"], f"{envoyes}")
 avis = " ".join(t.get("avis") or [])
 verifier("l'écran dit la liste exacte des outils MCP envoyés",
-         "Outils MCP envoyés au modèle : faux__lire_note, faux__envoyer." in avis, avis)
+         "Outils MCP envoyés au modèle : faux__lire_note, faux__envoyer, "
+         "lancer-et-reveiller__lancer_et_reveiller." in avis, avis)
 verifier("lecture déclarée, niveau Confiance : accordée, le résultat revient",
          'lire_note {"nom": "n"}' in (t.get("reponse") or ""), t.get("reponse"))
 # Constat du 2026-11-17 (qwen3.8-27b sur ia) : les outils partaient, mais le
@@ -212,7 +214,8 @@ verifier("refusé : le serveur n'est pas appelé, le modèle lit un refus",
 corps_recus.clear()
 t = tour(base, sans["id"], "Appelle faux__lire_note")
 envoyes = [o["function"]["name"] for o in corps_recus[0].get("tools") or []]
-verifier("une version sans MCP n'envoie que les outils natifs", envoyes == ["lire", "ecrire", "terminal"], f"{envoyes}")
+verifier("une version sans MCP n'envoie que les outils natifs, et celui de l'interface",
+         envoyes == ["lire", "ecrire", "terminal", "lancer-et-reveiller__lancer_et_reveiller"], f"{envoyes}")
 verifier("… et ne dit rien des MCP", "MCP" not in " ".join(t.get("avis") or []), t.get("avis"))
 verifier("outils natifs seuls : la consigne dit aussi qu'il a des outils",
          systeme_recu().startswith(memoire.CONSIGNE_AVEC_OUTILS), systeme_recu()[:160])

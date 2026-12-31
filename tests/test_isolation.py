@@ -215,6 +215,8 @@ for nom, args in {
     "un départ sans ses règles d'accès": ("lancer", U, "vibe", "coffre", BON),
     "des règles d'accès illisibles": ("lancer", U, "vibe", "coffre", BON, "{"),
     "l'arrêt d'un autre service": ("arreter", "sshd.service"),
+    "une commande longue depuis un dossier de travail": ("lancer", U, "commande", "travail-essai", BON, "{}"),
+    "l'arrêt d'un autre service, dit commande longue": ("arreter-commande", "sshd.service"),
     "un ordre inconnu": ("redemarrer", BON),
     "aucun ordre": (),
 }.items():
@@ -240,6 +242,67 @@ for nom, ligne in {"une variable hors liste": b'{"variables": {"LD_PRELOAD": "/x
                        capture_output=True, timeout=20)
     verifier(f"le départ refuse {nom}", r.returncode == 65, f"{r.returncode} {r.stderr[-200:]}")
 shutil.copy(f"{T}/garde", f"{OPT}/bin/opencode")
+
+# Une commande longue (réveil général) : le journal et le résultat vont dans les fichiers de
+# l'interface, sans elle pour les recevoir ; un redémarrage ne les perd donc pas.
+os.mkdir(f"{T}/longue")
+
+
+def commander(**demande):
+    """Le journal et le résultat rendus, puis ce que systemd-run a reçu."""
+    with open(f"{T}/longue/journal", "wb") as journal, open(f"{T}/longue/resultat", "wb") as resultat:
+        subprocess.run([f"{LIB}/lanceur", "lancer", U, "commande", "coffre", BON, "{}"], stdout=journal,
+                       stderr=resultat, input=json.dumps(demande).encode() + b"\n", timeout=20)
+    with open(f"{T}/longue/journal", encoding="utf-8") as j, open(f"{T}/longue/resultat", encoding="utf-8") as r:
+        return j.read(), r.read(), [x["argv"] for x in lus(JOURNAL_SYSTEME) if x["programme"] == "systemd-run"][-1]
+
+
+journal, resultat, argv = commander(commande="echo un; echo deux >&2; pwd; exit 7", dossier=f"{T}/longue")
+verifier("commande longue : sortie et erreurs au journal, le code seul au résultat",
+         journal.splitlines() == ["un", "deux", f"{T}/longue"] and json.loads(resultat) == {"code": 7}, (journal, resultat))
+verifier("… sous son propre nom d'unité", f"--unit=obsia-commande-{BON}.service" in argv, argv)
+subprocess.run([f"{LIB}/lanceur", "lancer", U, "opencode", "coffre", BON, "{}"], input=b"x\n", capture_output=True, timeout=20)
+ordinaire = [x["argv"] for x in lus(JOURNAL_SYSTEME) if x["programme"] == "systemd-run"][-1]
+verifier("… et rien d'autre ne change : mêmes murs et mêmes bornes que son agent",
+         [a for a in argv[:-1] if not a.startswith("--unit=")]
+         == [a for a in ordinaire[:-1] if not a.startswith("--unit=")] and argv[-1] == "commande", argv)
+journal, resultat, _ = commander(commande="tr '\\0' ' ' < /proc/$$/cmdline; echo; env; exit 3 # MARQUE")
+verifier("… son texte ne se lit ni dans la liste des processus, ni dans ce qu'elle transmet",
+         "bash" in journal and "MARQUE" not in journal and json.loads(resultat) == {"code": 3}, (journal, resultat))
+verifier("… tuée avec ce qui l'attend, elle ne laisse aucun code", commander(commande="kill -9 $PPID")[1] == "")
+journal, resultat, _ = commander(commande="env; ls /proc/self/fd | wc -l")
+verifier("… sans aucune connexion, ni accès au fichier du résultat", CELUI_DE_L_INTERFACE not in journal
+         and JETON not in journal and "HOME=" in journal and journal.splitlines()[-1] == "4", journal[-300:])
+verifier("… un signal se lit comme dans un terminal", json.loads(commander(commande="kill -9 $$")[1]) == {"code": 137})
+for nom, demande in {"une variable": {"commande": "true", "variables": {"OBSIA_MCP_SECRET_0": "x"}},
+                     "une commande absente": {}, "une commande vide": {"commande": " "},
+                     "une commande qui n'est pas un texte": {"commande": ["true"]},
+                     "un octet nul": {"commande": "echo a\0b"},
+                     "un dossier relatif": {"commande": "echo parti", "dossier": "PROJETS"},
+                     "un dossier absent": {"commande": "echo parti", "dossier": f"{T}/nulle-part"}}.items():
+    journal, resultat, _ = commander(**demande)
+    verifier(f"une commande longue refuse {nom}, et le dit", not journal and "départ de l'agent isolé" in resultat
+             and "Traceback" not in resultat, (journal, resultat))
+
+# Par l'interface : elle lance sans attendre, et l'arrêt prend toute l'unité.
+def longue(texte):
+    with open(f"{T}/longue/j", "wb") as j, open(f"{T}/longue/r", "wb") as r:
+        return isolation.lancer_commande(U, texte, COFFRE, DONNEES, j, r)
+
+
+debut = time.monotonic()
+identifiant, processus = longue("echo parti; sleep 60 & wait")
+verifier("lancer une commande longue rend la main tout de suite", time.monotonic() - debut < 5)
+for _ in range(100):
+    if lignes_de(f"{T}/longue/j") == ["parti"]:
+        break
+    time.sleep(0.05)
+verifier("… et elle tourne", processus.poll() is None and lignes_de(f"{T}/longue/j") == ["parti"])
+isolation.arreter_commande(identifiant)
+processus.wait(timeout=10)
+verifier("arrêtée, elle ne laisse aucun code", lignes_de(f"{T}/longue/r") == [] and [
+    j["argv"][1:] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemctl"][-1]
+    == ["stop", f"obsia-commande-{identifiant}.service"])
 
 # Le ménage efface : jamais ailleurs que dans un vrai dossier de travail.
 os.mkdir(f"{T}/ailleurs")
@@ -287,6 +350,8 @@ for script in ("installer.sh", "retirer.sh"):
     with open(f"{RACINE}/deploiement/isolation/{script}", encoding="utf-8") as f:
         texte = f.read().replace("\\\n", " ")
     en_root = [x for x in texte.splitlines() if re.search(r"python3 +-", x) and "sudo -u" not in x]
+    verifier(f"{script} : les commandes longues comptent comme les agents",
+             "'obsia-agent-*.service' 'obsia-commande-*.service'" in texte)
     verifier(f"{script} : Python isolé du dossier courant", all("python3 -I " in x for x in en_root)
              and "\ncd /\n" in texte, en_root)
 
@@ -729,8 +794,10 @@ arretes = []
 def faux_run(argv, **k):
     if argv[0] == "systemctl":
         return subprocess.CompletedProcess(argv, 0, f"obsia-agent-{mienne}.service loaded active\n"
+                                                    f"obsia-commande-{mienne}.service loaded active\n"
+                                                    f"obsia-commande-{autre}.service loaded active\n"
                                                     f"obsia-agent-{autre}.service loaded active\n", "")
-    arretes.append(argv[-1])
+    arretes.append(argv[-2:])
     return subprocess.CompletedProcess(argv, 0, b"", b"")
 
 
@@ -739,7 +806,8 @@ try:
     isolation.arreter_les_restants(DONNEES)
 finally:
     isolation.subprocess.run = garde_run
-verifier("au démarrage, seuls les agents laissés par cette interface s'arrêtent", arretes == [mienne], arretes)
+verifier("au démarrage, seuls les agents et les commandes laissés par cette interface s'arrêtent",
+         arretes == [["arreter", mienne], ["arreter-commande", mienne]], arretes)
 verifier("… et seules leurs copies de pièces jointes s'effacent", [os.path.exists(d) for d in laissees] == [False, True])
 shutil.rmtree(laissees[1])
 garde_ouvrir, garde_reglage, rendues = isolation.ouvrir_ses_notes, os.environ[isolation.REGLAGE], []
@@ -751,7 +819,7 @@ try:
 finally:
     isolation.subprocess.run, isolation.ouvrir_ses_notes = garde_run, garde_ouvrir
     os.environ[isolation.REGLAGE] = garde_reglage
-verifier("… puis les notes de qui écrit sont rendues, une fois l'agent arrêté", rendues == [("obsia-notes", DONNEES, 1)], rendues)
+verifier("… puis les notes de qui écrit sont rendues, une fois l'agent arrêté", rendues == [("obsia-notes", DONNEES, 2)], rendues)
 
 
 # ----------------------------------------------------------- 6. par l'interface
@@ -870,15 +938,17 @@ def interface():
         ecrivain = version(nom="écrivain", agent="contradicteur", outil="acp:opencode")
         remis = serveurs(ecrivain)
         verifier("un agent isolé qui écrit reçoit `commiter`, sans le jeton de l'interface",
-                 [s["name"] for s in remis] == ["coffre-commiter"] and "jeton-is" not in json.dumps(remis), remis)
+                 [s["name"] for s in remis] == ["coffre-commiter", "lancer-et-reveiller"] and "jeton-is" not in json.dumps(remis), remis)
         fiche = f"{agents}/contradicteur.md"
         with open(fiche, encoding="utf-8") as f:
             texte_fiche = f.read()
         poser(fiche, texte_fiche.replace("read_only: false", "read_only: true"), 0o644)
-        verifier("un agent isolé en lecture seule ne le reçoit pas", serveurs(ecrivain) == [])
+        verifier("un agent isolé en lecture seule ne le reçoit pas",
+                 [s["name"] for s in serveurs(ecrivain)] == ["lancer-et-reveiller"])
         poser(fiche, texte_fiche, 0o644)
         verifier("un agent qui n'est pas isolé ne le reçoit pas",
-                 serveurs(version(nom="non isolé", agent="assistant", outil="acp:opencode")) == [] and lus(recu))
+                 [s["name"] for s in serveurs(version(nom="non isolé", agent="assistant", outil="acp:opencode"))]
+                 == ["lancer-et-reveiller"] and lus(recu))
         os.environ.pop("FAKE_ACP_JOURNAL")
         os.unlink(SOUS_L_INTERFACE)      # posé par ce dernier agent, à bon droit
         os.unlink(f"{T}/pilotage.json")

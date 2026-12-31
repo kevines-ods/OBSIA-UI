@@ -17,6 +17,7 @@ from .agents import AgentsMixin
 from .mcp import McpMixin
 from .terminal import TerminalMixin
 from .chantiers import ChantiersMixin
+from .commandes import CommandesMixin
 from .projets import ProjetsMixin
 from .messages import MessagesMixin
 from .demandes import DemandesMixin
@@ -35,6 +36,7 @@ class Gestionnaire(
     McpMixin,
     TerminalMixin,
     ChantiersMixin,
+    CommandesMixin,
     ProjetsMixin,
     MessagesMixin,
     DemandesMixin,

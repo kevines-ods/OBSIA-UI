@@ -34,8 +34,8 @@ done
 for outil in bwrap systemd-run visudo node getfacl; do
     command -v "$outil" >/dev/null || arret "Il manque : $outil"
 done
-[ -z "$(systemctl list-units --plain --no-legend 'obsia-agent-*.service')" ] \
-    || arret "Des agents isolés tournent : arrêter l'interface, puis relancer."
+[ -z "$(systemctl list-units --plain --no-legend 'obsia-agent-*.service' 'obsia-commande-*.service')" ] \
+    || arret "Des agents isolés ou leurs commandes tournent : arrêter l'interface, attendre la fin des commandes, puis relancer."
 MAISON=$(getent passwd "$COMPTE" | cut -d: -f6)
 # Les programmes tels que le compte de l'interface les voit.
 sien() { sudo -u "$COMPTE" -H bash -lc "$1"; }

@@ -83,6 +83,34 @@ try {
   })()`);
   emettre({ scenario: "rendu", ...rendu });
 
+  // Un lien dont le libellé ou l'adresse porte du code ou un caractère
+  // échappé ; les derniers tentent de sortir de l'attribut par l'adresse.
+  const LIENS = [
+    "[`niveaux.py`](https://exemple.org/x)",
+    "[le **`b`** de `a`](https://exemple.org/y)",
+    "[mon\\_fichier](https://exemple.org/mon\\_fichier)",
+    "[`<img src=x onerror=vol(5)>`](https://exemple.org/z)",
+    "[piège](https://exemple.org/`\" onmouseover=\"vol(6)\" x=\"`)",
+  ];
+  const liensCode = await evaluer(`(() => {
+    const zone = document.createElement("div");
+    zone.innerHTML = reponseEnHtml(${passer(LIENS.join("\n\n"))});
+    const res = {
+      liens: [...zone.querySelectorAll("a")].map((a) => [a.innerHTML, a.getAttribute("href")]),
+      attributs: [...new Set([...zone.querySelectorAll("a")].flatMap((a) => a.getAttributeNames()))].sort(),
+      images: zone.querySelectorAll("img").length,
+    };
+    return res;
+  })()`);
+  emettre({ scenario: "liens-code", ...liensCode });
+
+  const imbrique = await evaluer(`(() => {
+    const zone = document.createElement("div");
+    zone.innerHTML = reponseEnHtml(${passer("<https://exemple.org/a[x](https://exemple.org/b)>\n\n<https://exemple.org/c`d`>")});
+    return { liens: [...zone.querySelectorAll("a")].map((a) => [a.innerHTML, a.getAttribute("href")]) };
+  })()`);
+  emettre({ scenario: "lien-dans-adresse", ...imbrique });
+
   const hostile = "**<img src=x onerror=vol(1)>** et <script>vol(2)</" + "script>\n[clic](javascript:vol(3))\n\`<b>x</b>\`\n\`\`\`\n<script>vol(4)</" + "script>\n\`\`\`";
   const injection = await evaluer(`(() => {
     window.vol = () => { window.vole = true; };

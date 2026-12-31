@@ -293,6 +293,7 @@ verifier("quatre clics ensemble : un seul accord compte", sorted(reponses) == [2
 verifier("la tâche est au registre", lire(f"{REGISTRE}/du-serveur.md") == tache("du-serveur"))
 attend = requete("GET", f"{base}/sessions/{session}", "jeton")[1]["tours"][-1]["tache"]
 verifier("la conversation attend encore : le second accord", etats._attend(type("T", (), {
+    "commandes_longues": [],
     "permission": None, "sous_agent": None, "courrier": None, "tache": attend})()), attend)
 r, corps = decider("plus_tard")
 verifier("« plus tard » laisse le déclencheur en l'état", r == 200 and corps["tache"]["instance"] == "renonce"
