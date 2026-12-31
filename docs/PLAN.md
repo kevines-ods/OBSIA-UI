@@ -1914,9 +1914,13 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   lancement avec le service, et l'interface aurait dit « interrompue » en mourant — la fin
   se lit sur l'unité. Cycle réel (vrai systemd, vrai bac, interface tuée net) : codes 4, 3
   et 6 rendus, GitHub joint avant et après, hôte hors liste refusé. Lanceur inchangé.
-  *Limites* : une carte encore sans réponse est abandonnée ; une commande d'un accès
-  distant n'ouvre plus de session ssh après le retour (l'agent ssh meurt avec
-  l'interface) ; agent isolé éprouvé par doublure seulement.
+  *Accès distant* : l'agent ssh meurt avec l'interface ; sa socket vit seule dans un
+  dossier que le bac monte, et une commande déjà lancée ouvre de nouvelles sessions ssh
+  après le retour. Trouvé en l'éprouvant : l'agent d'une interface tuée net effaçait, en
+  mourant quelques secondes plus tard, la socket de son remplaçant ; chacun a son nom.
+  *Limites* : une carte encore sans réponse est abandonnée ; une session ssh ouverte
+  pendant la coupure est perdue (elle passe par le relais) ; agent isolé éprouvé par
+  doublure seulement.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 

@@ -24,7 +24,9 @@ machine a été jointe, et quand. Bibliothèque standard seule.
 from __future__ import annotations
 
 import contextlib
+import glob
 import os
+import secrets
 import shutil
 import signal
 import subprocess
@@ -123,7 +125,13 @@ class AgentAdmin:
     def __init__(self, dossier: str, config_ssh: str = "") -> None:
         self.dossier = os.path.abspath(dossier)
         self.config_ssh = config_ssh or CONFIG_SSH
-        self.socket = os.path.join(self.dossier, "agent.sock")
+        #: Seule dans son dossier, que le bac monte : une socket montée par inode serait
+        #: morte pour une commande longue dès que l'agent est relancé.
+        self.socket = os.path.join(self.dossier, "agent", "agent.sock")
+        #: Le nom que l'agent en cours a posé, et qu'il efface en mourant. Tué net, un
+        #: serveur laisse le sien vivre quelques secondes : sous un nom commun, il
+        #: emporterait la prise de son remplaçant.
+        self._sienne = ""
         self.dossier_bac = os.path.join(self.dossier, "bac")
         self._pid = 0
         self._lien: Optional[subprocess.Popen] = None
@@ -137,7 +145,7 @@ class AgentAdmin:
 
     @property
     def disponible(self) -> bool:
-        return bool(self._pid) and os.path.exists(self.socket)
+        return bool(self._pid) and os.path.exists(self._sienne) and os.path.exists(self.socket)
 
     def demarrer(self) -> None:
         with self._verrou:
@@ -156,15 +164,16 @@ class AgentAdmin:
             return
         os.makedirs(self.dossier, mode=0o700, exist_ok=True)
         os.chmod(self.dossier, 0o700)
+        os.makedirs(os.path.dirname(self.socket), mode=0o700, exist_ok=True)
         self._couper()  # sa socket a pu disparaître sans lui
-        try:
-            os.unlink(self.socket)  # un restant, ou l'agent qui vient d'être relancé
-        except FileNotFoundError:
-            pass
+        for restant in glob.glob(os.path.join(glob.escape(self.dossier), "agent-*.sock")):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(restant)
+        self._sienne = os.path.join(self.dossier, f"agent-{secrets.token_hex(4)}.sock")
         # L'agent vit autant que sa commande, et elle autant que ce tube : le serveur
         # tué, le tube se ferme et l'agent s'arrête, sans garder les clés.
         self._lien = subprocess.Popen(
-            [agent, "-a", self.socket, "/bin/sh", "-c", 'echo "$SSH_AGENT_PID"; exec cat >/dev/null'],
+            [agent, "-a", self._sienne, "/bin/sh", "-c", 'echo "$SSH_AGENT_PID"; exec cat >/dev/null'],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             start_new_session=True)
         with self._lien.stdout as dit:
@@ -174,6 +183,7 @@ class AgentAdmin:
             self._couper()
             self.raison = "ssh-agent n'a pas démarré"
             return
+        os.link(self._sienne, self.socket)
         cles = []
         for b in blocs:
             cles += [c for c in b["cles"] if os.path.isfile(c) and c not in cles]
@@ -241,7 +251,7 @@ class AgentAdmin:
     def montages(self, maison: str) -> list[str]:
         """Les murs bwrap à ajouter au bac d'une version « accès distant » :
         le dossier ssh préparé, la vraie configuration et `known_hosts` en
-        lecture, les clés **publiques** à leur place, la socket de l'agent."""
+        lecture, les clés **publiques** à leur place, le dossier de la socket de l'agent."""
         ssh_maison = os.path.join(maison, ".ssh")
         murs = []
         # Dans le bac, root apparaît sous un autre propriétaire : ssh refuse
@@ -253,7 +263,7 @@ class AgentAdmin:
         murs += ["--ro-bind", self.dossier_bac, self.dossier_bac,
                 "--ro-bind", os.path.join(self.dossier_bac, "config"), os.path.join(ssh_maison, "config"),
                 "--ro-bind", self.config_ssh, os.path.join(self.dossier_bac, "config.reelle"),
-                "--ro-bind", self.socket, self.socket]
+                "--ro-bind", os.path.dirname(self.socket), os.path.dirname(self.socket)]
         connus = os.path.join(ssh_maison, "known_hosts")
         if os.path.isfile(connus):
             murs += ["--ro-bind", connus, connus]
@@ -265,8 +275,9 @@ class AgentAdmin:
         return murs
 
     def _couper(self) -> None:
-        """Arrête l'agent et attend sa fin : en partant il efface sa socket, qui
-        serait sinon celle de son remplaçant."""
+        """Arrête l'agent, attend sa fin et retire la prise."""
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self.socket)
         pid, self._pid = self._pid, 0
         lien, self._lien = self._lien, None
         with contextlib.suppress(OSError):

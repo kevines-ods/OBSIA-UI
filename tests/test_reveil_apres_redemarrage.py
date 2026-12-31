@@ -31,7 +31,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(ICI), ICI]
 import faux_systemd  # noqa: E402
 from obsia_ui import (commandes_gardees as gardees, commandes_longues as longues, config, harnais,  # noqa: E402
-                      isolation, relais, reveil_de_commande as reveil, server)
+                      isolation, relais, reveil_de_commande as reveil, server, ssh_admin)
 from obsia_ui.gestionnaire import Gestionnaire  # noqa: E402
 
 ECHECS = []
@@ -112,6 +112,7 @@ def tuer():
             e["commande"].processus.wait()
     srv.shutdown()
     srv.server_close()
+    ssh_admin.arreter()
 
 
 def poster(chemin, corps, jeton="jeton"):
@@ -123,10 +124,10 @@ def poster(chemin, corps, jeton="jeton"):
     return r.status, json.loads(brut) if brut else {}
 
 
-def confier(commande, fournisseur="acp", finir=True):
+def confier(commande, fournisseur="acp", finir=True, version=""):
     """Une conversation dont l'agent confie `commande` et finit son tour ; rend son identifiant."""
     m = srv.dependances.magasin
-    s = m.creer("assistant", fournisseur, "claude")
+    s = m.creer("assistant", fournisseur, "claude", version_id=version)
     m.regler_niveau(s, "autonome", a_la_creation=True)
     tour = m.demarrer_tour(s, "lance les tests")
     adresse = "/" + srv.dependances.pupitre.entree_commande_longue(s.id)["url"].split("/", 3)[3]
@@ -358,6 +359,42 @@ if shutil.which("bwrap") and subprocess.run(["bwrap", "--ro-bind", "/", "/", "--
     verifier("après le retour, le bac joint le relais neuf, qui juge encore l'hôte", attendre(lambda: reveils(direct), 15)
              and "HTTP/1.1 403" in reveils(direct)[0].instruction, (carte(direct), [t.instruction for t in reveils(direct)]))
     verifier("… et la prise s'efface à la fin", attendre(lambda: not [d for d, *_ in os.walk(T) if "/longue-" in d]))
+
+    # Accès distant : après le retour, une nouvelle session ssh trouve l'agent et la machine.
+    cle = f"{T}/id_essai"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", cle], check=True)
+    ecoute = socket.create_server(("127.0.0.1", 0))
+    vues = []
+
+    def faux_sshd():
+        with contextlib.suppress(OSError):
+            while True:
+                x, _ = ecoute.accept()
+                x.sendall(b"SSH-2.0-Faux\r\n")
+                vues.append(x.recv(200))
+                x.close()
+    threading.Thread(target=faux_sshd, daemon=True).start()
+    ssh_admin.CONFIG_SSH = f"{T}/config_ssh"
+    with open(ssh_admin.CONFIG_SSH, "w", encoding="utf-8") as f:
+        f.write(f"Host essai\n  HostName 127.0.0.1\n  Port {ecoute.getsockname()[1]}\n  IdentityFile {cle}\n"
+                "  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n")
+    os.chmod(ssh_admin.CONFIG_SSH, 0o600)
+    tuer()
+    demarrer()
+    version = srv.dependances.registre_versions.creer("distante", "assistant", "openai_compat", "m", "autonome", acces_distant=True)
+    distante = confier("sleep 2; ssh-add -L; ssh -o ConnectTimeout=5 essai true; exit 0", fournisseur="openai_compat", version=version["id"])
+    e = next((x for x in gardees.lire_tout(DONNEES) if x["session"] == distante), {})
+    tuer()
+    avant_retour = len(vues)
+    demarrer()
+    with open(cle + ".pub", encoding="utf-8") as f:
+        publique = f.read().split()[1]
+    verifier("accès distant : après le retour, le bac retrouve l'agent ssh et sa clé", e.get("pont") == ssh_admin.PONT
+             and attendre(lambda: reveils(distante), 15) and publique in reveils(distante)[0].instruction,
+             (e, carte(distante), [t.instruction for t in reveils(distante)]))
+    verifier("… et ouvre une session ssh neuve par le relais neuf", not avant_retour and vues
+             and vues[0].startswith(b"SSH-2.0-OpenSSH"), (avant_retour, vues))
+    ecoute.close()
 else:
     print("[SAUTÉ] bwrap ne tourne pas ici : le bac réel après le retour")
 
