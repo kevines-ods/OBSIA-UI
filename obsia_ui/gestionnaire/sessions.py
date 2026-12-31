@@ -27,6 +27,10 @@ from . import commun
 from .commun import DELAI_ARRET, RefusHttp, _mcp_de_version_detail, modele_local, zones_de_lecture
 
 
+#: Dit au fil quand un modèle direct ferme son flux sans texte (2026-12-31).
+MODELE_MUET = "Le modèle n'a rien répondu : il a terminé son tour sans écrire de texte."
+
+
 def _borner_mcp(valides: list, demandes: list | None) -> list:
     """Tranche 4b-b : le champ `mcp` d'un ticket ne fait que restreindre les
     MCP de la version — jamais en ajouter. `None` (champ absent) : tout."""
@@ -1142,6 +1146,10 @@ class SessionsMixin:
                 brut = tour.reponse
                 if memoire.est_direct(fournisseur):
                     brut = memoire.neutraliser_appels_outils(brut)
+                    if not brut.strip():
+                        # Un flux fermé sans un mot n'est pas une panne pour le
+                        # fournisseur : sans cette ligne, le fil reste vide.
+                        self.deps.magasin.ajouter_avis(session, tour, MODELE_MUET)
                 texte_propre, delegation_brute = delegation_module.extraire_delegation(brut)
                 # T2 du courrier : le bloc `message` quitte le fil et devient
                 # une carte ; il ne reste rien de lui sous la bulle de l'agent.

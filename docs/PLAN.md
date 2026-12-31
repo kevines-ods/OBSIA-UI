@@ -2980,3 +2980,8 @@ la retirer plutôt que de l'intégrer.
   12 s, et suit aussitôt un envoi ou un refus ; aucune à zéro ni orchestration
   éteinte. Choix de l'utilisateur : pas de notification au téléphone pour commencer ·
   cas dans `test_configuration_projet_page.py` et `test_messages_orchestrateur.py`.
+- 2026-12-31 · Modèle muet · un modèle appelé directement qui ferme son flux sans
+  texte laissait le fil vide, sans erreur ni avis ; un avis le dit désormais, avec
+  ou sans outils, et le tour n'est pas marqué en erreur · `test_harnais_session`,
+  vu rouge puis vert, et `test_arreter` (un tour arrêté n'est pas dit muet).
+  Limite : un agent en ligne de commande (pont ACP) muet n'est pas couvert.
