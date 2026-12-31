@@ -13,7 +13,7 @@ import sys
 import threading
 from http.server import ThreadingHTTPServer
 
-from . import (commandes_longues, isolation, efforts as module_efforts, disposition as module_disposition,
+from . import (commandes_gardees, commandes_longues, isolation, efforts as module_efforts, disposition as module_disposition,
                arbitre_reseau, fournisseurs as module_fournisseurs, garde_memoire, ntfy, relais as module_relais, ssh_admin as module_ssh_admin,
                deploiement as module_deploiement, mise_a_jour as module_mise_a_jour, redemarrage as module_redemarrage, orchestrateur, reserve_acp, sous_agents, terminal,
                tests_suites as module_tests, versions as module_versions)
@@ -142,10 +142,16 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # Tout de suite : dès ici, une connexion au port attend d'être servie.
     relais.ecoute_de_l_interface = serveur.server_address[:2]
     # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
-    # qui ne sont pas ses enfants. Le port est à nous : aucune autre interface ne
-    # sert ces données, ce qui reste est bien un reste.
-    isolation.arreter_les_restants(config.dossier_donnees)
-    commandes_longues.arreter_les_restantes(config.dossier_donnees)
+    # qui ne sont pas ses enfants. Si une autre interface tient ces données, sur un autre
+    # port, ses agents et ses commandes longues sont vivants : rien n'est à ranger.
+    suivi = commandes_gardees.prendre(config.dossier_donnees)
+    gardees = commandes_gardees.lire_tout(config.dossier_donnees) if suivi else []
+    if suivi:
+        garder = frozenset(g["identifiant"] for g in gardees)
+        commandes_longues.arreter_les_restantes(config.dossier_donnees, garder)
+        isolation.arreter_les_restants(config.dossier_donnees, garder)
+    else:
+        print("commandes longues : une autre interface les suit déjà", file=sys.stderr)
     # Le gestionnaire lit ce qu'il lui faut sur le serveur qui l'emploie ;
     # aucune requête n'est servie à ce moment.
     serveur.dependances = dependances
@@ -162,6 +168,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
         pupitre.tout_arreter()
         reserve.tout_fermer()
         relais.arreter()
+        if suivi:
+            suivi.close()
         fermer_serveur()
 
     serveur.server_close = server_close
@@ -173,4 +181,8 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # d'un seul tenant à chaque passe de tests.
     atexit.register(relais.arreter)
     atexit.register(module_ssh_admin.arreter)
+    # RG3 : hors de toute requête ; seul `deps` lui sert.
+    reprise = Gestionnaire.__new__(Gestionnaire)
+    reprise.server, reprise.deps = serveur, dependances
+    reprise._reprendre_les_commandes(gardees)
     return serveur

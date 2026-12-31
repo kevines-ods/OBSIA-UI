@@ -21,6 +21,14 @@ sys.exit(p.wait() and 1)
 if 'list-units' in sys.argv:
     print('\\n'.join(f'{n} loaded active running essai' for n in os.listdir(U) if n.endswith('.service')))
     sys.exit()
+if 'show' in sys.argv:
+    # Comme le vrai : `inactive` pour une unité finie ou inconnue (`--collect`).
+    try:
+        os.killpg(int(open(f'{U}/{sys.argv[-1]}').read()), 0)
+        print('active')
+    except (OSError, ValueError):
+        print('inactive')
+    sys.exit()
 try:
     os.killpg(int(open(f'{U}/{sys.argv[-1]}').read()), signal.SIGKILL)
 except (OSError, ValueError):

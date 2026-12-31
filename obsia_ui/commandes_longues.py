@@ -25,12 +25,18 @@ from . import isolation, masquage
 DOSSIER = f"/var/tmp/obsia-ui-{os.getuid() if hasattr(os, 'getuid') else 'sans-uid'}"  # Windows s'importe
 SYSTEMD_RUN = ["/usr/bin/systemd-run", "--user"]
 SYSTEMCTL = ["/usr/bin/systemctl", "--user"]
+#: L'unité d'un agent isolé vit chez le gestionnaire de la machine ; la lire ne demande aucun droit.
+SYSTEMCTL_ISOLE = ["/usr/bin/systemctl"]
 DEPART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "depart_commande.py")
 #: Ce que le réveil porte du journal, en caractères : sa fin.
 FIN_MAX = 8_000
 #: Un journal plus gros remplirait le disque : la commande s'arrête.
 JOURNAL_MAX = 512 * 1024 * 1024
 DELAI_ARRET = 20.0
+#: Au-delà, systemd ne répond plus : on ne sait plus rien de la commande.
+DELAI_MUET = 60.0
+#: Une commande retrouvée n'a plus de processus à suivre : chaque pas interroge systemd.
+PAS_REPRISE = 2.0
 #: Tout compte lit les arguments d'un processus ; son environnement, lui seul.
 _BASH = ["/bin/bash", "-c", 'eval "unset OBSIA_COMMANDE; $OBSIA_COMMANDE"']
 
@@ -42,10 +48,13 @@ class RefusCommande(Exception):
 @dataclass
 class CommandeLongue:
     identifiant: str
-    processus: subprocess.Popen
+    #: Le client de lancement ; `None` pour une commande retrouvée après un redémarrage.
+    processus: subprocess.Popen | None = None
     isolee: bool = False
     #: Pourquoi l'interface l'arrête ; vide tant que personne ne l'a demandé.
     arret: str = ""
+    #: Depuis quand systemd ne répond plus ; 0 s'il répond.
+    muet_depuis: float = 0.0
 
     @property
     def journal(self) -> str:
@@ -89,30 +98,26 @@ def _creer(chemin: str) -> int:
 
 
 def lancer(commande: str, travail: str, dossier_donnees: str, env: dict[str, str],
-           murs: list[str] | None = None, utilisateur: str = "") -> CommandeLongue:
+           murs: list[str] | None = None, utilisateur: str = "", identifiant: str = "") -> CommandeLongue:
     """Lance et rend la main. `utilisateur` : l'agent isolé, qui a ses propres murs et son
     propre environnement ; sinon `murs` précède la commande. Une commande très longue peut
     faire attendre l'écriture de son texte : jamais depuis le fil d'une requête."""
-    base = os.path.join(dossier(), "")
-    # Isolée, elle reçoit son identifiant du lancement : les fichiers prennent ce nom ensuite.
-    provisoire = isolation._identifiant(dossier_donnees)
-    journal, resultat = f"{base}{provisoire}.journal", f"{base}{provisoire}.resultat"
+    dossier()
+    longue = CommandeLongue(identifiant or isolation._identifiant(dossier_donnees), isolee=bool(utilisateur))
+    journal, resultat = longue.journal, longue.resultat
     try:
         with os.fdopen(_creer(journal), "wb") as j, os.fdopen(_creer(resultat), "wb") as r:
             if utilisateur:
-                identifiant, processus = isolation.lancer_commande(utilisateur, commande, travail, dossier_donnees, j, r)
+                longue.processus = isolation.lancer_commande(utilisateur, commande, travail, dossier_donnees, j, r,
+                                                             longue.identifiant)
             else:
-                identifiant, processus = provisoire, _lancer_ici(provisoire, commande, travail, env, murs or [], j, r)
+                longue.processus = _lancer_ici(longue.identifiant, commande, travail, env, murs or [], j, r)
     except (OSError, isolation.RefusIsolation) as exc:
         for chemin in (journal, resultat):
             if os.path.exists(chemin):
                 os.unlink(chemin)
         raison = str(exc) if isinstance(exc, isolation.RefusIsolation) else type(exc).__name__
         raise RefusCommande(f"La commande ne part pas : {raison}") from exc
-    longue = CommandeLongue(identifiant, processus, bool(utilisateur))
-    if utilisateur:
-        os.rename(journal, longue.journal)
-        os.rename(resultat, longue.resultat)
     return longue
 
 
@@ -134,9 +139,29 @@ def _lancer_ici(identifiant, commande, travail, env, murs, journal, resultat) ->
     return processus
 
 
+def terminee(commande: CommandeLongue) -> bool:
+    """L'unité est finie. Le client de lancement ne suffit pas à le dire : systemd l'arrête
+    avec le service de l'interface, pendant que la commande continue."""
+    if commande.processus is not None and commande.processus.poll() is None:
+        return False
+    if _code(_resultat(commande)) is not None:
+        return True
+    try:
+        etat = subprocess.run([*(SYSTEMCTL_ISOLE if commande.isolee else SYSTEMCTL), "show", "-p", "ActiveState",
+                               "--value", unite(commande.identifiant)], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        etat = ""
+    if etat:
+        commande.muet_depuis = 0.0
+        return etat in ("inactive", "failed")
+    commande.muet_depuis = commande.muet_depuis or time.monotonic()
+    return time.monotonic() - commande.muet_depuis > DELAI_MUET
+
+
 def arreter(commande: CommandeLongue, raison: str = "arrêtée par la personne") -> bool:
     """Arrête l'unité entière. Retenté : systemd peut ne pas encore la connaître."""
-    if commande.processus.poll() is not None:
+    if terminee(commande):
         return True
     commande.arret = commande.arret or raison
     limite = time.monotonic() + DELAI_ARRET
@@ -149,30 +174,31 @@ def arreter(commande: CommandeLongue, raison: str = "arrêtée par la personne")
                                capture_output=True, timeout=DELAI_ARRET)
             except (OSError, subprocess.SubprocessError):
                 pass  # retenté jusqu'à la limite
-        try:
-            commande.processus.wait(timeout=0.3)
-            return True
-        except subprocess.TimeoutExpired:
-            continue
+        essai = time.monotonic() + 0.3
+        while time.monotonic() < essai:
+            if terminee(commande):
+                return True
+            time.sleep(0.05)
     return False
 
 
-def arreter_les_restantes(dossier_donnees: str) -> int:
+def arreter_les_restantes(dossier_donnees: str, garder: frozenset[str] = frozenset()) -> int:
     """Au démarrage : les commandes de **cette** interface que plus personne ne suit
     (celles des agents isolés : `isolation.arreter_les_restants`), et leurs fichiers.
-    Provisoire : RG3 les retrouvera au lieu de les arrêter."""
+    `garder` : les identifiants que l'interface va suivre de nouveau."""
     instance, arretees = isolation._instance(dossier_donnees), 0
     try:
         sortie = subprocess.run([*SYSTEMCTL, "list-units", "--plain", "--no-legend", "--all",
                                  f"obsia-commande-{instance}*.service"],
                                 capture_output=True, text=True, timeout=10).stdout
-        for nom in re.findall(rf"obsia-commande-{instance}[0-9a-f]{{16}}\.service", sortie):
+        for identifiant in set(re.findall(rf"obsia-commande-({instance}[0-9a-f]{{16}})\.service", sortie)) - garder:
+            nom = unite(identifiant)
             arretees += subprocess.run([*SYSTEMCTL, "stop", nom], stdin=subprocess.DEVNULL, capture_output=True,
                                        timeout=DELAI_ARRET).returncode == 0
     except (OSError, subprocess.SubprocessError):
         pass  # sans systemd, rien n'a pu être lancé
     for chemin in glob.glob(os.path.join(glob.escape(DOSSIER), f"{instance}*")):
-        if os.path.isfile(chemin):
+        if os.path.isfile(chemin) and os.path.basename(chemin).partition(".")[0] not in garder:
             os.unlink(chemin)
     return arretees
 
@@ -180,11 +206,19 @@ def arreter_les_restantes(dossier_donnees: str) -> int:
 def attendre(commande: CommandeLongue, pas: float = 1.0) -> dict:
     """Attend la fin, puis rend l'issue. Un journal sans fin arrête la commande, et l'arrêt
     se retente tant qu'il n'a pas abouti : sinon le disque se remplirait."""
-    while commande.processus.poll() is None:
-        if os.path.getsize(commande.journal) > JOURNAL_MAX:
+    while not terminee(commande):
+        if os.path.exists(commande.journal) and os.path.getsize(commande.journal) > JOURNAL_MAX:
             arreter(commande, f"journal de plus de {JOURNAL_MAX // 1024 // 1024} Mo")
         time.sleep(pas)
     return issue(commande)
+
+
+def _resultat(commande: CommandeLongue) -> str:
+    try:
+        with open(commande.resultat, encoding="utf-8", errors="replace") as f:
+            return f.read(20_000)
+    except FileNotFoundError:
+        return ""  # le ménage du système, pendant une longue coupure
 
 
 def _code(brut: str) -> int | None:
@@ -201,8 +235,7 @@ def _code(brut: str) -> int | None:
 def issue(commande: CommandeLongue) -> dict:
     """`{etat, code, raison, fin}`. `finie` : elle a rendu son code, même si l'arrêt venait
     d'être demandé ; `arretee` ; `non_partie` ; `interrompue` : tuée, personne ne l'a voulu."""
-    with open(commande.resultat, encoding="utf-8", errors="replace") as f:
-        brut = f.read(20_000)
+    brut = _resultat(commande)
     code = _code(brut)
     if code is not None:
         etat, raison = "finie", ""
@@ -211,7 +244,7 @@ def issue(commande: CommandeLongue) -> dict:
     elif brut.strip():
         etat, raison = "non_partie", masquage.masquer(brut.strip()[-500:])[0]
     else:
-        etat, raison = "interrompue", ""
+        etat, raison = "interrompue", "systemd ne répond plus, son suivi est perdu" if commande.muet_depuis else ""
     return {"etat": etat, "code": code, "raison": raison, "fin": fin_du_journal(commande)}
 
 
@@ -219,6 +252,8 @@ def fin_du_journal(commande: CommandeLongue) -> str:
     """La fin du journal, secrets masqués avant la coupe : une coupe au milieu d'un jeton le
     rendrait méconnaissable."""
     marge = 4 * FIN_MAX
+    if not os.path.exists(commande.journal):
+        return ""
     with open(commande.journal, "rb") as f:
         taille = f.seek(0, os.SEEK_END)
         f.seek(max(0, taille - 2 * marge))

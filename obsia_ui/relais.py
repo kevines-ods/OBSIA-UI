@@ -51,6 +51,7 @@ import json
 import os
 import selectors
 import re
+import shutil
 import secrets
 import socket
 import threading
@@ -550,6 +551,27 @@ def liberer_pont(chemin_principal: str, pont: str, identite: str = "") -> None:
     pont nu vit autant que le relais)."""
     if identite and _PONT_VALIDE.match(pont or "") and _IDENTITE_VALIDE.match(identite):
         _demande(chemin_principal, DEMANDE_LIBERER, pont, identite)
+
+
+def _prise(socket_du_pont: str, identifiant: str) -> str:
+    return os.path.join(os.path.dirname(socket_du_pont), f"longue-{identifiant}", "pont.sock")
+
+
+def poser_prise(socket_du_pont: str, identifiant: str) -> str:
+    """La socket de ce pont sous un second nom, seule dans son dossier. Un bac monte une socket
+    par inode : celle que le relais recrée en redémarrant lui resterait invisible. Il monte
+    donc ce dossier, et la prise s'y repose."""
+    prise = _prise(socket_du_pont, identifiant)
+    os.makedirs(os.path.dirname(prise), mode=0o700, exist_ok=True)
+    if os.path.lexists(prise):
+        os.unlink(prise)
+    os.link(socket_du_pont, prise)
+    return prise
+
+
+def retirer_prise(socket_du_pont: str, identifiant: str) -> None:
+    shutil.rmtree(os.path.dirname(_prise(socket_du_pont, identifiant)), ignore_errors=True)
+
 
 #: Ce que répond un relais à son plafond : il est **vivant**, saturé — la
 #: réponse 503 ne dit pas « d'un autre », elle dit « pas de place » (revue

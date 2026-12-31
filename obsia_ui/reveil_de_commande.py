@@ -20,8 +20,9 @@ DESCRIPTION = (
     "sans attendre ni vérifier en boucle. Un tour suivant t'apportera le code de sortie et la "
     "fin du journal. L'accord de la personne se demande comme pour une commande ordinaire. "
     "La commande part de la racine du coffre (du dossier du projet pour un modèle direct) : "
-    "commence par `cd` si besoin. Elle ne voit pas ton /tmp, n'a ni clavier ni sudo, et un "
-    "redémarrage de l'interface l'arrête. Une commande courte se lance normalement."
+    "commence par `cd` si besoin. Elle ne voit pas ton /tmp, n'a ni clavier ni sudo. Elle "
+    "survit à un redémarrage de l'interface, pas à celui du poste. Une commande courte se "
+    "lance normalement."
 )
 SCHEMA = {
     "type": "object",
@@ -38,13 +39,19 @@ LANCEE = ("La commande est lancée. Finis ton tour maintenant : tu seras réveil
           "terminera. Ne tiens pas son résultat pour acquis d'ici là.")
 A_VALIDER = ("Une carte demande l'accord de la personne ; la commande partira à son clic. Finis ton "
              "tour maintenant : tu seras réveillé à la fin de la commande, ou si elle est refusée.")
-AU_REDEMARRAGE = "l'interface a redémarré"
+SANS_REPONSE = "l'interface a redémarré avant votre réponse : elle n'est pas partie"
+SANS_SUIVI = "l'interface a redémarré et n'a pas retrouvé son suivi"
+POSTE_REDEMARRE = "le poste a redémarré"
 VIVANTS = ("a_valider", "en_cours")
 
 
 def au_redemarrage(carte: dict) -> dict:
-    """Une carte relue du disque : plus personne ne suit cette commande."""
-    return {**carte, "statut": "interrompue", "raison": AU_REDEMARRAGE} if carte.get("statut") in VIVANTS else carte
+    """Une carte relue du disque : plus personne ne suit cette commande, sauf si la reprise
+    (`gestionnaire/commandes.py`) la retrouve et la repose « en cours »."""
+    if carte.get("statut") not in VIVANTS:
+        return carte
+    return {**carte, "statut": "interrompue",
+            "raison": SANS_REPONSE if carte["statut"] == "a_valider" else SANS_SUIVI}
 
 
 def issue_en_clair(carte: dict) -> str:
@@ -84,12 +91,14 @@ class Registre:
         self._verrou = threading.Lock()
         self._vivantes: dict[str, dict] = {}
 
-    def ouvrir(self, id_session: str, commande: str) -> dict | None:
-        """L'entrée d'une nouvelle commande, ou `None` si la même attend ou tourne déjà ici."""
+    def ouvrir(self, id_session: str, commande: str, identifiant: str = "") -> dict | None:
+        """L'entrée d'une nouvelle commande, ou `None` si la même attend ou tourne déjà ici.
+        `identifiant` : celui de sa carte, pour une commande retrouvée ; elle a pu être confiée
+        de nouveau avant le réveil de la première, et chacune a le sien."""
         with self._verrou:
-            if any(e["session"] == id_session and e["texte"] == commande for e in self._vivantes.values()):
+            if not identifiant and any(e["session"] == id_session and e["texte"] == commande for e in self._vivantes.values()):
                 return None
-            entree = {"id": uuid.uuid4().hex, "session": id_session, "texte": commande, "commande": None,
+            entree = {"id": identifiant or uuid.uuid4().hex, "session": id_session, "texte": commande, "commande": None,
                       "accord": None, "tranchee": threading.Event(), "arret": "", "oubliee": False}
             self._vivantes[entree["id"]] = entree
             return entree

@@ -13,7 +13,8 @@ Ce que ce fichier prouve :
      refusée ; la clé privée reste illisible, l'agent répond ;
   5. sans la case, le bac ne reçoit ni l'agent ni le pont `admin` ;
   6. aucune clé n'est chargée tant qu'aucune commande n'en a besoin, et l'agent
-     meurt avec le serveur, même tué net.
+     meurt avec le serveur, même tué net, sans emporter la prise de son remplaçant ;
+  7. un bac déjà lancé retrouve l'agent relancé.
 """
 import json
 import os
@@ -194,6 +195,24 @@ verifier("la configuration du bac coupe agent transféré, redirections et comma
          all(l in config_bac for l in ("ForwardAgent no", "ClearAllForwardings yes", "PermitLocalCommand no")),
          config_bac)
 
+# 7. l'agent relancé pendant une commande -----------------------------------------
+rendu = []
+fil = threading.Thread(target=lambda: rendu.append(lancer(
+    "ssh-add -L; touch pret; while [ -e pret ]; do sleep 0.1; done; echo APRES; ssh-add -L 2>&1")))
+fil.start()
+temoin, limite = os.path.join(dossier, "pret"), time.monotonic() + 15
+while not os.path.exists(temoin) and time.monotonic() < limite:
+    time.sleep(0.05)
+ssh_admin.arreter()
+agent = ssh_admin.demarrer(agent.dossier, config_ssh=config)
+ssh_admin.agent()
+os.unlink(temoin)
+fil.join(30)
+verifier("un bac déjà lancé retrouve l'agent relancé, avec la même clé",
+         rendu and all(publique in m for m in rendu[0].split("APRES")) and "APRES" in rendu[0], rendu)
+verifier("… et son dossier ne porte que la prise", os.listdir(os.path.dirname(agent.socket)) == [os.path.basename(agent.socket)]
+         and os.path.dirname(agent.socket) != agent.dossier, agent.socket)
+
 # 5. sans la case ----------------------------------------------------------------
 ssh_admin.arreter()
 agent = ssh_admin.demarrer(agent.dossier, config_ssh=config)
@@ -222,10 +241,20 @@ def en_vie():
 verifier("un serveur a son agent", en_vie() and os.path.exists(prise))
 serveur.kill()
 serveur.wait()
+# Relancé aussitôt : l'ancien agent vit encore quelques secondes.
+suivant = ssh_admin.AgentAdmin(os.path.join(maison_essai, "tue"), config)
+suivant.demarrer()
+verifier("(le cas est bien posé : l'ancien agent vit encore)", en_vie() and suivant._pid != int(pid))
 limite = time.monotonic() + 20  # ssh-agent regarde si son parent vit toutes les 10 s
 while en_vie() and time.monotonic() < limite:
     time.sleep(0.2)
-verifier("serveur tué net : son agent s'arrête et retire sa socket", not en_vie() and not os.path.exists(prise))
+verifier("serveur tué net : son agent s'arrête", not en_vie())
+time.sleep(0.2)
+r = subprocess.run(["ssh-add", "-L"], env={**os.environ, "SSH_AUTH_SOCK": prise}, capture_output=True, text=True)
+verifier("… sans emporter la prise de son remplaçant, au même endroit", suivant.socket == prise and publique in r.stdout, r)
+suivant.arreter()
+verifier("… qui ne laisse aucune socket en partant",
+         not [n for _, _, noms in os.walk(suivant.dossier) for n in noms if n.endswith(".sock")])
 if en_vie():
     os.kill(int(pid), 15)
 ssh_admin.agent()

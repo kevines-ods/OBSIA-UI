@@ -770,6 +770,9 @@ class MagasinDeSessions:
         self._publier(id_session, {"type": "session_supprimee"})
         return True
 
+    def enregistrer(self, session: Session) -> None:
+        self._sauvegarder(session)
+
     def _sauvegarder(self, session: Session) -> None:
         chemin = self._chemin(session.id)
         # Un temporaire **à nom unique par écriture**, et non `chemin + ".tmp"`.

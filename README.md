@@ -449,6 +449,7 @@ python3 tests/test_variables_des_agents.py   # un agent ne reçoit que les varia
 python3 tests/test_isolation.py   # un agent isolé part sous son utilisateur Linux, par le lanceur ; sinon il ne part pas
 python3 tests/test_commandes_longues.py   # une commande longue rend son vrai code, s'arrête entière, et son journal reste à elle
 python3 tests/test_lancer_et_reveiller.py   # un agent confie une commande longue : même accord qu'une autre, puis réveil avec le vrai résultat
+python3 tests/test_reveil_apres_redemarrage.py   # l'interface redémarre : la commande longue continue, retrouve son réseau, et réveille une seule fois
 python3 tests/test_ouvrir_les_notes.py     # une note écrite par un compte reste modifiable par l'autre : fichiers renommés ou déplacés, murs et liens intacts
 python3 tests/test_une_autre_machine.py   # une carte d'accès par machine et par conversation, puis les lectures passent ; une carte par modification
 python3 tests/test_carte_lisible.py      # une carte d'accord se lit sans être initié : raison et conséquence en français, explication de l'agent, commande repliée et entière

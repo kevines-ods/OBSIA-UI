@@ -1904,6 +1904,25 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   les retrouvera). *Limites jusqu'à RG4* : ni échéance, ni plafond de réveils
   armés. *Limite* : une carte réseau posée par une commande longue après la fin du
   tour ne peut pas être tranchée ; la connexion est alors refusée.
+- 2026-12-31 · RG3, survivre au redémarrage. Un état par commande dans le dossier de
+  données (`commandes_gardees`), écrit avant le départ, effacé une fois le réveil remis ;
+  il ne porte ni résultat, ni décision, ni constat. Au retour, l'interface repose la carte
+  « en cours », suit l'unité et réveille avec le vrai code ; un verrou empêche une seconde
+  interface de les suivre aussi, et de ranger des agents encore vivants. *Deux défauts trouvés en éprouvant* : le bac montait la
+  socket du relais par inode, morte après un redémarrage — une commande longue monte
+  désormais un dossier à elle, où la socket se repose ; systemd arrête le client de
+  lancement avec le service, et l'interface aurait dit « interrompue » en mourant — la fin
+  se lit sur l'unité. Cycle réel (vrai systemd, vrai bac, interface tuée net) : codes 4, 3
+  et 6 rendus, GitHub joint avant et après, hôte hors liste refusé. Lanceur inchangé.
+  *Accès distant* : l'agent ssh meurt avec l'interface ; sa socket vit seule dans un
+  dossier que le bac monte, et une commande déjà lancée ouvre de nouvelles sessions ssh
+  après le retour. Trouvé en l'éprouvant : l'agent d'une interface tuée net effaçait, en
+  mourant quelques secondes plus tard, la socket de son remplaçant ; chacun a son nom.
+  *Limites* : une carte encore sans réponse est abandonnée ; une session ssh ouverte
+  pendant la coupure est perdue (elle passe par le relais) ; un état illisible arrête sa
+  commande sans réveiller l'agent ; si systemd se tait plus d'une minute après le retour,
+  la commande est dite interrompue sans avoir pu être arrêtée ; agent isolé éprouvé par
+  doublure seulement.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
 
