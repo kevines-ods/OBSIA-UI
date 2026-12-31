@@ -364,8 +364,10 @@ try {
   await relireModule();
   module.messagesRelus = await aValider();
   // Une relecture de fond partie avant le geste revient après lui : elle ne compte plus.
-  await evaluer(`(() => { const vrai = window.fetch; window.fetch = async (u, o) => { const r = await vrai(u, o); if (u === "/sessions") await new Promise((f) => { window.lacher = f; }); return r; }; window.rendreFetch = () => { window.fetch = vrai; }; window.enVol = relireEtatsEnFond(); })()`);
-  await attendreQue(evaluer, `!!window.lacher`, 6000);
+  // La page relit aussi d'elle-même : toutes les réponses retenues se libèrent
+  // ensemble, sinon la seconde faisait perdre la première et la suite attendait sans fin.
+  await evaluer(`(() => { const vrai = window.fetch; const libre = new Promise((f) => { window.lacher = f; }); window.fetch = async (u, o) => { const r = await vrai(u, o); if (u === "/sessions") { window.retenue = true; await libre; } return r; }; window.rendreFetch = () => { window.fetch = vrai; }; window.enVol = relireEtatsEnFond(); })()`);
+  await attendreQue(evaluer, `!!window.retenue`, 6000);
   await geste("refuser");
   module.messagesRefuse = await aValider();
   await evaluer(`(async () => { rendreFetch(); lacher(); await enVol; })()`);
