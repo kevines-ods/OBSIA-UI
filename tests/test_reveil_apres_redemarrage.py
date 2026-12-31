@@ -362,7 +362,8 @@ if shutil.which("bwrap") and subprocess.run(["bwrap", "--ro-bind", "/", "/", "--
 
     # Accès distant : après le retour, une nouvelle session ssh trouve l'agent et la machine.
     cle = f"{T}/id_essai"
-    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", cle], check=True)
+    # Reconnue à son commentaire : la clé elle-même, tirée au hasard, est parfois masquée comme un jeton.
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "cle-de-l-essai", "-f", cle], check=True)
     ecoute = socket.create_server(("127.0.0.1", 0))
     vues = []
 
@@ -387,10 +388,8 @@ if shutil.which("bwrap") and subprocess.run(["bwrap", "--ro-bind", "/", "/", "--
     tuer()
     avant_retour = len(vues)
     demarrer()
-    with open(cle + ".pub", encoding="utf-8") as f:
-        publique = f.read().split()[1]
     verifier("accès distant : après le retour, le bac retrouve l'agent ssh et sa clé", e.get("pont") == ssh_admin.PONT
-             and attendre(lambda: reveils(distante), 15) and publique in reveils(distante)[0].instruction,
+             and attendre(lambda: reveils(distante), 15) and "cle-de-l-essai" in reveils(distante)[0].instruction,
              (e, carte(distante), [t.instruction for t in reveils(distante)]))
     verifier("… et ouvre une session ssh neuve par le relais neuf", not avant_retour and vues
              and vues[0].startswith(b"SSH-2.0-OpenSSH"), (avant_retour, vues))
