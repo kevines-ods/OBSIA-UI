@@ -287,7 +287,8 @@ for nom, demande in {"une variable": {"commande": "true", "variables": {"OBSIA_M
 # Par l'interface : elle lance sans attendre, et l'arrêt prend toute l'unité.
 def longue(texte):
     with open(f"{T}/longue/j", "wb") as j, open(f"{T}/longue/r", "wb") as r:
-        return isolation.lancer_commande(U, texte, COFFRE, DONNEES, j, r)
+        identifiant = isolation._identifiant(DONNEES)
+        return identifiant, isolation.lancer_commande(U, texte, COFFRE, DONNEES, j, r, identifiant)
 
 
 debut = time.monotonic()

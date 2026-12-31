@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, carte_tache, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, reveil_de_commande, sous_agents, versions as module_versions, vault
+from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, carte_tache, chantiers, commandes_gardees, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, reveil_de_commande, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -1294,6 +1294,7 @@ class SessionsMixin:
         # qu'ici : après la garde, quand quelque chose a vraiment été arrêté.
         with self.deps.reveils.verrou:
             self.deps.reveils.arrets[id_session] = time.monotonic()
+        commandes_gardees.taire(self.deps.config.dossier_donnees, id_session)
         self._personne_a_agi(id_session)  # la personne a repris la main
         for entree in entrees:
             entree["arret"].set()
@@ -1416,7 +1417,7 @@ class SessionsMixin:
                 arret = self.deps.reveils.arrets.get(id_session)
                 consecutifs = self.deps.reveils.consecutifs.get(id_session, 0)
                 tranchee = carte in self.deps.reveils.decidees.get(id_session, ())
-            if arret is not None and arret > float(etat.get("_posee_le") or 0.0):
+            if etat.get("_muette") or (arret is not None and arret > float(etat.get("_posee_le") or 0.0)):
                 raison = "vous avez arrêté cette conversation après la proposition"
                 break
             # Le plafond ne compte que les cartes que personne n'a tranchées : la
@@ -1457,6 +1458,8 @@ class SessionsMixin:
                     if not tranchee:
                         with self.deps.reveils.verrou:
                             self.deps.reveils.consecutifs[id_session] = consecutifs + 1
+                    if etat.get("_remis"):
+                        etat["_remis"]()
                     self._executer_tour(session, tour, agent, session.fournisseur,
                                         session.modele, True, session.modele_outil)
                     return

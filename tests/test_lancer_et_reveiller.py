@@ -56,6 +56,7 @@ for nom in ("assistant", "visionnaire"):
         f.write(f"---\nname: {nom}\ndescription: un agent\nread_only: false\n---\n\nBonjour.\n")
 lancer, arreter, UNITES = faux_systemd.poser(T)
 longues.SYSTEMD_RUN, longues.SYSTEMCTL, longues.DOSSIER = [lancer], [arreter], f"{T}/journaux"
+longues.SYSTEMCTL_ISOLE = [arreter]
 
 avant = dict(os.environ)
 os.environ.update({"OBSIA_UI_TOKEN": "jeton", "OBSIA_VAULT_PATH": COFFRE, "OBSIA_UI_HOST": "127.0.0.1",
@@ -226,7 +227,7 @@ for geste in ("suppression", "reinitialisation"):
 s, tour = ouvrir("confiance")
 confier(s, "sleep 60")
 relue = module_session.Session.depuis_dict(json.loads(json.dumps(s.vers_dict())))
-verifier("après un redémarrage, la carte ne promet plus rien",
+verifier("après un redémarrage, une carte sans réponse ne promet plus rien",
          relue.tours[0].commandes_longues[0]["statut"] == "interrompue" and "redémarré"
          in relue.tours[0].commandes_longues[0]["raison"])
 poster(f"/sessions/{s.id}/commande-longue/{cartes(s)[0]['id']}", {"accorde": False})
@@ -234,7 +235,7 @@ poster(f"/sessions/{s.id}/commande-longue/{cartes(s)[0]['id']}", {"accorde": Fal
 # ---------------------------------------------------------------- 5. les régimes
 rendus = []
 garde = harnais.preparer
-harnais.preparer = lambda contexte, texte: harnais.CommandePreparee(
+harnais.preparer = lambda contexte, texte, durable: harnais.CommandePreparee(
     ["/usr/bin/env", "MUR=pose"], {"PATH": "/usr/bin:/bin"}, texte, lambda: rendus.append(contexte.identite_relais))
 s, tour = ouvrir(fournisseur="openai_compat")
 confier(s, "echo mur=$MUR; pwd")
@@ -254,10 +255,9 @@ isolation.utilisateur_de = lambda agent: "obsia-notes"
 isolation.exiger = lambda *a: None
 
 
-def isolee(utilisateur, texte, dossier, donnees, journal, resultat):
+def isolee(utilisateur, texte, dossier, donnees, journal, resultat, identifiant):
     appels.append((utilisateur, texte, dossier))
-    return isolation._identifiant(donnees), longues._lancer_ici(isolation._identifiant(donnees), texte, dossier,
-                                                               {"PATH": "/usr/bin:/bin"}, [], journal, resultat)
+    return longues._lancer_ici(identifiant, texte, dossier, {"PATH": "/usr/bin:/bin"}, [], journal, resultat)
 
 
 isolation.lancer_commande = isolee

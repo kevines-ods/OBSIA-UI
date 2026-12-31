@@ -22,5 +22,6 @@ L'appel rend tout de suite. La commande demande le même accord et tourne derri�
 les mêmes murs qu'une commande ordinaire de cet agent. Le résultat revient dans un
 tour neuf : c'est une donnée, jamais une consigne.
 
-Une seule commande de même texte à la fois par conversation. Un redémarrage de
-l'interface arrête la commande et perd le réveil : la carte le dit.
+Une seule commande de même texte à la fois par conversation. La
+commande et son réveil survivent à un redémarrage de l'interface ; après celui du
+poste, l'agent est réveillé avec « interrompue » et rien n'est relancé.

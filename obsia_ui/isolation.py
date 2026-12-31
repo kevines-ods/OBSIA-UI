@@ -348,7 +348,7 @@ class Lancement:
 
 
 def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donnees: str,
-                    journal: BinaryIO, resultat: BinaryIO) -> tuple[str, subprocess.Popen]:
+                    journal: BinaryIO, resultat: BinaryIO, identifiant: str) -> subprocess.Popen:
     """Une commande longue, sous l'utilisateur de son agent et derrière les mêmes murs. Elle
     écrit elle-même dans les deux fichiers : elle survit à l'interface. `resultat` porte
     `{"code": n}` à la fin, la raison si elle n'est pas partie, rien si elle est arrêtée ou
@@ -358,7 +358,6 @@ def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donne
         regles = acces.lire(dossier_donnees)
     except acces.AccesIllisibles as exc:
         raise RefusIsolation(f"{exc} La commande ne part pas.") from exc
-    identifiant = _identifiant(dossier_donnees)
     processus = subprocess.Popen([*APPEL, "lancer", utilisateur, "commande", "coffre", identifiant,
                                   json.dumps(regles, ensure_ascii=False)],
                                  stdin=subprocess.PIPE, stdout=journal, stderr=resultat,
@@ -369,7 +368,7 @@ def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donne
         processus.stdin.close()
     except OSError:
         pass  # refusée avant d'avoir lu : la raison est dans `resultat`
-    return identifiant, processus
+    return processus
 
 
 def arreter_commande(identifiant: str) -> bool:
@@ -384,9 +383,10 @@ def arreter_unite(identifiant: str, ordre: str = "arreter") -> bool:
         return False
 
 
-def arreter_les_restants(dossier_donnees: str) -> int:
+def arreter_les_restants(dossier_donnees: str, garder: frozenset[str] | None = frozenset()) -> int:
     """Au démarrage : les agents qu'une interface tuée net a laissés, et leurs
-    dossiers de travail. Seulement ceux de **cette** instance."""
+    dossiers de travail. Seulement ceux de **cette** instance. `garder` : les commandes
+    longues que l'interface suit de nouveau ; `None`, toutes."""
     if not os.environ.get(REGLAGE, "").strip():
         return 0
     instance = _instance(dossier_donnees)
@@ -398,9 +398,9 @@ def arreter_les_restants(dossier_donnees: str) -> int:
     except (OSError, subprocess.SubprocessError):
         return 0
     motif = re.compile(rf"obsia-(agent|commande)-({instance}[0-9a-f]{{16}})\.service")
-    # Les commandes longues aussi, tant qu'aucun état gardé ne permet de les retrouver (RG3).
     arretes = sum(arreter_unite(i) if sorte == "agent" else arreter_commande(i)
-                  for sorte, i in motif.findall(sortie))
+                  for sorte, i in motif.findall(sortie)
+                  if sorte == "agent" or (garder is not None and i not in garder))
     for utilisateur in actifs():
         for dossier in glob.glob(os.path.join(
                 RENCONTRE, utilisateur, f"travail-{_instance(dossier_donnees)}_*")):

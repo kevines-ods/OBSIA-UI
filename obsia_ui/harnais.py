@@ -436,7 +436,7 @@ def _tuer(processus: subprocess.Popen) -> None:
 
 
 def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
-                socket_relais: str = "", murs: "acces.Murs | None" = None) -> list[str]:
+                socket_relais: str = "", murs: "acces.Murs | None" = None, durable: bool = False) -> list[str]:
     """Le bac d'une commande du harnais (revue #212, contrat §4) :
 
     - `/proc` isolé (`--unshare-pid`) : le service, son environnement — et
@@ -486,9 +486,11 @@ def argv_du_bac(bwrap: str, dossier: str, maison: str, lectures=(),
         # Après le tmpfs de /run : la socket y vit, le masque la cacherait.
         # Le dossier des sockets masqué d'abord : hors de /run (XDG ailleurs),
         # la principale et les autres ponts seraient visibles (PR #284, C3).
-        masque = module_relais.masque_des_sockets(socket_relais)
+        # `durable` : le dossier de la prise (`relais.poser_prise`), pas la socket.
+        monte = os.path.dirname(socket_relais) if durable else socket_relais
+        masque = module_relais.masque_des_sockets(monte)
         argv += ["--unshare-net"] + (["--tmpfs", masque] if masque else []) + [
-            "--ro-bind", socket_relais, socket_relais]
+            "--ro-bind", monte, monte]
     argv += ["--bind", dossier, dossier]
     if murs is not None:
         argv += murs.resserrer([dossier]) + murs.cacher([murs.coffre])
@@ -539,11 +541,30 @@ class CommandePreparee:
     env: dict
     commande: str
     liberer: Callable[[], None]
+    #: Le pont de son bac, à rouvrir si l'interface redémarre pendant qu'elle tourne.
+    pont: str = ""
 
 
-def preparer(contexte: ContexteTerminal, commande: str) -> "CommandePreparee | str":
+def rouvrir_la_prise(socket_principale: str, pont: str, identite: str, identifiant: str) -> Callable[[], None]:
+    """Après un redémarrage : rend son réseau à une commande restée dans son bac, sur le même
+    pont et la même identité. Rend de quoi libérer, comme `preparer`."""
+    if pont == module_ssh_admin.PONT:
+        module_ssh_admin.agent()  # c'est lui qui déclare la liste de ce pont
+    socket_pont = module_relais.socket_du_pont(socket_principale, pont, identite=identite)
+    if socket_pont:
+        module_relais.poser_prise(socket_pont, identifiant)
+
+    def liberer() -> None:
+        module_relais.retirer_prise(module_relais.chemin_du_pont(socket_principale, pont, identite), identifiant)
+        if socket_pont:
+            module_relais.liberer_pont(socket_principale, pont, identite)
+    return liberer
+
+
+def preparer(contexte: ContexteTerminal, commande: str, durable: str = "") -> "CommandePreparee | str":
     """Les murs, l'environnement et le texte d'une commande accordée ; ou ce qu'on dit
-    au modèle quand elle ne peut pas partir. Fail-closed partout."""
+    au modèle quand elle ne peut pas partir. Fail-closed partout. `durable` : l'identifiant
+    d'une commande longue, dont le bac doit retrouver le réseau après un redémarrage."""
     try:  # relus après la question
         murs = contexte.murs() if contexte.murs else None
     except acces.AccesIllisibles as exc:
@@ -578,9 +599,12 @@ def preparer(contexte: ContexteTerminal, commande: str) -> "CommandePreparee | s
                 "aucune commande ne se lance.")
 
     def liberer() -> None:
+        if durable:
+            module_relais.retirer_prise(socket_pont, durable)
         module_relais.liberer_pont(contexte.socket_relais, pont_tenu, contexte.identite_relais)
 
     try:  # un accès distant qui casse rend sa place aussi (relecture de #292)
+        prise = module_relais.poser_prise(socket_pont, durable) if durable else socket_pont
         env.update(ENV_PROXY)
         murs_admin = admin.montages(env.get("HOME", "")) if admin else []
         if admin:
@@ -588,12 +612,12 @@ def preparer(contexte: ContexteTerminal, commande: str) -> "CommandePreparee | s
             env["SSH_AUTH_SOCK"] = admin.socket
         return CommandePreparee(
             argv_du_bac(bwrap, contexte.dossier, env.get("HOME", ""), contexte.zones,
-                        socket_relais=socket_pont, murs=murs) + murs_admin
-            + argv_du_transfereur(socket_pont, "harnais"),
+                        socket_relais=prise, murs=murs, durable=bool(durable)) + murs_admin
+            + argv_du_transfereur(prise, "harnais"),
             env,
             # Un `grep -r` de la liste blanche saute cachés et clés (2026-11-20).
             _ATTENDRE_TRANSFEREUR + niveaux.exclusions_du_grep(commande, contexte.zones),
-            liberer)
+            liberer, pont_tenu)
     except BaseException:
         liberer()
         raise
