@@ -2336,6 +2336,18 @@ Origine : analyse de l'écosystème du 2026-12-22 ; le déployeur ne lisait pas 
 
 *Hors périmètre* : prévenir par notification d'une CI rouge sur `main`.
 
+## Tranche « un lien garde son code » (2026-12-30)
+
+Origine : analyse de l'écosystème du 2026-12-22 ; un lien dont le libellé porte du code
+affichait « 0 ».
+
+- [x] Code, emphase et caractère échappé restent dans le libellé et dans l'adresse d'un
+  lien — `test_reponse_markdown`, rouge sur l'ancien rendu.
+- [x] Du code placé dans l'adresse ne sort pas de l'attribut — même suite, rouge sur une
+  restauration naïve des réserves.
+- [x] Une adresse entre chevrons se lit telle quelle, même si elle contient un lien ou du
+  code — même suite.
+
 ## Tranche « une liste permise de variables pour les agents » (2026-12-25)
 
 Origine : analyse de l'écosystème du 2026-12-22 ; un agent ACP recevait tout
