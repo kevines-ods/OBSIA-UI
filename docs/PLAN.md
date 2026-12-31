@@ -2993,3 +2993,8 @@ la retirer plutôt que de l'intégrer.
   échéance, repart pour six heures au retour. *Limites* : un avis de silence qui ne peut pas
   être remis (conversation arrêtée, plafond de réveils consécutifs) ne se dit qu'au journal
   du service et sur la carte ; interface arrêtée, rien n'arrête la commande avant son retour.
+- 2026-12-31 · Modèle muet · un modèle appelé directement qui ferme son flux sans
+  texte laissait le fil vide, sans erreur ni avis ; un avis le dit désormais, avec
+  ou sans outils, et le tour n'est pas marqué en erreur · `test_harnais_session`,
+  vu rouge puis vert, et `test_arreter` (un tour arrêté n'est pas dit muet).
+  Limite : un agent en ligne de commande (pont ACP) muet n'est pas couvert.

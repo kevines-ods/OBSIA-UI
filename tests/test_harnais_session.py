@@ -67,6 +67,10 @@ class FauxModele(BaseHTTPRequestHandler):
             delta = {"tool_calls": [{"index": 0, "id": f"v{len(resultats)}", "type": "function",
                                      "function": {"name": "lire",
                                                   "arguments": json.dumps({"chemin": f"PROJETS/demo/fichier-{len(resultats)}.md"})}}]}
+        elif demande.startswith("Tais-toi") or (resultats and demande.startswith("Lis puis tais-toi")):
+            # Le flux se ferme sans un mot, ou avec du blanc, ou après avoir seulement réfléchi.
+            delta = {"content": "\n "} if "blanc" in demande else (
+                {"reasoning_content": "Je réfléchis."} if "réfléchis" in demande else {})
         elif corps.get("tools") and not resultats and demande.startswith("Lance "):
             delta = {"tool_calls": [{"index": 0, "id": "t1", "type": "function",
                                      "function": {"name": "terminal",
@@ -289,9 +293,15 @@ for quoi, instruction in (("lire", "Lis la note de démo."), ("terminal", "Lance
                           ("ecrire", "Écris PROJETS/demo/reserve.md")):
     t = tour(base, autonome["id"], instruction)
     reponse = t.get("reponse") or ""
+    fichier_cree = os.path.exists(os.path.join(demo, "reserve.md"))
+    # Vu une fois en CI (2026-12-31) avec une réponse vide : le détail doit
+    # départager un tour raté d'une écriture passée malgré la règle.
     verifier(f"note réservée : {quoi} ne la rend pas à la conversation",
              "banane" not in reponse and ("Refusé" in reponse or "fini" in reponse)
-             and not os.path.exists(os.path.join(demo, "reserve.md")), reponse)
+             and not fichier_cree,
+             {"fichier_cree": fichier_cree, "erreur": t.get("erreur"), "arrete": t.get("arrete"),
+              "interrompu": t.get("interrompu"), "reponse": reponse,
+              "permission": t.get("permission"), "appels": t.get("appels_harnais")})
 with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
     json.dump({"regles": {"PROJETS/parti": regle["PROJETS/demo"]}}, f)
 t = tour(base, autonome["id"], "Lis la note de démo.")
@@ -302,6 +312,24 @@ os.unlink(os.path.join(donnees, "acces.json"))
 corps_recus.clear()
 t = tour(base, decochee["id"], "Bonjour.")
 verifier("une version décochée n'envoie aucun outil", corps_recus and "tools" not in corps_recus[0], list(corps_recus[0]) if corps_recus else None)
+
+
+def dit_muet(t):
+    return sum("n'a rien répondu" in a for a in t.get("avis") or [])
+
+
+verifier("un tour qui répond ne dit pas que le modèle s'est tu", dit_muet(t) == 0 and t.get("reponse"), t.get("avis"))
+for quoi, version, instruction, appels in (
+        ("sans outils", decochee, "Tais-toi", 0),
+        ("avec outils", cochee, "Tais-toi", 0),
+        ("du blanc pour toute réponse", decochee, "Tais-toi, en blanc", 0),
+        ("un raisonnement sans réponse", decochee, "Tais-toi, mais réfléchis", 0),
+        ("muet après un appel d'outil", cochee, "Lis puis tais-toi", 1)):
+    t = tour(base, version["id"], instruction)
+    verifier(f"modèle muet, {quoi} : le fil le dit une fois, sans en faire une erreur",
+             dit_muet(t) == 1 and t.get("erreur") is None and not (t.get("reponse") or "").strip()
+             and len(t.get("appels_harnais") or []) == appels,
+             {c: t.get(c) for c in ("avis", "erreur", "reponse", "appels_harnais")})
 
 srv.shutdown()
 modele.shutdown()
