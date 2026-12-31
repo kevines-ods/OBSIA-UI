@@ -19,10 +19,35 @@ import json
 import re
 
 _MOTIF_DELEGATION = re.compile(r"```delegation\s*\n(.*?)\n```", re.DOTALL)
+#: L'ouverture seule, en début de ligne : une demande coupée ou mal refermée.
+_MOTIF_OUVERTURE = re.compile(r"^[ \t]*```delegation[ \t]*$", re.MULTILINE)
 
 _CLES_REQUISES = ("agent", "fournisseur", "modele", "instruction")
 # `compte_rendu_attendu` (tranche 4b-a) est facultatif : hors des clés requises,
 # un bloc à quatre clés reste une délégation valide.
+
+
+def _lire(texte: str) -> tuple[str, dict | None, str]:
+    """Le texte sans le bloc, la délégation décrite, et ce qui la rend
+    inutilisable ("" si elle est bonne ou s'il n'y a pas de bloc)."""
+    correspondance = _MOTIF_DELEGATION.search(texte)
+    if not correspondance:
+        # Le texte reste entier : on ne sait pas où la demande s'arrête.
+        return texte, None, "son bloc n'est pas refermé" if _MOTIF_OUVERTURE.search(texte) else ""
+
+    texte_nettoye = (texte[: correspondance.start()] + texte[correspondance.end() :]).strip()
+    try:
+        delegation = json.loads(correspondance.group(1))
+    except json.JSONDecodeError:
+        return texte_nettoye, None, "son JSON est illisible"
+
+    if not isinstance(delegation, dict):
+        return texte_nettoye, None, "un objet JSON était attendu"
+    manquantes = [cle for cle in _CLES_REQUISES if cle not in delegation]
+    if manquantes:
+        return texte_nettoye, None, "il manque " + ", ".join(f"« {cle} »" for cle in manquantes)
+
+    return texte_nettoye, delegation, ""
 
 
 def extraire_delegation(texte: str) -> tuple[str, dict | None]:
@@ -30,17 +55,12 @@ def extraire_delegation(texte: str) -> tuple[str, dict | None]:
     décrite (ou None si le bloc est absent ou incomplet — une délégation mal
     formée n'est pas une délégation).
     """
-    correspondance = _MOTIF_DELEGATION.search(texte)
-    if not correspondance:
-        return texte, None
-
-    texte_nettoye = (texte[: correspondance.start()] + texte[correspondance.end() :]).strip()
-    try:
-        delegation = json.loads(correspondance.group(1))
-    except json.JSONDecodeError:
-        return texte_nettoye, None
-
-    if not isinstance(delegation, dict) or any(cle not in delegation for cle in _CLES_REQUISES):
-        return texte_nettoye, None
-
+    texte_nettoye, delegation, _ = _lire(texte)
     return texte_nettoye, delegation
+
+
+def avis_de_defaut(texte: str) -> str:
+    """Ce que le fil dit d'un bloc qui n'est pas suivi, ou "" : sans cet
+    avis, la personne croirait la tâche confiée."""
+    defaut = _lire(texte)[2]
+    return f"Demande de délégation mal écrite : elle n'est pas partie ({defaut})." if defaut else ""

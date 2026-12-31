@@ -41,6 +41,11 @@ def _sequence_avec_delegation(agent: str, fournisseur: str, modele: str, instruc
     ]
 
 
+def _sequence_delegation_brute(contenu: str):
+    """Un bloc de délégation seul dans la réponse, avec ce contenu tel quel."""
+    return [{"choices": [{"delta": {"content": f"```delegation\n{contenu}\n```"}}]}]
+
+
 # Le nom du modèle choisit le scénario rejoué ; un modèle inconnu rejoue
 # SEQUENCE. Les délégations visent un agent ACP : c'est lui qui demande, et
 # c'est sa propre zone qui est vérifiée (tests/fake_agent_acp.py).
@@ -56,6 +61,18 @@ SCENARIOS = {
     "test-model-delegation-boucle": lambda: _sequence_avec_delegation(
         "assistant", "acp", "opencode", "sous-tâche qui boucle"
     ),
+    # 2026-12-31 : un bloc de délégation que l'interface ne peut pas lire.
+    "test-model-delegation-illisible": lambda: _sequence_delegation_brute('{"agent": "aide",'),
+    "test-model-delegation-incomplete": lambda: _sequence_delegation_brute(
+        '{"agent": "aide", "instruction": "sous-tâche"}'),
+    "test-model-delegation-pas-un-objet": lambda: _sequence_delegation_brute('["aide"]'),
+    # Coupée avant sa fin, et refermée sur la ligne du JSON : le bloc n'est pas reconnu.
+    "test-model-delegation-coupee": lambda: [
+        {"choices": [{"delta": {"content": '```delegation\n{"agent": "aide", "instr'}}]}],
+    "test-model-delegation-collee": lambda: [
+        {"choices": [{"delta": {"content": '```delegation\n{"agent": "aide"}```'}}]}],
+    "test-model-delegation-citee": lambda: [
+        {"choices": [{"delta": {"content": "Le bloc s'ouvre par ```delegation, puis du JSON."}}]}],
     "test-model-delegation-agent-inconnu": lambda: _sequence_avec_delegation(
         "fantome", "openai_compat", "peu-importe", "sous-tâche vers un agent qui n'existe pas"
     ),
