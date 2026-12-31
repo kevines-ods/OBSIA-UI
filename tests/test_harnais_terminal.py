@@ -19,6 +19,8 @@ Ce que cette suite prouve, pour l'outil « terminal » :
 """
 import json
 import os
+import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -163,10 +165,52 @@ verifier("autonome : accordée, modèle en ligne ou local (2026-12-27)",
 r = lancer("echo INTERFACES $(cut -d: -f1 /proc/net/dev | tail -n +3 | tr -d ' ') FIN")
 interfaces = r.split("INTERFACES", 1)[-1].split("FIN", 1)[0].split()
 verifier("réseau coupé : il ne reste que lo dans le bac", interfaces == ["lo"], r)
-r = lancer("echo SOCKETS $(find /run /var/run -type s 2>/dev/null | sort -u) FIN")
+# `[ -S ]`, pas `find -type s` : une socket remontée seule par le bac est posée
+# sur un fichier vide, et `find` se fie à ce type-là — il ne la voit pas (mesuré).
+SOCKETS_DE_RUN = ("echo SOCKETS $(find /run ! -type d 2>/dev/null"
+                  " | while read -r f; do [ -S \"$f\" ] && echo \"$f\"; done | sort -u) FIN")
+r = lancer(SOCKETS_DE_RUN)
 sockets = r.split("SOCKETS", 1)[-1].split("FIN", 1)[0].split()
-verifier("aucune socket de l'hôte sous /run, sauf celle du relais (tailscaled, resolved, D-Bus)",
-         all(s == le_relais.chemin for s in sockets), r)
+# Le relais de l'épreuve vit sous /run quand rien ne détourne XDG_RUNTIME_DIR :
+# le bac n'en voit que la socket de son pont, jamais la principale.
+verifier("aucune socket de l'hôte sous /run, sauf celle du pont (tailscaled, resolved, D-Bus)",
+         "FIN" in r and len(sockets) <= 1
+         and all(s.startswith(os.path.join(os.path.dirname(le_relais.chemin), "pont-")) for s in sockets), r)
+# En service, la socket du relais vit sous /run/user/<uid>/obsia-bac/, que les
+# masques du bac recouvrent ; le relais de l'épreuve est ailleurs et ne le
+# verrait pas. Un relais posé là, au chemin de service, prouve que la socket de
+# son pont est remontée **après** les masques. Deux sockets témoins, l'une dans
+# son dossier de session, l'autre à côté, prouvent qu'elle est la seule.
+run_user = f"/run/user/{os.getuid()}"
+if os.path.isdir(run_user) and os.access(run_user, os.W_OK):
+    session_run = tempfile.mkdtemp(prefix="obsia-essai-", dir=run_user)
+    a_cote = tempfile.mkdtemp(prefix="obsia-essai-", dir=run_user)
+    donnees_run = os.path.join(DONNEES, "run")
+    relais_run = relais.Relais(donnees_run, chemin=os.path.join(
+        session_run, "obsia-bac", relais.empreinte(donnees_run), "relais.sock"))
+    temoins = []
+    try:
+        for ou in (session_run, a_cote):
+            temoins.append(socket.socket(socket.AF_UNIX))
+            temoins[-1].bind(os.path.join(ou, "temoin.sock"))
+        relais_run.demarrer()
+        r = lancer(SOCKETS_DE_RUN + "; python3 -c \"import socket; s=socket.create_connection(('127.0.0.1',3128));"
+                   " s.sendall(b'CONNECT exemple.invalid:443 HTTP/1.1\\r\\n\\r\\n'); print(s.makefile().readline())\"",
+                   socket_relais=relais_run.chemin)
+    finally:
+        relais_run.arreter()
+        for t in temoins:
+            t.close()
+        shutil.rmtree(session_run, ignore_errors=True)
+        shutil.rmtree(a_cote, ignore_errors=True)
+    vues = r.split("SOCKETS", 1)[-1].split("FIN", 1)[0].split()
+    verifier("relais sous /run/user : joignable après le masque", "403" in r, r)
+    verifier("… et sa socket de pont est la seule visible sous /run",
+             len(vues) == 1 and os.path.dirname(vues[0]) == os.path.dirname(relais_run.chemin)
+             and os.path.basename(vues[0]).startswith("pont-"), vues)
+else:
+    print(f"[-- ] non mesuré : {run_user} absent ou non inscriptible")
+    verifier("en CI, le relais sous /run/user est toujours éprouvé", os.environ.get("CI") != "true", run_user)
 r = lancer("env | grep -i '^https_proxy=' | sort")
 verifier("le proxy du transféreur est posé", "http://127.0.0.1:3128" in r, r)
 r = lancer("(exec 3<>/dev/tcp/1.1.1.1/443) 2>&1 && echo JOINT || echo COUPE")
