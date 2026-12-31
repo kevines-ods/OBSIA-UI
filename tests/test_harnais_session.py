@@ -289,9 +289,15 @@ for quoi, instruction in (("lire", "Lis la note de démo."), ("terminal", "Lance
                           ("ecrire", "Écris PROJETS/demo/reserve.md")):
     t = tour(base, autonome["id"], instruction)
     reponse = t.get("reponse") or ""
+    fichier_cree = os.path.exists(os.path.join(demo, "reserve.md"))
+    # Vu une fois en CI (2026-12-31) avec une réponse vide : le détail doit
+    # départager un tour raté d'une écriture passée malgré la règle.
     verifier(f"note réservée : {quoi} ne la rend pas à la conversation",
              "banane" not in reponse and ("Refusé" in reponse or "fini" in reponse)
-             and not os.path.exists(os.path.join(demo, "reserve.md")), reponse)
+             and not fichier_cree,
+             {"fichier_cree": fichier_cree, "erreur": t.get("erreur"), "arrete": t.get("arrete"),
+              "interrompu": t.get("interrompu"), "reponse": reponse,
+              "permission": t.get("permission"), "appels": t.get("appels_harnais")})
 with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
     json.dump({"regles": {"PROJETS/parti": regle["PROJETS/demo"]}}, f)
 t = tour(base, autonome["id"], "Lis la note de démo.")
