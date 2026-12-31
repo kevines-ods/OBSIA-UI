@@ -1,0 +1,7 @@
+# Toute pull request demande l'approbation de ce compte, et d'aucun autre.
+#
+# Une seule règle, pour tout le dépôt : pour GitHub, la DERNIÈRE ligne qui
+# correspond l'emporte, donc une ligne ajoutée plus bas affaiblirait celle-ci.
+# Le fichier n'agit qu'une fois « Require review from Code Owners » activé
+# dans la règle de `main`, sur GitHub.
+* @kevines-ods
