@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import glob
 import json
+import math
 import os
 import re
 import stat
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import isolation, masquage
@@ -33,6 +35,11 @@ FIN_MAX = 8_000
 #: Un journal plus gros remplirait le disque : la commande s'arrête.
 JOURNAL_MAX = 512 * 1024 * 1024
 DELAI_ARRET = 20.0
+#: Sans une ligne de plus au journal pendant ce temps, l'agent est prévenu ; elle continue (US-140).
+SILENCE = 1800.0
+#: Les deux signaux d'`attendre`. Le second est aussi la raison de l'arrêt.
+MUETTE = "muette"
+ECHEANCE = "elle n'avait pas fini dans le délai prévu"
 #: Au-delà, systemd ne répond plus : on ne sait plus rien de la commande.
 DELAI_MUET = 60.0
 #: Une commande retrouvée n'a plus de processus à suivre : chaque pas interroge systemd.
@@ -55,6 +62,13 @@ class CommandeLongue:
     arret: str = ""
     #: Depuis quand systemd ne répond plus ; 0 s'il répond.
     muet_depuis: float = 0.0
+    #: Quand l'arrêter, à l'horloge monotone : changer l'heure du poste n'y fait rien, et elle
+    #: est la même pour l'interface suivante, jusqu'au redémarrage du poste.
+    limite: float = math.inf
+    #: Sa dernière sortie connue, à la même horloge ; 0 : le début de l'attente.
+    derniere_sortie: float = 0.0
+    #: L'agent a déjà été prévenu de son silence.
+    signalee: bool = False
 
     @property
     def journal(self) -> str:
@@ -203,14 +217,49 @@ def arreter_les_restantes(dossier_donnees: str, garder: frozenset[str] = frozens
     return arretees
 
 
-def attendre(commande: CommandeLongue, pas: float = 1.0) -> dict:
-    """Attend la fin, puis rend l'issue. Un journal sans fin arrête la commande, et l'arrêt
-    se retente tant qu'il n'a pas abouti : sinon le disque se remplirait."""
+def attendre(commande: CommandeLongue, pas: float = 1.0, signaler: Callable[[str], None] = lambda _: None) -> dict:
+    """Attend la fin, puis rend l'issue. Un journal sans fin ou l'échéance arrêtent la
+    commande, et l'arrêt se retente tant qu'il n'a pas abouti. `signaler` reçoit `MUETTE`,
+    une fois au plus, et `ECHEANCE`, avant l'arrêt."""
+    def dire(signal: str) -> None:
+        try:
+            signaler(signal)
+        except Exception as exc:  # noqa: BLE001 — la commande tourne : son suivi ne se perd pas pour un avis
+            print(f"commandes longues : signal « {signal} » non transmis ({type(exc).__name__})", file=sys.stderr)
+
+    taille = _taille(commande)
+    commande.derniere_sortie = commande.derniere_sortie or time.monotonic()
     while not terminee(commande):
-        if os.path.exists(commande.journal) and os.path.getsize(commande.journal) > JOURNAL_MAX:
+        avant, taille, maintenant = taille, _taille(commande), time.monotonic()
+        if taille != avant:
+            commande.derniere_sortie = maintenant
+        if taille > JOURNAL_MAX:
             arreter(commande, f"journal de plus de {JOURNAL_MAX // 1024 // 1024} Mo")
+        elif maintenant >= commande.limite:
+            if not commande.arret:
+                dire(ECHEANCE)
+            arreter(commande, ECHEANCE)
+        elif not commande.signalee and maintenant - commande.derniere_sortie >= SILENCE:
+            commande.signalee = True
+            dire(MUETTE)
         time.sleep(pas)
     return issue(commande)
+
+
+def _taille(commande: CommandeLongue) -> int:
+    try:
+        return os.path.getsize(commande.journal)
+    except OSError:
+        return 0
+
+
+def silence_avant_reprise(commande: CommandeLongue) -> float:
+    """Depuis combien de secondes le journal n'a pas bougé, pour une commande retrouvée :
+    l'interface n'était pas là pour le voir."""
+    try:
+        return max(0.0, time.time() - os.path.getmtime(commande.journal))
+    except OSError:
+        return 0.0
 
 
 def _resultat(commande: CommandeLongue) -> str:
@@ -234,13 +283,13 @@ def _code(brut: str) -> int | None:
 
 def issue(commande: CommandeLongue) -> dict:
     """`{etat, code, raison, fin}`. `finie` : elle a rendu son code, même si l'arrêt venait
-    d'être demandé ; `arretee` ; `non_partie` ; `interrompue` : tuée, personne ne l'a voulu."""
+    d'être demandé ; `arretee` ; `echeance` ; `non_partie` ; `interrompue` : tuée, personne ne l'a voulu."""
     brut = _resultat(commande)
     code = _code(brut)
     if code is not None:
         etat, raison = "finie", ""
     elif commande.arret:
-        etat, raison = "arretee", commande.arret
+        etat, raison = "echeance" if commande.arret == ECHEANCE else "arretee", commande.arret
     elif brut.strip():
         etat, raison = "non_partie", masquage.masquer(brut.strip()[-500:])[0]
     else:

@@ -2980,3 +2980,14 @@ la retirer plutôt que de l'intégrer.
   12 s, et suit aussitôt un envoi ou un refus ; aucune à zéro ni orchestration
   éteinte. Choix de l'utilisateur : pas de notification au téléphone pour commencer ·
   cas dans `test_configuration_projet_page.py` et `test_messages_orchestrateur.py`.
+- 2026-12-31 · RG4, silence, échéance, plafond. L'agent peut demander `echeance_heures` (6 par
+  défaut, 24 au plus, sinon refus nommé) ; la carte le dit avant l'accord. Échéance et
+  silence se comptent à l'horloge monotone : changer l'heure du poste n'y fait rien. Ils
+  courent pendant une coupure de l'interface ; une échéance passée entre-temps arrête la
+  commande au retour. L'avis de silence est un tour marqué `silence`, distinct du résultat :
+  sans cela, un redémarrage après l'avis aurait pris la commande pour réglée et l'aurait
+  arrêtée. Finie avant que l'avis soit remis, seul le résultat arrive. Une carte sans
+  réponse compte parmi les trois réveils armés. *Choix* : un état d'avant RG4, sans
+  échéance, repart pour six heures au retour. *Limites* : un avis de silence qui ne peut pas
+  être remis (conversation arrêtée, plafond de réveils consécutifs) ne se dit qu'au journal
+  du service et sur la carte ; interface arrêtée, rien n'arrête la commande avant son retour.

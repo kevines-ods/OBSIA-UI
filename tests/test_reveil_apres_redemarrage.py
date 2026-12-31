@@ -8,7 +8,8 @@ Doublures : `systemd-run`, `systemctl`, et le tour de réveil, noté sans appele
   2. ce qui ne repart pas : réveil déjà remis, poste redémarré, conversation disparue ou arrêtée ;
   3. « Arrêter » et l'effacement après le retour ;
   4. un état illisible, une autre interface, une unité sans état ;
-  5. le réseau du bac : la socket recréée se retrouve au même endroit.
+  5. l'échéance et le silence (RG4) courent pendant la coupure ;
+  6. le réseau du bac : la socket recréée se retrouve au même endroit.
 
 Usage : python3 tests/test_reveil_apres_redemarrage.py
 """
@@ -126,7 +127,7 @@ def poster(chemin, corps, jeton="jeton"):
     return r.status, json.loads(brut) if brut else {}
 
 
-def confier(commande, fournisseur="acp", finir=True, version=""):
+def confier(commande, fournisseur="acp", finir=True, version="", **autres):
     """Une conversation dont l'agent confie `commande` et finit son tour ; rend son identifiant."""
     m = srv.dependances.magasin
     s = m.creer("assistant", fournisseur, "claude", version_id=version)
@@ -134,7 +135,7 @@ def confier(commande, fournisseur="acp", finir=True, version=""):
     tour = m.demarrer_tour(s, "lance les tests")
     adresse = "/" + srv.dependances.pupitre.entree_commande_longue(s.id)["url"].split("/", 3)[3]
     poster(adresse, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-        "name": reveil.NOM_FONCTION, "arguments": {"commande": commande, "explication": "un essai"}}}, jeton="")
+        "name": reveil.NOM_FONCTION, "arguments": {"commande": commande, "explication": "un essai", **autres}}}, jeton="")
     if carte(s.id).get("statut") == "a_valider":
         poster(f"/sessions/{s.id}/commande-longue/{carte(s.id)['id']}", {"accorde": True})
 
@@ -285,9 +286,10 @@ verifier("état illisible : le service démarre, et le dit", "illisible" in dit,
 verifier("… la carte aussi, et sa commande ne tourne plus à l'insu de tous", carte(casse)["statut"] == "interrompue"
          and "retrouv" in carte(casse)["raison"] and vivait and attendre(lambda: longues.terminee(perdue)), (vivait, carte(casse)))
 verifier("… sans emporter les autres", attendre(lambda: reveils(saine)) and "code 8" in reveils(saine)[0].instruction)
-for faux in ({"identifiant": "../../etc/passwd"}, {"session": 3}, {"arret": None}):
+for faux in ({"identifiant": "../../etc/passwd"}, {"session": 3}, {"arret": None}, {"limite": "demain"}, {"limite": True},
+             {"limite": float("inf")}, {"limite": 10 ** 400}, {"limite": -1}):
     e = {**{c: "" for c in gardees.CHAMPS}, "carte": "a" * 32, "session": "b" * 32, "tour": "c" * 32, "isolee": False,
-         "muette": False, "identifiant": isolation._identifiant(DONNEES), **faux}
+         "muette": False, "limite": 1.0, "identifiant": isolation._identifiant(DONNEES), **faux}
     with open(os.path.join(DONNEES, gardees.DOSSIER, "a" * 32 + ".json"), "w", encoding="utf-8") as f:
         json.dump(e, f)
     with contextlib.redirect_stderr(io.StringIO()):
@@ -331,7 +333,54 @@ c.processus.wait()
 verifier("client tué, unité vivante : le vrai code, pas « interrompue »", longues.attendre(c, pas=0.05)["code"] == 9)
 longues.oublier(c)
 
-# ------------------------------------------------- 5. le réseau du bac
+# ------------------------------------------------- 5. l'échéance et le silence
+courte = confier("echo a; sleep 60; true f", echeance_heures=2.5 / 3600)
+tuer()
+time.sleep(2.6)
+demarrer()
+verifier("échéance passée pendant la coupure : arrêtée au retour, et dite comme telle", attendre(lambda: reveils(courte))
+         and carte(courte)["statut"] == "echeance" and "échéance" in reveils(courte)[0].instruction, carte(courte))
+echue = confier("sleep 60; true g")
+e = next(x for x in gardees.lire_tout(DONNEES) if x["session"] == echue)
+gardees.marquer(DONNEES, e["carte"], arret=longues.ECHEANCE)
+tuer()
+subprocess.run([arreter, "stop", longues.unite(e["identifiant"])])
+demarrer()
+verifier("coupée pendant l'arrêt à l'échéance : l'échéance reste dite", attendre(lambda: reveils(echue))
+         and carte(echue)["statut"] == "echeance", carte(echue))
+ancienne = confier("sleep 1.5; exit 7")
+chemin = os.path.join(DONNEES, gardees.DOSSIER, carte(ancienne)["id"] + ".json")
+with open(chemin, encoding="utf-8") as f:
+    e = json.load(f)
+tuer()
+del e["limite"]
+with open(chemin, "w", encoding="utf-8") as f:
+    json.dump(e, f)
+demarrer()
+neuf = next((x["limite"] for x in gardees.lire_tout(DONNEES) if x["session"] == ancienne), 0) - time.monotonic()
+verifier("un état d'avant l'échéance en reçoit une, gardée : six heures", 6 * 3600 - 30 < neuf <= 6 * 3600, neuf)
+verifier("… et se reprend quand même", attendre(lambda: reveils(ancienne))
+         and "code 7" in reveils(ancienne)[0].instruction, carte(ancienne))
+garde, longues.SILENCE = longues.SILENCE, 1.0
+muette = confier("echo a; sleep 7; exit 5")
+verifier("muette, l'agent est prévenu", attendre(lambda: reveils(muette)) and reveils(muette)[0].reveil.get("silence"))
+tuer()
+demarrer()
+verifier("cet avis ne passe pas pour le réveil de fin : la commande continue après le retour",
+         time.sleep(0.5) is None and carte(muette)["statut"] == "en_cours", carte(muette))
+verifier("… l'avis ne repart pas, et le vrai code arrive", attendre(lambda: len(reveils(muette)) > 1)
+         and "code 5" in reveils(muette)[1].instruction and len(reveils(muette)) == 2, [t.instruction for t in reveils(muette)])
+longues.SILENCE = 4.0
+muette = confier("sleep 9; exit 5")
+debut = time.monotonic()
+tuer()
+time.sleep(max(0, 4.0 - (time.monotonic() - debut)))
+demarrer()
+verifier("le silence compte la coupure", attendre(lambda: reveils(muette), 2.5) and reveils(muette)[0].reveil.get("silence"), carte(muette))
+longues.SILENCE = garde
+attendre(lambda: len(reveils(muette)) == 2)
+
+# ------------------------------------------------- 6. le réseau du bac
 principal = f"{T}/obsia-bac/essai/relais.sock"
 os.makedirs(os.path.dirname(principal))
 

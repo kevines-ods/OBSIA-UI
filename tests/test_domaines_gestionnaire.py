@@ -120,7 +120,7 @@ DOMAINES = {
     },
     # Réveil général (US-137) : les commandes confiées à l'interface.
     "commandes": {"_post_mcp_commande_longue", "_appel_commande_longue", "_derouler_commande_longue",
-                  "_mener_commande_longue", "_post_commande_longue", "_oublier_commandes_longues",
+                  "_mener_commande_longue", "_signal_de", "_post_commande_longue", "_oublier_commandes_longues",
                   "_conclure_commande_longue", "_reprendre_les_commandes", "_reprendre_une_commande",
                   "_suivre_commande_reprise", "_abandonner_commande", "_prise_de"},
     # T4-2 : la file des demandes déposées sans écran.
@@ -235,7 +235,7 @@ try:
     # → 160 : l'interrupteur de l'orchestration (O4a, 2026-12-28).
     # → 163 : le modèle et le journal de l'orchestrateur (O4b, 2026-12-28).
     # → 164 : les deux accords d'une tâche planifiée proposée (2026-12-29).
-    verifier("les 185 méthodes du gestionnaire sont toutes réparties", len(tout) == 185, len(tout))
+    verifier("les 186 méthodes du gestionnaire sont toutes réparties", len(tout) == 186, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]

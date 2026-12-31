@@ -5,7 +5,7 @@ propre groupe ; la seconde arrête le groupe. Les vrais murs se prouvent sur la 
 
   1. lancer : la main rendue, le code et le journal retrouvés, rien sur la ligne de commande ;
   2. les quatre issues, et ce qui ne passe pas pour un code ;
-  3. l'arrêt, un journal sans fin ;
+  3. l'arrêt, un journal sans fin, l'échéance et le silence (RG4) ;
   4. le dossier des journaux : à nous seuls, et masqué dans le bac.
 
 Usage : python3 tests/test_commandes_longues.py
@@ -144,6 +144,58 @@ c.isolee = True
 longues.arreter(c)
 isolation.arreter_commande = vrai
 verifier("une commande isolée s'arrête par le lanceur", appels and set(appels) == {c.identifiant}, appels)
+
+# RG4 : l'échéance arrête, le silence prévient.
+signaux = []
+c = lancer("echo parti; sleep 60")
+c.limite = time.monotonic() + 0.5
+r = longues.attendre(c, 0.02, signaux.append)
+verifier("à l'échéance, la commande s'arrête, le dit, et garde son journal",
+         (r["etat"], r["fin"]) == ("echeance", "parti\n") and c.processus.poll() is not None, r)
+verifier("… l'appelant l'apprend avant l'arrêt, une fois", signaux == [longues.ECHEANCE], signaux)
+c = lancer("exit 4")
+c.processus.wait()
+c.limite = 0.0
+verifier("finie à l'instant de l'échéance, elle garde son vrai code", longues.attendre(c, pas=0.02)["code"] == 4)
+c = lancer("sleep 60")
+longues.arreter(c)
+c.limite = 0.0
+verifier("arrêtée par la personne, l'échéance n'y change rien", longues.attendre(c, pas=0.02)["etat"] == "arretee")
+gardes = longues.DELAI_ARRET, longues.SYSTEMCTL
+longues.DELAI_ARRET, longues.SYSTEMCTL = 0.3, ["/bin/false"]
+c = lancer("sleep 60")
+c.limite = 0.0
+fil = threading.Thread(target=longues.attendre, args=(c, 0.02), daemon=True)
+fil.start()
+time.sleep(1.0)
+tournait = c.processus.poll() is None
+longues.DELAI_ARRET, longues.SYSTEMCTL = gardes
+fil.join(5)
+verifier("un arrêt raté à l'échéance se retente", tournait and c.processus.poll() is not None)
+longues.arreter(c)
+garde, longues.SILENCE = longues.SILENCE, 0.5
+signaux.clear()
+verifier("muette, elle se signale une seule fois et continue jusqu'à son code",
+         longues.attendre(lancer("sleep 2; exit 3"), 0.02, signaux.append)["code"] == 3 and signaux == [longues.MUETTE], signaux)
+signaux.clear()
+longues.attendre(lancer("for i in 1 2 3 4 5 6 7; do echo $i; sleep 0.2; done"), 0.02, signaux.append)
+verifier("bavarde, elle ne se signale pas", signaux == [], signaux)
+
+
+def signal_casse(_):
+    raise OSError("disque plein")
+
+
+verifier("un signal qui échoue ne fait pas perdre la commande",
+         longues.attendre(lancer("sleep 1; exit 6"), 0.02, signal_casse)["code"] == 6)
+horloge, time.time = time.time, lambda: horloge() + 10 * 86400
+signaux.clear()
+c = lancer("echo a; sleep 0.3; exit 2")
+c.limite = time.monotonic() + 60
+r = longues.attendre(c, 0.02, signaux.append)
+time.time = horloge
+verifier("l'horloge avancée de dix jours n'arrête ni ne signale rien", r["code"] == 2 and signaux == [], (r, signaux))
+longues.SILENCE = garde
 
 c, autre = lancer("sleep 60"), longues.lancer("sleep 60", TRAVAIL, T, ENV)
 while not all(os.path.exists(f"{UNITES}/{longues.unite(x.identifiant)}") for x in (c, autre)):

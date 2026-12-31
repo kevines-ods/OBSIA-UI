@@ -1404,15 +1404,18 @@ class SessionsMixin:
         carte = str(etat.get("id") or "")
         with self.deps.reveils.verrou:
             vues = self.deps.reveils.cartes.setdefault(id_session, set())
-            if carte and carte in vues:
+            vue = etat.get("_vue") or carte  # l'avis de silence d'une commande ne mange pas son réveil de fin
+            if vue and vue in vues:
                 return  # une carte ne réveille qu'une fois, même republiée
-            vues.add(carte)
+            vues.add(vue)
         limite = time.monotonic() + sous_agents.DELAI_REVEIL
         raison = "la conversation n'a pas été libre dans le délai"
         while True:
             session = self.deps.magasin.obtenir(id_session)
             if session is None:
                 return  # supprimée : la carte est partie avec elle, personne à réveiller
+            if etat.get("_perime") and etat["_perime"]():
+                return  # la commande s'est finie entre-temps : son résultat suit
             with self.deps.reveils.verrou:
                 arret = self.deps.reveils.arrets.get(id_session)
                 consecutifs = self.deps.reveils.consecutifs.get(id_session, 0)
