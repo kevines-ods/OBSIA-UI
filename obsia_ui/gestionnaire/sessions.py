@@ -1151,6 +1151,8 @@ class SessionsMixin:
                         # fournisseur : sans cette ligne, le fil reste vide.
                         self.deps.magasin.ajouter_avis(session, tour, MODELE_MUET)
                 texte_propre, delegation_brute = delegation_module.extraire_delegation(brut)
+                if defaut := delegation_module.avis_de_defaut(brut):
+                    self.deps.magasin.ajouter_avis(session, tour, defaut)
                 # T2 du courrier : le bloc `message` quitte le fil et devient
                 # une carte ; il ne reste rien de lui sous la bulle de l'agent.
                 texte_propre, blocs_message = courrier.extraire(texte_propre)

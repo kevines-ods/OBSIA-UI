@@ -109,6 +109,23 @@ def fabriquer_binaire_permission(prefixe: str, cible: str) -> str:
     return dossier
 
 
+def fabriquer_binaire_reponse(prefixe: str, reponse: str) -> str:
+    """Un `opencode` de test qui répond exactement `reponse`."""
+    dossier = tempfile.mkdtemp(prefix=prefixe)
+    chemin = os.path.join(dossier, "opencode")
+    with open(chemin, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            f"os.environ['FAKE_ACP_REPONSE'] = {reponse!r}\n"
+            f"sys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r})\n"
+            "import fake_agent_acp\n"
+            "fake_agent_acp.main()\n"
+        )
+    os.chmod(chemin, 0o755)
+    return dossier
+
+
 def attendre_n_tours_termines(base, id_session, jeton, n, delai=3.0):
     fin = time.time() + delai
     while time.time() < fin:
@@ -296,6 +313,40 @@ def main() -> int:
         etat_fantome["tours"][0]["delegation"] is not None
         and etat_fantome["tours"][0]["delegation"]["statut"] == "agent_inconnu",
         etat_fantome["tours"][0]["delegation"],
+    )
+
+    # --- 5. une délégation mal écrite ne part pas, et le fil le dit --------
+    def avis_de_delegation(tour):
+        return [a for a in tour.get("avis") or [] if "délégation" in a]
+
+    os.environ["PATH"] = fabriquer_binaire_reponse(
+        "bin-delegation-mal-ecrite-", 'Je confie.\n```delegation\n{"agent": "aide"}\n```')
+    for fournisseur, modele, raison in (
+        ("openai_compat", "test-model-delegation-illisible", "JSON"),
+        ("openai_compat", "test-model-delegation-incomplete", "« fournisseur », « modele »"),
+        ("openai_compat", "test-model-delegation-pas-un-objet", "objet"),
+        ("acp", "opencode", "« fournisseur », « modele », « instruction »"),
+    ):
+        _, s = requete("POST", f"{base}/sessions", jeton,
+                       {"agent": "assistant", "fournisseur": fournisseur, "modele": modele})
+        requete("POST", f"{base}/sessions/{s['id']}/tours", jeton, {"instruction": "délègue mal"})
+        tours = attendre_n_tours_termines(base, s["id"], jeton, 1, delai=10.0)["tours"]
+        dits = avis_de_delegation(tours[0])
+        verifier(
+            f"{modele} : le fil dit une fois que la demande n'est pas partie, et pourquoi",
+            len(dits) == 1 and "n'est pas partie" in dits[0] and raison in dits[0],
+            tours[0].get("avis"),
+        )
+        verifier(
+            f"{modele} : rien n'est délégué, le tour n'est pas en erreur ni dit muet",
+            len(tours) == 1 and tours[0]["delegation"] is None and not tours[0]["erreur"]
+            and not any("n'a rien répondu" in a for a in tours[0].get("avis") or []),
+            tours[0],
+        )
+    verifier(
+        "une délégation bien écrite, ou refusée pour son agent, ne porte pas cet avis",
+        not avis_de_delegation(etat_ok["tours"][0]) and not avis_de_delegation(etat_fantome["tours"][0]),
+        [etat_ok["tours"][0].get("avis"), etat_fantome["tours"][0].get("avis")],
     )
 
     # --- persistance : le tour délégué et son attribution survivent -------
