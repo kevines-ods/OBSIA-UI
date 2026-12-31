@@ -528,6 +528,7 @@ node tests/ecran_terminal.mjs           # l'émulateur d'écran de la page, lu d
 python3 tests/test_plancher_couverture.py
 python3 tests/mesurer_couverture.py     # couverture des tests, seuil de CONSTRAINTS.md (`--parallele 4` : 4 scripts à la fois)
 python3 tests/test_historique_couverture.py   # l'historique des relevés vit dans docs/HISTORIQUE-COUVERTURE.md, dit par le renvoi de CONSTRAINTS.md (tranche 3)
+python3 tests/test_approbateur_obligatoire.py
 ```
 
 `pip install -r requirements.txt` requis avant (une seule dépendance, `segno`, voir `docs/STACK.md`) — le reste n'utilise que la bibliothèque standard. Les scripts simulent l'API compatible OpenAI et l'agent en ligne de commande eux-mêmes (`tests/fake_openai.py`, `tests/fake_agent_acp.py`) : aucun modèle réel, et aucun agent installé, ne sont requis pour vérifier.

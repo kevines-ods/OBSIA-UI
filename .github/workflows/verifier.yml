@@ -712,6 +712,9 @@ jobs:
           # Tranche 3 : l'historique des relevés vit hors de CONSTRAINTS.md —
           # le renvoi et le déménagement se tiennent, un renvoi mort se voit.
           lancer python3 tests/test_historique_couverture.py
+          # L'approbateur obligatoire : une ligne de trop dans CODEOWNERS
+          # retirerait un dossier à son approbation.
+          lancer python3 tests/test_approbateur_obligatoire.py
 
 
           # Rien après : c'est le bilan qui fait échouer l'étape.
