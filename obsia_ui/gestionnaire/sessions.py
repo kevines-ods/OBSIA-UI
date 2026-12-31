@@ -1412,15 +1412,18 @@ class SessionsMixin:
         carte = str(etat.get("id") or "")
         with self.deps.reveils.verrou:
             vues = self.deps.reveils.cartes.setdefault(id_session, set())
-            if carte and carte in vues:
+            vue = f"{carte}-avis" if etat.get("_avis") else carte  # l'avis de silence d'une commande ne mange pas son réveil de fin
+            if vue and vue in vues:
                 return  # une carte ne réveille qu'une fois, même republiée
-            vues.add(carte)
+            vues.add(vue)
         limite = time.monotonic() + sous_agents.DELAI_REVEIL
         raison = "la conversation n'a pas été libre dans le délai"
         while True:
             session = self.deps.magasin.obtenir(id_session)
             if session is None:
                 return  # supprimée : la carte est partie avec elle, personne à réveiller
+            if etat.get("_perime") and etat["_perime"]():
+                return  # la commande s'est finie entre-temps : son résultat suit
             with self.deps.reveils.verrou:
                 arret = self.deps.reveils.arrets.get(id_session)
                 consecutifs = self.deps.reveils.consecutifs.get(id_session, 0)
@@ -1463,7 +1466,9 @@ class SessionsMixin:
                 except FilOccupe:
                     tour = None  # un tour est parti entre-temps : on réessaie
                 if tour is not None:
-                    if not tranchee:
+                    # Un avis ne compte pas : trois commandes muettes épuiseraient le plafond, et
+                    # leurs résultats seraient refusés. Une commande n'en a qu'un : rien ne boucle.
+                    if not tranchee and not etat.get("_avis"):
                         with self.deps.reveils.verrou:
                             self.deps.reveils.consecutifs[id_session] = consecutifs + 1
                     if etat.get("_remis"):

@@ -581,7 +581,7 @@ function rendreTour(tour, index, agentSession) {
     : courrier
     ? `Courrier reçu · ${courrier.length} message${courrier.length > 1 ? "s" : ""}${heure ? ` · ${heure}` : ""}`
     : reveil && reveil.commande
-      ? `Commande réglée${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
+      ? `${reveil.silence ? "Commande silencieuse, elle continue" : "Commande réglée"}${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
     : reveil
       ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
       : "";
@@ -590,7 +590,7 @@ function rendreTour(tour, index, agentSession) {
     : courrier
     ? `courrier reçu : ${courrier.length} message${courrier.length > 1 ? "s" : ""}`
     : reveil && reveil.commande
-    ? `résultat d'une commande${reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`
+    ? `${reveil.silence ? "silence" : "résultat"} d'une commande${reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`
     : `compte rendu d'un sous-agent${reveil && reveil.tache ? ` : ${enUneLigne(reveil.tache)}` : ""}`;
   // Un tour qui porte un `affichage` montre la demande de la personne, jamais
   // la consigne complète envoyée au modèle. `qui: "boucle"` ne vient plus que
@@ -1187,9 +1187,13 @@ function mentionRelecture(c) {
 // Réveil général (US-138) : une commande confiée à l'interface. La même carte que
 // pour une commande ordinaire, puis une ligne avec « Arrêter », puis l'issue.
 const ISSUES_COMMANDE = {
-  arretee: "arrêtée", interrompue: "interrompue", non_partie: "n'est pas partie",
+  arretee: "arrêtée", echeance: "arrêtée à l'échéance", interrompue: "interrompue", non_partie: "n'est pas partie",
   refusee: "refusée", expiree: "personne n'a répondu, elle n'est pas partie",
 };
+function enHeures(heures) {
+  const minutes = Math.max(1, Math.round(heures * 60));
+  return [minutes >= 60 && `${Math.floor(minutes / 60)} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(" ");
+}
 function rendreCommandeLongue(c) {
   const id = attribut(c.id);
   const bouton = (geste, texte, accent = "") =>
@@ -1201,6 +1205,7 @@ function rendreCommandeLongue(c) {
       ${ligneDeCarte("Pourquoi cette carte", c.motif || (c.niveau ? `au niveau ${c.niveau}, ce genre de demande attend votre accord` : ""))}
       ${ligneExplication(c.explication)}
       ${(c.consequences || []).map((x) => `<div class="action-motif">⚠ ${echapper(x)}</div>`).join("")}
+      ${c.echeance_heures ? `<div class="aide">Arrêtée d'office au bout de ${enHeures(c.echeance_heures)}</div>` : ""}
       ${commande}
       <div>${bouton("refuser", "Refuser")} ${bouton("accepter", "Accepter", ' class="accent"')}</div></div>`;
   }
@@ -1209,6 +1214,8 @@ function rendreCommandeLongue(c) {
     const depuis = heureDe(c.lancee_le || c.posee_le);
     return `<div class="action-card commande-harnais">
       <div>Commande en cours${depuis ? ` depuis ${depuis}` : ""} — ${quoi}</div>
+      ${c.silence_signale_le ? `<div class="aide">Aucune sortie pendant au moins 30 min, constaté à ${heureDe(c.silence_signale_le)}</div>` : ""}
+      ${c.echeance_le ? `<div class="aide">Arrêtée d'office à ${heureDe(c.echeance_le)}</div>` : ""}
       ${commande}<div>${bouton("arreter", "Arrêter")}</div></div>`;
   }
   const issue = c.statut === "finie"

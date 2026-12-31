@@ -9,7 +9,8 @@ un modèle.
   3. la carte : même juge qu'une commande ordinaire ; refus, accord, silence ;
   4. « Arrêter », l'effacement d'une conversation, le redémarrage ;
   5. les trois régimes : agent en ligne de commande, modèle direct, agent isolé ;
-  6. le journal est une donnée ; le plafond des réveils tient.
+  6. le journal est une donnée ; le plafond des réveils tient ;
+  7. le silence prévient une fois, l'échéance arrête, trois commandes au plus (RG4).
 
 Usage : python3 tests/test_lancer_et_reveiller.py
 """
@@ -100,8 +101,9 @@ def outil(s, methode, **params):
     return poster(adresse, {"jsonrpc": "2.0", "id": 1, "method": methode, "params": params}, jeton="")[1]
 
 
-def confier(s, commande, explication="lancer les tests"):
-    r = outil(s, "tools/call", name=reveil.NOM_FONCTION, arguments={"commande": commande, "explication": explication})
+def confier(s, commande, explication="lancer les tests", **autres):
+    r = outil(s, "tools/call", name=reveil.NOM_FONCTION,
+              arguments={"commande": commande, "explication": explication, **autres})
     return r["result"]["content"][0]["text"], r["result"].get("isError", False)
 
 
@@ -294,6 +296,74 @@ for n in range(1, 5):
     attendre(lambda: len(reveils(s)) >= n or any(c.get("reveil") for c in cartes(s)), 5)
 verifier("trois réveils d'affilée au plus, puis la carte le dit",
          len(reveils(s)) == 3 and "plafond" in cartes(s)[-1].get("reveil", ""), (len(reveils(s)), cartes(s)[-1]))
+
+# ---------------------------------------------------------------- 7. silence, échéance, plafond
+s, tour = ouvrir()
+for valeur in (0, -1, 24.5, "deux", True, [], float("nan"), float("inf")):
+    texte, erreur = confier(s, "true", echeance_heures=valeur)
+    verifier(f"une échéance de {valeur!r} est refusée, la règle dite, sans carte",
+             erreur and "24" in texte and not cartes(s), texte)
+texte, erreur = confier(s, "sleep 60")
+verifier("sans échéance demandée, six heures, dites à l'agent et sur la carte",
+         not erreur and "6 h" in texte and cartes(s)[0]["echeance_heures"] == 6
+         and abs(cartes(s)[0]["echeance_le"] - time.time() - 6 * 3600) < 30, (texte, cartes(s)))
+texte, erreur = confier(s, "sleep 61", echeance_heures=24)
+verifier("vingt-quatre heures, c'est permis", not erreur and "24 h" in texte, texte)
+confier(s, "sleep 62", echeance_heures=None)
+texte, erreur = confier(s, "sleep 63")
+verifier("la quatrième commande est refusée, et le motif dit le plafond",
+         erreur and "3" in texte and "réveil" in texte and len(cartes(s)) == 3, texte)
+autre, le_sien = ouvrir()
+verifier("une autre conversation garde ses places", not confier(autre, "true")[1])
+magasin.terminer_tour(autre, le_sien)
+attendre(lambda: all(e["commande"] for e in list(deps.commandes_longues._vivantes.values())))
+poster(f"/sessions/{s.id}/commande-longue/{cartes(s)[0]['id']}/arret", {})
+attendre(lambda: cartes(s)[0]["statut"] == "arretee")
+verifier("une place se libère à la fin d'une autre", not confier(s, "sleep 63")[1] and confier(s, "sleep 64")[1])
+magasin.terminer_tour(s, tour)
+reveille(s)  # effacée pendant la remise, la conversation laisserait ses fichiers au prochain démarrage
+poster(f"/sessions/{s.id}/suppression", {})
+s, tour = ouvrir("confiance")
+for n in range(3):
+    confier(s, f"sleep 7{n}")
+verifier("une carte sans réponse tient sa place", confier(s, "sleep 73")[1] and len(cartes(s)) == 3)
+magasin.terminer_tour(s, tour)
+poster(f"/sessions/{s.id}/suppression", {})
+
+s, tour = ouvrir()
+confier(s, "echo avant; sleep 60", echeance_heures=1.5 / 3600)
+magasin.terminer_tour(s, tour)
+verifier("à l'échéance, l'agent est réveillé, avec la raison et la fin du journal", reveille(s)
+         and cartes(s)[0]["statut"] == "echeance" and "échéance" in reveils(s)[0].instruction
+         and "\navant\n" in reveils(s)[0].instruction, cartes(s))
+verifier("… et rien ne tourne ni ne reste", attendre(lambda: not deps.commandes_longues._vivantes and not os.listdir(longues.DOSSIER)))
+
+garde, longues.SILENCE = longues.SILENCE, 1.0
+s, tour = ouvrir()
+confier(s, "echo debut; sleep 6; exit 3")
+magasin.terminer_tour(s, tour)
+avis = reveils(s)[0].instruction if reveille(s) else ""
+verifier("muette, l'agent est prévenu : elle continue, et voici son journal", "aucune sortie" in avis and "continue" in avis
+         and "\ndebut\n" in avis and "ne vient pas de la personne" in avis and "réglée" not in avis, avis)
+verifier("… sa carte tourne encore, et dit le silence", cartes(s)[0]["statut"] == "en_cours" and cartes(s)[0].get("silence_signale_le"), cartes(s))
+verifier("… puis réveillé à la fin, avec le vrai code ; prévenu une seule fois", reveille(s, 2)
+         and "code 3" in reveils(s)[1].instruction and time.sleep(0.5) is None and len(reveils(s)) == 2, [t.instruction for t in reveils(s)])
+verifier("… et le fil distingue l'avis du résultat", [bool(t.reveil.get("silence")) for t in reveils(s)] == [True, False])
+s, tour = ouvrir()
+confier(s, "sleep 3; exit 9")
+attendre(lambda: cartes(s)[0]["statut"] == "finie")
+magasin.terminer_tour(s, tour)
+verifier("finie avant que l'avis ait pu être remis, seul le résultat arrive", reveille(s) and time.sleep(0.6) is None
+         and len(reveils(s)) == 1 and "code 9" in reveils(s)[0].instruction, [t.instruction for t in reveils(s)])
+s, tour = ouvrir()
+for n in (4, 5, 6):
+    confier(s, f"sleep 5; exit {n}")
+magasin.terminer_tour(s, tour)
+reveille(s, 6)
+verifier("trois commandes muettes : leurs avis ne mangent pas le réveil de fin d'aucune",
+         [n for n in (4, 5, 6) if any(f"code {n}" in t.instruction for t in reveils(s))] == [4, 5, 6]
+         and sum(bool(t.reveil.get("silence")) for t in reveils(s)) == 3, [c.get("reveil") for c in cartes(s)])
+longues.SILENCE = garde
 
 os.environ.clear()
 os.environ.update(avant)

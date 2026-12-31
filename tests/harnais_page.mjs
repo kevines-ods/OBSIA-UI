@@ -2077,8 +2077,12 @@ async function scenarioCommandeLongue() {
       { ...c, id: "l1", statut: "a_valider", consequences: ["Elle efface un dossier."] },
       { ...c, id: "l2", statut: "en_cours" },
       { ...c, id: "l3", statut: "finie", code: 2, fin: "erreur <b>ligne 4</b>", reveil: "compte rendu non remis : plafond" },
-      { ...c, id: "l4", statut: "interrompue", raison: "l'interface a redémarré" }] },
+      { ...c, id: "l4", statut: "interrompue", raison: "l'interface a redémarré" },
+      { ...c, id: "l5", statut: "a_valider", echeance_heures: 1.5 },
+      { ...c, id: "l6", statut: "en_cours", silence_signale_le: 1700000000, echeance_le: 1700020000 },
+      { ...c, id: "l7", statut: "echeance", raison: "elle n'avait pas fini" }] },
     { ...TOUR_DU_FIL, num: 2, instruction: "résultat", reveil: { commande: "l3", tache: "compiler le projet", statut: "finie" } },
+    { ...TOUR_DU_FIL, num: 3, instruction: "avis", reveil: { commande: "l6", tache: "compiler le projet", silence: true } },
   ];
   const ouvrir = (refus) => ouvrirEtLaisserFaire((methode, chemin) => {
     if (methode === "GET" && chemin === "/sessions/s1") return { statut: 200, corps: { ...donneesPlausibles(methode, chemin), tours } };
@@ -2097,12 +2101,16 @@ async function scenarioCommandeLongue() {
   await clic(refusee, "l2", "arreter");
   await laisserFaire();
   return [
-    verif("chaque état offre ses gestes, et une commande finie aucun", boutons === "l1:refuser l1:accepter l2:arreter", boutons),
+    verif("chaque état offre ses gestes, et une commande finie aucun", boutons === "l1:refuser l1:accepter l2:arreter l5:refuser l5:accepter l6:arreter", boutons),
     verif("la carte dit ce que fait la commande et ce qu'elle entraîne",
       fil.includes("compiler le projet") && fil.includes("Elle efface un dossier."), fil.slice(0, 300)),
     verif("l'issue dit l'échec et son code, l'interruption et sa raison",
       fil.includes("terminée en échec (code 2)") && fil.includes("l'interface a redémarré".replace("'", "&#39;"))
       || fil.includes("terminée en échec (code 2)") && fil.includes("l'interface a redémarré"), fil.slice(0, 300)),
+    verif("la carte annonce la durée avant l'accord", fil.includes("Arrêtée d'office au bout de 1 h 30 min"), ""),
+    verif("… puis l'heure de l'arrêt et le silence constaté", /Arrêtée d'office à \d\d:/.test(fil) && /constaté à \d\d:/.test(fil), ""),
+    verif("l'arrêt à l'échéance se dit", /Commande arrêtée à l(')?(&#39;)?échéance/.test(fil), ""),
+    verif("l'avis de silence ne se présente pas comme un résultat", fil.includes("Commande silencieuse, elle continue"), ""),
     verif("un réveil qui n'a pas pu se faire se dit", fil.includes("non remis : plafond"), ""),
     verif("la commande et son journal ne s'interprètent pas",
       !fil.includes("make <tout>") && !fil.includes("<b>ligne 4"), ""),
