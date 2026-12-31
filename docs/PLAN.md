@@ -2490,6 +2490,26 @@ Origine : un fichier écrit à part puis renommé, ou déplacé, garde des droit
 
 *Hors périmètre* : marquer un message traité, la carte des tâches planifiées.
 
+## Tranche « un dépôt piégé n'exécute rien chez un autre agent » (2027-01-01)
+
+Origine : git fait exécuter un programme par les réglages d'un dépôt. Il refuse de lui-même
+un dépôt d'un autre compte, mais l'agent isolé partait avec tous les dépôts déclarés sûrs.
+Quand les `code/` seront à `obsia-code`, ce qu'il y pose partirait chez les autres agents.
+
+- [x] Seul `OBSIA/` est déclaré sûr ; un dépôt piégé d'un autre compte est refusé et
+  n'exécute rien — `test_isolation`.
+- [x] Le `.git` d'un `code/`, à toute profondeur, est invisible à tous sauf `obsia-code` —
+  `test_montage_du_coffre`, sous un vrai systemd.
+- [x] L'adresse d'un dépôt se lit dans son fichier de réglages : la relecture d'une PR part
+  toujours sans carte quand `code/` est à un autre compte — `test_relecture_pr`.
+- [ ] Sur la machine installée, après `installer.sh` : le contradicteur ne voit plus le `.git`
+  d'un `code/`, et lit toujours celui d'OBSIA.
+
+*Limites* : un agent peut lui-même déclarer un dépôt sûr ; un `.git` posé après son départ
+n'est pas caché, git le refuse seulement ; de même un `.git` qui est un lien.
+
+*Hors périmètre* : les worktrees d'`obsia-code`, son jeton GitHub, le changement de propriétaire.
+
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 
 Origine : le registre des tâches est fermé en écriture aux agents isolés, car une commande

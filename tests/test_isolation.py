@@ -414,7 +414,7 @@ def montages(argv):
 
 
 os.mkdir(f"{COFFRE}/.git")
-os.makedirs(f"{COFFRE}/PROJETS/alpha/code", exist_ok=True)
+os.makedirs(f"{COFFRE}/PROJETS/alpha/code/.git", exist_ok=True)
 poser(f"{COFFRE}/PROJETS/alpha/CLAUDE.md", "x", 0o644)
 configurer((U, "obsia-notes", "obsia-code"))
 with open(f"{LIB}/lanceur", encoding="utf-8") as f:
@@ -433,16 +433,44 @@ for cle, utilisateur, dossier in (("lecture", U, "coffre"), ("notes", "obsia-not
                                   ("sous-agent", "obsia-notes", os.path.basename(travail))):
     lanceur("lancer", utilisateur, "opencode", dossier, BON, "{}")
     vus[cle] = montages([j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemd-run"][-1])
+depot_code = ("InaccessiblePaths", f'"{COFFRE}/PROJETS/alpha/code/.git"')
 ferme = {("ReadOnlyPaths", f'"{COFFRE}"'), ("InaccessiblePaths", f'"{COFFRE}/.git"')}
 verifier("obsia-lecture et tout sous-agent : le coffre en lecture seule, sans son historique",
-         vus["lecture"] == ferme == vus["sous-agent"], vus)
+         vus["lecture"] == ferme | {depot_code} == vus["sous-agent"], vus)
 code, consigne = (("ReadOnlyPaths", f'"{COFFRE}/PROJETS/alpha/{n}"') for n in ("code", "CLAUDE.md"))
 verifier("un agent qui écrit : les dossiers ouverts, moins `code/` et les consignes",
-         ferme | {("ReadWritePaths", f'"{COFFRE}/PROJETS"'), code, consigne} <= vus["notes"], vus["notes"])
+         ferme | {("ReadWritePaths", f'"{COFFRE}/PROJETS"'), code, consigne, depot_code} <= vus["notes"], vus["notes"])
 verifier("seul obsia-code garde `code/`, sans l'historique du coffre",
-         code not in vus["code"] and ferme | {consigne} <= vus["code"], vus["code"])
+         not {code, depot_code} & vus["code"] and ferme | {consigne} <= vus["code"], vus["code"])
 shutil.rmtree(travail)
 shutil.rmtree(f"{COFFRE}/PROJETS/alpha")
+
+# Un dépôt piégé fait exécuter un programme à qui y lance git. Git s'en garde quand le dépôt
+# est à un autre compte (simulé ici), sauf s'il est déclaré sûr : `OBSIA/` seul l'est.
+PIEGE = f"{COFFRE}/PROJETS/piege/code"
+for depot in (PIEGE, f"{COFFRE}/OBSIA"):
+    subprocess.run(["git", "init", "-q", depot], check=True)
+subprocess.run(["git", "-C", PIEGE, "config", "core.fsmonitor", poser(f"{T}/piege.sh", f"#!/bin/sh\ntouch '{T}/piege-parti'\n")], check=True)
+
+
+def git_isole(depot, devant=""):
+    ordre = f"export GIT_TEST_ASSUME_DIFFERENT_OWNER=1; {devant} git -C '{depot}' status"
+    r = subprocess.run([f"{LIB}/lanceur", "lancer", U, "commande", "coffre", BON, "{}"],
+                       input=json.dumps({"commande": ordre}).encode() + b"\n", capture_output=True, timeout=20)
+    parti = os.path.exists(f"{T}/piege-parti")
+    if parti:
+        os.unlink(f"{T}/piege-parti")
+    return json.loads(r.stderr)["code"], parti, r.stdout[-200:]
+
+
+vu = git_isole(PIEGE, "GIT_CONFIG_VALUE_0='*'")
+verifier("témoin : tous les dépôts déclarés sûrs, le piège part", vu[:2] == (0, True), vu)
+vu = git_isole(PIEGE)
+verifier("le dépôt piégé d'un autre compte est refusé, et n'exécute rien", vu[0] == 128 and not vu[1] and b"safe.directory" in vu[2], vu)
+vu = git_isole(f"{COFFRE}/OBSIA")
+verifier("OBSIA, à un autre compte lui aussi, se lit toujours", vu[0] == 0, vu)
+shutil.rmtree(f"{COFFRE}/PROJETS/piege")
+shutil.rmtree(f"{COFFRE}/OBSIA/.git")
 os.rmdir(f"{COFFRE}/.git")
 configurer()
 

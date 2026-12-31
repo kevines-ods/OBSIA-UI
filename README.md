@@ -455,7 +455,7 @@ python3 tests/test_une_autre_machine.py   # une carte d'accès par machine et pa
 python3 tests/test_carte_lisible.py      # une carte d'accord se lit sans être initié : raison et conséquence en français, explication de l'agent, commande repliée et entière
 python3 tests/test_actions_importantes.py   # en Autonome, une carte pour les seules actions importantes, qui dit pourquoi ; le travail courant n'en pose aucune
 python3 tests/test_acces_directs.py   # accès par dossier d'un modèle direct : lire, ecrire, terminal et serveurs MCP ; un modèle en ligne n'a que le défaut
-python3 tests/test_montage_du_coffre.py   # sous un vrai systemd : l'historique du coffre invisible à un agent isolé, ses chemins fermés, les évasions refusées
+python3 tests/test_montage_du_coffre.py   # sous un vrai systemd : l'historique du coffre et le `.git` des `code/` invisibles à un agent isolé, ses chemins fermés, les évasions refusées
 python3 tests/test_commiter.py   # l'outil `commiter` d'un agent isolé : ses fichiers seuls, chemins fermés et liens refusés, crochet du dépôt respecté
 python3 tests/test_corps_json_refuse.py  # un corps JSON mal formé rend 400, jamais 500 : longueur illisible, plafond d'un mégaoctet refusé avant lecture, JSON qui n'est pas un objet
 python3 tests/test_courrier.py  # T2 du courrier : les onze refus, les bornes, `de:` jamais lu, l'envoi en trois choses, la clôture des blocs de code, la carte de bout en bout ; T3a : filtre, budget, texte injecté, marque `lu:`

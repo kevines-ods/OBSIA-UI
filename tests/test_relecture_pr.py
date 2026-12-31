@@ -184,6 +184,23 @@ def main():
              une_carte(r) and "deux" in raison(r), str(r))
     verifier("une autre PR du dépôt a son propre compte", sans_carte(b.proposer(reference=f"{DEPOT}#13")))
 
+    # Un `code/` à un autre compte (isolation) : git refuse d'y entrer, l'adresse se lit quand même.
+    b = banc()
+    b.pr()
+    code = os.path.join(b.coffre, "PROJETS", "essai", "code")
+    os.environ["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1"
+    try:
+        temoin = subprocess.run(["git", "-C", code, "status"], capture_output=True, text=True)
+        verifier("témoin : git refuse ce dépôt", temoin.returncode == 128 and "safe.directory" in temoin.stderr, temoin.stderr)
+        verifier("dépôt d'un autre compte : la relecture part toujours sans carte", sans_carte(r := b.proposer()), str(r))
+    finally:
+        del os.environ["GIT_TEST_ASSUME_DIFFERENT_OWNER"]
+    config = os.path.join(code, ".git", "config")
+    os.unlink(config)
+    os.mkfifo(config)
+    debut = time.monotonic()
+    verifier("un tube à la place du fichier : une carte, sans attendre", une_carte(r := b.proposer()) and time.monotonic() - debut < 3, str(r))
+
     # 3. Au moindre doute, la carte.
     for nom, etat, sha, brut in (
             ("PR fermée ou fusionnée", "closed", V1, None),
