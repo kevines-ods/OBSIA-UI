@@ -133,7 +133,7 @@ def main():
     pl = p.get("place") or {}
     verifier("3. un module placé est chargé à son arrivée à l'écran",
              pl.get("visible") is True and pl.get("dansUneColonne") is True
-             and "Le coffre ne déclare aucun serveur MCP." in (pl.get("texte") or ""), str(pl)[:300])
+             and "lancer-et-reveiller" in (pl.get("texte") or ""), str(pl)[:300])
     em = (p.get("placeMenu") or {}).get("entree") or {}
     verifier("3. l'entrée d'un module placé dit qu'il est placé, sans prétendre l'ouvrir ni le fermer",
              em.get("etat") == "place" and em.get("pressed") is None and "placé" in (em.get("texte") or ""), str(em))

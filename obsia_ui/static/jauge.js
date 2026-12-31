@@ -425,6 +425,23 @@ document.getElementById("tache").addEventListener("click", (e) => {
     });
     return;
   }
+  // Réveil général : trancher ou arrêter une commande longue. Le fil se relit même
+  // sur un refus : la commande a pu finir juste avant le clic.
+  const longue = e.target.closest("[data-commande-longue]");
+  if (longue && longue.dataset && longue.dataset.commandeLongue) {
+    const { commandeLongue: id, geste } = longue.dataset;
+    longue.disabled = true;
+    tenter(async () => {
+      try {
+        await (geste === "arreter"
+          ? appel("POST", `/sessions/${idSessionCourante}/commande-longue/${id}/arret`, {})
+          : appel("POST", `/sessions/${idSessionCourante}/commande-longue/${id}`, { accorde: geste === "accepter" }));
+      } finally {
+        await rafraichir();
+      }
+    });
+    return;
+  }
   const sous = e.target.closest("[data-sous-agent]");
   if (sous && sous.dataset.sousAgent) {
     const id = sous.dataset.sousAgent;

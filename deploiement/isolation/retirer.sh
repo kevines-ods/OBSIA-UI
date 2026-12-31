@@ -6,7 +6,7 @@ set -uo pipefail
 [ "$(id -u)" = 0 ] || { echo "À lancer avec sudo." >&2; exit 1; }
 # En root, rien ne se charge du dossier d'où l'on appelle.
 cd /
-systemctl stop 'obsia-agent-*.service'
+systemctl stop 'obsia-agent-*.service' 'obsia-commande-*.service'
 COMPTE=${SUDO_USER:-}
 COFFRE=$(python3 -I -c 'import json; print(json.load(open("/etc/obsia-ui/isolation.json"))["coffre"])' 2>/dev/null || true)
 OUVERTURE=/usr/local/libexec/obsia-ui/ouverture.py

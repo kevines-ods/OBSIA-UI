@@ -52,6 +52,7 @@ RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
 
+DE_L_INTERFACE = "lancer-et-reveiller"  # servi par l'interface, joint d'office à chaque tour
 ECHECS = []
 JOURNAL = io.StringIO()
 
@@ -210,7 +211,11 @@ def main():
         return next((v for v in appel("GET", "/versions")[1].get("versions", []) if v["id"] == vid), {})
 
     def noms_recus(chemin):
-        return sorted(s.get("name") for s in (dernier(chemin).get("mcpServers") or []))
+        """Les MCP cochés reçus. L'outil de l'interface part toujours : son absence se voit."""
+        noms = sorted(s.get("name") for s in (dernier(chemin).get("mcpServers") or []))
+        if noms.count(DE_L_INTERFACE) != 1:
+            return [*noms, "l'outil de l'interface devait partir une fois"]
+        return [n for n in noms if n != DE_L_INTERFACE]
 
     try:
         demarrer()
@@ -272,18 +277,19 @@ def main():
         verifier("cocher deux MCP valides répond 200", s == 200 and r.get("mcp") == ["alpha", "delta"], f"{s} {r}")
         _, s_oc = appel("POST", "/sessions", {"version": v_oc["id"]})
         t = tour(s_oc["id"])
-        recus = dernier(j_oc).get("mcpServers")
+        noms_oc = noms_recus(j_oc)
+        recus = [s for s in dernier(j_oc).get("mcpServers") if s["name"] != DE_L_INTERFACE]
         attendu = [mcp.traduire(GABARIT["mcpServers"][n], n) for n in ("alpha", "delta")]
         verifier("une session sur la version transmet exactement les MCP cochés, traduits",
-                 t.get("termine") and recus == attendu, f"{recus}")
+                 t.get("termine") and recus == attendu and noms_oc == ["alpha", "delta"], f"{recus}")
         _, s_vb = appel("POST", "/sessions", {"version": v_vb["id"]})
         tour(s_vb["id"])
         verifier("une autre version du même agent transmet ses propres MCP (aucun)",
-                 dernier(j_vb).get("mcpServers") == [], f"{dernier(j_vb).get('mcpServers')}")
+                 noms_recus(j_vb) == [], f"{dernier(j_vb).get('mcpServers')}")
         _, s_nu = appel("POST", "/sessions", {"agent": "assistant", "fournisseur": "acp", "modele": "opencode"})
         tour(s_nu["id"])
-        verifier("une session sans version transmet une liste vide, malgré l'ancien mcp.json",
-                 dernier(j_oc).get("mcpServers") == [], f"{dernier(j_oc).get('mcpServers')}")
+        verifier("une session sans version ne transmet aucun MCP coché, malgré l'ancien mcp.json",
+                 noms_recus(j_oc) == [], f"{dernier(j_oc).get('mcpServers')}")
         appel("POST", f"/versions/{v_oc['id']}/mcp", {"mcp": ["alpha"]})
         tour(s_oc["id"])
         verifier("décocher agit au tour suivant d'une session déjà ouverte",
@@ -309,14 +315,15 @@ def main():
         ecrire_agent(coffre, "assistant", ["alpha", "beta", "gamma", "delta"])
         tour(s_oc["id"])
         verifier("redéclarés, ils ne reviennent pas seuls",
-                 version(v_oc["id"]).get("mcp") == [] and noms_recus(j_oc) == [], f"{noms_recus(j_oc)}")
+                 version(v_oc["id"]).get("mcp") == [] and dernier(j_oc) == {}, f"{dernier(j_oc)}")
+        # Liste inchangée : le pont garde sa session, et rien ne lui est retransmis.
         appel("POST", f"/versions/{v_oc['id']}/mcp", {"mcp": ["alpha"]})
         verifier("recocher efface l'avis de disparition", version(v_oc["id"]).get("mcp_disparus") == [])
 
         # -- 5. le module MCP contrôle ------------------------------------------
         s, r = appel("GET", "/mcp")
         verifier("le module MCP liste toujours les serveurs du coffre",
-                 s == 200 and sorted(x["nom"] for x in r.get("serveurs", [])) == ["alpha", "beta", "delta", "gamma"], f"{s}")
+                 s == 200 and sorted(x["nom"] for x in r.get("serveurs", [])) == ["alpha", "beta", "delta", "gamma", DE_L_INTERFACE], f"{s}")
         verifier("il ne dit plus d'état « actif »",
                  all("actif" not in x for x in r.get("serveurs", [])), f"{r.get('serveurs')}")
         verifier("il dit qu'un agent sans version n'a aucun MCP", "sans version" in r.get("note", ""), f"{r.get('note')!r}")

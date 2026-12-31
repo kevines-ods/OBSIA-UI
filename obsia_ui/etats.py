@@ -32,12 +32,17 @@ def _attend(tour) -> bool:
         return True
     if isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") == "proposee":
         return True
+    if any(c.get("statut") == "a_valider" for c in tour.commandes_longues):
+        return True
     if isinstance(tour.tache, dict) and "en_attente" in (tour.tache.get("statut"), tour.tache.get("instance")):
         return True
     return isinstance(tour.courrier, dict) and tour.courrier.get("statut") == "en_attente"
 
 
-def _sous_agent_travaille(tour) -> bool:
+def _travail_de_fond(tour) -> bool:
+    """Un sous-agent ou une commande longue, qui peuvent durer après leur tour."""
+    if any(c.get("statut") == "en_cours" for c in tour.commandes_longues):
+        return True
     return isinstance(tour.sous_agent, dict) and tour.sous_agent.get("statut") in ("en_file", "en_cours")
 
 
@@ -64,7 +69,7 @@ def etat_de_conversation(session, ids_en_vol: set[str], *, lu: str = "",
     non_lu = fini is not None and fini.id != lu
     if non_lu and (fini.erreur or fini.limite) and not fini.arrete:
         return "echec"
-    if ids_en_vol or any(_sous_agent_travaille(t) for t in session.tours):
+    if ids_en_vol or any(_travail_de_fond(t) for t in session.tours):
         return "travaille"
     return "nouvelle" if non_lu else "repos"
 

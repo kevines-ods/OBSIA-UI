@@ -26,6 +26,9 @@ SCENARIO = "file des sous-agents"
 #: P5 (US-129) : le même harnais, déjà rejoué ici, porte le scénario voisin.
 SCENARIO_RELECTURE = "relecture d'une PR"
 ATTENDUS_RELECTURE = 6
+#: Réveil général (US-138) : de même pour la carte d'une commande longue.
+SCENARIO_COMMANDE = "commande longue"
+ATTENDUS_COMMANDE = 8
 ATTENDUS = [
     "une carte en file dit son rang",
     "et elle nomme la tâche qui attend",
@@ -66,11 +69,12 @@ def main() -> int:
     for nom in ATTENDUS:
         verifier(nom, nom in reussies, " ; ".join(tombees))
 
-    relecture = [v for v in rapport.get("verifications", []) if v.get("scenario") == SCENARIO_RELECTURE]
-    verifier(f"le harnais rejoue le scénario « {SCENARIO_RELECTURE} »", len(relecture) == ATTENDUS_RELECTURE,
-             f"{len(relecture)} vérification(s) trouvée(s)")
-    for v in relecture:
-        verifier(v["nom"], bool(v.get("ok")), str(v.get("detail", "")))
+    for scenario, attendus in ((SCENARIO_RELECTURE, ATTENDUS_RELECTURE), (SCENARIO_COMMANDE, ATTENDUS_COMMANDE)):
+        trouvees = [v for v in rapport.get("verifications", []) if v.get("scenario") == scenario]
+        verifier(f"le harnais rejoue le scénario « {scenario} »", len(trouvees) == attendus,
+                 f"{len(trouvees)} vérification(s) trouvée(s)")
+        for v in trouvees:
+            verifier(v["nom"], bool(v.get("ok")), str(v.get("detail", "")))
 
     if ECHECS:
         print(f"\nÉCHECS ({len(ECHECS)}).")

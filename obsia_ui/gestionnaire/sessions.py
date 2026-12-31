@@ -19,7 +19,7 @@ import urllib.parse
 from typing import Callable
 from .. import pieces_jointes as module_pieces_jointes
 from .. import rattachement as module_rattachement
-from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, carte_tache, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, sous_agents, versions as module_versions, vault
+from .. import acces, actions_importantes, arbitre_reseau, bornes, carte_mcp, carte_tache, chantiers, etats, client_mcp, courrier, isolation, ligne_de_tour, limites, contexte, delegation as delegation_module, ecritures, harnais, memoire, mcp, niveaux as module_niveaux, ntfy, permissions, relais as module_relais, reserve_acp, reveil_de_commande, sous_agents, versions as module_versions, vault
 from .commun import CorpsInvalide
 from ..providers.base import FournisseurInjoignable, FournisseurMalConfigure
 from ..session import CarnetDejaPris, FilOccupe, MagasinDeSessions, Session
@@ -904,6 +904,11 @@ class SessionsMixin:
                 qui = tour.agent or session.agent
                 if fournisseur == "acp" and isolation.utilisateur_affiche(qui) and not agent.read_only:
                     serveurs_mcp.append(self.deps.pupitre.entree_commiter(session.id, qui))
+                # Le réveil général (US-137) : l'interface sert l'outil, elle le nomme
+                # donc à tout agent (contrat §5). Pas à un tour délégué : le réveil
+                # revient à l'agent de la conversation.
+                if fournisseur == "acp" and autoriser_delegation:
+                    serveurs_mcp.append(self.deps.pupitre.entree_commande_longue(session.id))
                 # Ce qu'un pont expose en effort se retient par (agent,
                 # modèle), à chaque session — y compris sans version.
                 noter_effort = None
@@ -1015,21 +1020,10 @@ class SessionsMixin:
                         # qu'un tour qui meurt (contre-relecture de #283).
                         noms_agents = commun.noms_des_agents(self.deps.config)
                         projet = commun.projet_de(session)
-                        terminal_du_tour = harnais.ContexteTerminal(
-                            identite_relais=arbitre_reseau.identite(session.id, tour.agent or session.agent),
-                            dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
-                            arret=arret_commande,
-                            suivi=lambda etat: self.deps.magasin.suivre_commande(session, tour, etat),
-                            zones=zones_de_lecture(self.deps.config, tour.agent or session.agent, projet),
-                            zones_ecriture=tuple(permissions.zones_autorisees(
-                                self.deps.config.chemin_coffre, tour.agent or session.agent,
-                                self.deps.config.dossier_worktrees,
-                                noms_agents, projet)),
-                            socket_relais=module_relais.chemin_socket(
-                                self.deps.config.dossier_donnees),
-                            acces_distant=acces_admin,
-                            murs=lambda: commun.murs_direct(
-                                self.deps.config, tour.agent or session.agent, fournisseur))
+                        terminal_du_tour = self._contexte_terminal(
+                            session, tour.agent or session.agent, fournisseur, acces_admin, noms_agents, projet)
+                        terminal_du_tour.arret = arret_commande
+                        terminal_du_tour.suivi = lambda etat: self.deps.magasin.suivre_commande(session, tour, etat)
                         flux = harnais.boucle(fournisseur_obj, prompt_direct, relais + tour.instruction,
                                               historique_direct, demander_harnais,
                                               self.deps.config.chemin_coffre,
@@ -1446,11 +1440,11 @@ class SessionsMixin:
                 try:
                     tour = self.deps.magasin.demarrer_tour(
                         session,
-                        sous_agents.message_de_reveil(
+                        etat.get("_message") or sous_agents.message_de_reveil(
                             etat, carnet=self._carnet_a_tenir(session),
                             lecture_seule=agent.read_only),
                         seul=True,
-                        reveil={
+                        reveil=etat.get("_reveil") or {
                             "carte": etat.get("id"),
                             "tache": etat.get("tache"),
                             "statut": etat.get("statut"),
@@ -1731,6 +1725,20 @@ class SessionsMixin:
             return
         self._json(200, {"permission": {"id": identifiant, "accepte": accepte}})
 
+    def _contexte_terminal(self, session, agent: str, fournisseur: str, acces_distant: bool,
+                           noms_agents, projet: str) -> harnais.ContexteTerminal:
+        """Où et derrière quels murs tourne une commande d'un modèle direct : la même
+        réponse pour une commande ordinaire et pour une commande longue."""
+        return harnais.ContexteTerminal(
+            identite_relais=arbitre_reseau.identite(session.id, agent),
+            dossier=harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier),
+            zones=zones_de_lecture(self.deps.config, agent, projet),
+            zones_ecriture=tuple(permissions.zones_autorisees(
+                self.deps.config.chemin_coffre, agent, self.deps.config.dossier_worktrees, noms_agents, projet)),
+            socket_relais=module_relais.chemin_socket(self.deps.config.dossier_donnees),
+            acces_distant=acces_distant,
+            murs=lambda: commun.murs_direct(self.deps.config, agent, fournisseur))
+
     def _serveur_de_l_interface(self):
         """La fiche de l'outil de l'interface, si le coffre la déclare : ses
         classes d'outils servent au harnais. Son entrée de lancement, elle,
@@ -1747,7 +1755,10 @@ class SessionsMixin:
         """Les serveurs MCP cochés sur la version d'un modèle direct, ouverts
         pour ce tour (T4), ou None. Un serveur qui ne s'ouvre pas est dit et
         laissé de côté ; l'écran dit la liste exacte des outils envoyés."""
-        if not version.get("mcp"):
+        # Le réveil général (US-137) : une commande longue demande le même droit qu'une
+        # commande ordinaire, donc les outils du harnais.
+        longues = autoriser_delegation and version.get("outils_harnais") is True and self.deps.pupitre.port
+        if not version.get("mcp") and not longues:
             return None
         valides, disparus, a_regler = _mcp_de_version_detail(self.deps.config, version)
         self.deps.registre_versions.noter_disparus(version["id"], disparus)
@@ -1811,6 +1822,15 @@ class SessionsMixin:
                 # l'écran — ni dans un journal.
                 self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
 
+        if longues:
+            nom = reveil_de_commande.NOM_SERVEUR
+            lancement = self.deps.pupitre.entree_commande_longue(session.id) | {"headers": {}}
+            try:
+                ouverts[nom] = (mcp.ServeurMcp(nom=nom, description="", transport="http", permission="elevated",
+                                               lancement=lancement), client_mcp.ouvrir(nom, lancement))
+            except client_mcp.McpInjoignable as exc:
+                self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {exc}")
+
         def decider(demande: dict, categorie: str) -> bool | None:
             if arretable["arret"].is_set():
                 return False
@@ -1830,8 +1850,10 @@ class SessionsMixin:
             self.deps.magasin.ajouter_avis(session, tour, f"MCP non ouvert — {echec}")
         if not boite.clients:
             return None
-        noms = ", ".join(o["function"]["name"] for o in boite.carte) or "aucun"
-        self.deps.magasin.ajouter_avis(session, tour, f"Outils MCP envoyés au modèle : {noms}.")
+        # L'outil de l'interface part à chaque tour : seul, il ne mérite pas un avis.
+        if set(boite.clients) != {reveil_de_commande.NOM_SERVEUR}:
+            noms = ", ".join(o["function"]["name"] for o in boite.carte) or "aucun"
+            self.deps.magasin.ajouter_avis(session, tour, f"Outils MCP envoyés au modèle : {noms}.")
         return boite
 
     def _demander_permission(self, session, tour, demande: dict,
@@ -1870,6 +1892,34 @@ class SessionsMixin:
         qui tourne : ce que le coffre contrôle à cette porte, c'est
         l'écriture de fichier, pas l'exécution (docs/ACP.md).
         """
+        permission, statut, a_ouvrir = self._juger_demande(session, tour, demande, categorie_imposee)
+        empreinte = ""
+        if categorie_imposee is not None and statut == "en_attente":
+            empreinte = carte_mcp.empreinte(demande)
+            permission.update(carte_mcp.decrire(demande, permission["categorie"],
+                                                empreinte in session.demandes_acceptees))
+        if statut == "en_attente":
+            # T4-3 : le tour va attendre un accord — le téléphone sonne
+            # maintenant, car `demander_permission` ne rend la main qu'une fois
+            # l'accord tranché. `prevenir` lance un fil et ne lève pas.
+            ntfy.prevenir(self.deps.config,
+                          tour.instruction or permission["commande"] or permission["titre"],
+                          session.agent, permission["niveau"], titre="accord attendu",
+                          journal=self.deps.journal_demandes)
+        accord = self.deps.magasin.demander_permission(session, tour, permission, statut,
+                                                       delai=self.deps.config.delai_permission)
+        # Seul un « oui » de la personne ouvre, jamais un accord d'office.
+        if accord is True and statut == "en_attente" and a_ouvrir:
+            self.deps.magasin.ouvrir_machines(session, a_ouvrir)
+        if accord is True and empreinte:
+            self.deps.magasin.retenir_demande(session, empreinte)
+        return accord
+
+    def _juger_demande(self, session, tour, demande: dict,
+                       categorie_imposee: str | None = None) -> tuple[dict, str, dict]:
+        """`(ce que la carte montre, statut, machines à ouvrir au « oui »)`, sans rien
+        poser. Statut : `hors_zone`, `acceptee_auto` ou `en_attente`. Le seul juge : une
+        commande longue y passe comme une commande ordinaire."""
         outil = demande.get("toolCall")
         outil = outil if isinstance(outil, dict) else {}
         genre = str(outil.get("kind") or "")
@@ -1990,24 +2040,5 @@ class SessionsMixin:
         permission["consequences"] = consequences if statut == "en_attente" else []
         permission["motif"] = motif if statut == "en_attente" else ""
         permission["niveau"] = niveau
-        empreinte = ""
-        if categorie_imposee is not None and statut == "en_attente":
-            empreinte = carte_mcp.empreinte(demande)
-            permission.update(carte_mcp.decrire(demande, categorie, empreinte in session.demandes_acceptees))
-        if statut == "en_attente":
-            # T4-3 : le tour va attendre un accord — le téléphone sonne
-            # maintenant, car `demander_permission` ne rend la main qu'une fois
-            # l'accord tranché. `prevenir` lance un fil et ne lève pas.
-            ntfy.prevenir(self.deps.config,
-                          tour.instruction or permission["commande"] or permission["titre"],
-                          session.agent, niveau, titre="accord attendu",
-                          journal=self.deps.journal_demandes)
-        accord = self.deps.magasin.demander_permission(session, tour, permission, statut,
-                                                       delai=self.deps.config.delai_permission)
-        # Seul un « oui » de la personne ouvre, jamais un accord d'office.
-        if accord is True and statut == "en_attente" and a_ouvrir:
-            self.deps.magasin.ouvrir_machines(session, a_ouvrir)
-        if accord is True and empreinte:
-            self.deps.magasin.retenir_demande(session, empreinte)
-        return accord
+        return permission, statut, a_ouvrir
 
