@@ -167,8 +167,6 @@ class CommandesMixin:
             threading.Thread(target=self._abandonner_commande, args=(garde,), daemon=True).start()
             return
         entree = self.deps.commandes_longues.ouvrir(session.id, garde["texte"], garde["carte"])
-        if entree is None:
-            raise RuntimeError("commande déjà suivie")
         self.deps.commandes_longues.decider(session.id, entree["id"], True)
         commande = commandes_longues.CommandeLongue(garde["identifiant"], isolee=garde["isolee"], arret=garde["arret"])
         self.deps.commandes_longues.attacher(entree, commande)
@@ -188,6 +186,8 @@ class CommandesMixin:
         depart = time.monotonic()
         try:
             if not finie:
+                if garde["arret"]:  # demandé avant la coupure : l'ordre n'est peut-être pas parti
+                    commandes_longues.arreter(entree["commande"], garde["arret"])
                 issue = commandes_longues.attendre(entree["commande"], commandes_longues.PAS_REPRISE)
                 if issue["etat"] == "interrompue" and garde["poste"] != commandes_gardees.demarrage_du_poste():
                     issue["raison"] = reveil.POSTE_REDEMARRE

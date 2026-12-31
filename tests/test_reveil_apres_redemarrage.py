@@ -13,6 +13,8 @@ Doublures : `systemd-run`, `systemctl`, et le tour de réveil, noté sans appele
 Usage : python3 tests/test_reveil_apres_redemarrage.py
 """
 import contextlib
+import errno
+import fcntl
 import http.client
 import io
 import json
@@ -226,6 +228,26 @@ verifier("conversation arrêtée par la personne avant la coupure : pas de réve
          and not reveils(arretee), carte(arretee))
 verifier("… rien ne reste", attendre(lambda: not reste()), reste())
 
+# La même commande, reconfiée dans le même tour avant le réveil de la première.
+registre = reveil.Registre()  # d'abord sans course : l'ordre de reprise, lui, est tiré au hasard
+registre.ouvrir("s", "x", "un")
+verifier("une commande retrouvée se suit à côté de sa jumelle, une nouvelle reste refusée",
+         registre.ouvrir("s", "x", "deux") is not None and registre.ouvrir("s", "x") is None)
+double = confier("sleep 1; exit 7", finir=False)
+attendre(lambda: carte(double).get("finie_le"))
+poster("/" + srv.dependances.pupitre.entree_commande_longue(double)["url"].split("/", 3)[3], {
+    "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+        "name": reveil.NOM_FONCTION, "arguments": {"commande": "sleep 1; exit 7", "explication": "encore"}}}, jeton="")
+attendre(lambda: len(etats()) == 2 and all(os.path.exists(f"{UNITES}/{longues.unite(e['identifiant'])}")
+                                            for e in gardees.lire_tout(DONNEES)))
+verifier("deux états pour le même texte", len(etats()) == 2, etats())
+srv.dependances.magasin._sauvegarder(srv.dependances.magasin.obtenir(double))
+tuer()
+demarrer()
+verifier("la même commande confiée deux fois : les deux réveils, avec leur vrai code", attendre(lambda: len(reveils(double)) == 2)
+         and all("code 7" in t.instruction for t in reveils(double)), [t.instruction for t in reveils(double)])
+verifier("… et rien ne reste", attendre(lambda: not reste()), reste())
+
 # ------------------------------------------------- 3. arrêter, effacer, après le retour
 stop, efface, demandee = confier("echo a; sleep 60"), confier("sleep 60; true b"), confier("sleep 60; true c")
 ident = carte(demandee)["id"]
@@ -236,6 +258,12 @@ subprocess.run([arreter, "stop", unite])
 demarrer()
 verifier("arrêt demandé juste avant la coupure : dite arrêtée, pas interrompue",
          attendre(lambda: reveils(demandee)) and carte(demandee)["statut"] == "arretee", carte(demandee))
+tetue = confier("sleep 60; true e")
+gardees.marquer(DONNEES, carte(tetue)["id"], arret="arrêtée par la personne")
+tuer()  # avant que l'ordre atteigne systemd : l'unité tourne encore
+demarrer()
+verifier("arrêt demandé, unité encore vivante au retour : l'arrêt est refait",
+         attendre(lambda: reveils(tetue)) and carte(tetue)["statut"] == "arretee", carte(tetue))
 r = poster(f"/sessions/{stop}/commande-longue/{carte(stop)['id']}/arret", {})
 verifier("« Arrêter » marche encore après le retour", r[0] == 200 and attendre(lambda: reveils(stop))
          and "arrêtée par la personne" in reveils(stop)[0].instruction, (r, carte(stop)))
@@ -244,6 +272,8 @@ verifier("effacer la conversation l'arrête, sans réveil ni reste", attendre(la
 
 # ------------------------------------------------- 4. illisible, autre interface, orpheline
 casse, saine = confier("sleep 60; true d"), confier("sleep 1.5; exit 8")
+perdue = longues.CommandeLongue(next(e["identifiant"] for e in gardees.lire_tout(DONNEES) if e["session"] == casse))
+vivait = not longues.terminee(perdue)
 tuer()
 for n in etats():
     chemin = os.path.join(DONNEES, gardees.DOSSIER, n)
@@ -253,7 +283,7 @@ for n in etats():
 dit = demarrer()
 verifier("état illisible : le service démarre, et le dit", "illisible" in dit, dit)
 verifier("… la carte aussi, et sa commande ne tourne plus à l'insu de tous", carte(casse)["statut"] == "interrompue"
-         and "retrouv" in carte(casse)["raison"], carte(casse))
+         and "retrouv" in carte(casse)["raison"] and vivait and attendre(lambda: longues.terminee(perdue)), (vivait, carte(casse)))
 verifier("… sans emporter les autres", attendre(lambda: reveils(saine)) and "code 8" in reveils(saine)[0].instruction)
 for faux in ({"identifiant": "../../etc/passwd"}, {"session": 3}, {"arret": None}):
     e = {**{c: "" for c in gardees.CHAMPS}, "carte": "a" * 32, "session": "b" * 32, "tour": "c" * 32, "isolee": False,
@@ -264,14 +294,27 @@ for faux in ({"identifiant": "../../etc/passwd"}, {"session": 3}, {"arret": None
         verifier(f"un état falsifié est écarté : {faux}", gardees.lire_tout(DONNEES) == [])
 
 deux = confier("sleep 2; exit 5")
+menages, ranger_les_restes = [], isolation.arreter_les_restants
+isolation.arreter_les_restants = lambda *a, **k: menages.append(a)
 with contextlib.redirect_stderr(io.StringIO()) as dit:
     autre = server.construire_serveur(config.charger())
+isolation.arreter_les_restants = ranger_les_restes
+verifier("… ni à ses agents isolés, bien vivants", menages == [], menages)
 verifier("une seconde interface sur les mêmes données ne touche pas à ses commandes", "autre interface" in dit.getvalue()
          and not autre.dependances.commandes_longues._vivantes and carte(deux)["statut"] == "en_cours", dit.getvalue())
 threading.Thread(target=autre.serve_forever, daemon=True).start()
 autre.shutdown()
 autre.server_close()
 verifier("… et n'est pas réveillée deux fois", attendre(lambda: reveils(deux)) and time.sleep(0.4) is None and len(reveils(deux)) == 1)
+
+# Un disque sans verrou n'est pas une autre interface : ses commandes se suivent quand même.
+verrouiller, fcntl.flock = fcntl.flock, lambda *a: (_ for _ in ()).throw(OSError(errno.ENOLCK, "sans verrou"))
+with contextlib.redirect_stderr(io.StringIO()) as dit:
+    pris = gardees.prendre(f"{T}/sans-verrou")
+fcntl.flock = verrouiller
+verifier("sans verrou possible, les commandes se suivent, et cela se dit", pris is not None and "verrou" in dit.getvalue(), dit.getvalue())
+if pris:
+    pris.close()
 
 orpheline = longues.lancer("sleep 60", COFFRE, DONNEES, {"PATH": "/usr/bin:/bin"})
 attendre(lambda: os.path.exists(f"{UNITES}/{longues.unite(orpheline.identifiant)}"))

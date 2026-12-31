@@ -93,9 +93,10 @@ class Registre:
 
     def ouvrir(self, id_session: str, commande: str, identifiant: str = "") -> dict | None:
         """L'entrée d'une nouvelle commande, ou `None` si la même attend ou tourne déjà ici.
-        `identifiant` : celui de sa carte, pour une commande retrouvée."""
+        `identifiant` : celui de sa carte, pour une commande retrouvée ; elle a pu être confiée
+        de nouveau avant le réveil de la première, et chacune a le sien."""
         with self._verrou:
-            if any(e["session"] == id_session and e["texte"] == commande for e in self._vivantes.values()):
+            if not identifiant and any(e["session"] == id_session and e["texte"] == commande for e in self._vivantes.values()):
                 return None
             entree = {"id": identifiant or uuid.uuid4().hex, "session": id_session, "texte": commande, "commande": None,
                       "accord": None, "tranchee": threading.Event(), "arret": "", "oubliee": False}

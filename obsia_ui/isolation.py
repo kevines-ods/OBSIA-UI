@@ -383,10 +383,10 @@ def arreter_unite(identifiant: str, ordre: str = "arreter") -> bool:
         return False
 
 
-def arreter_les_restants(dossier_donnees: str, garder: frozenset[str] | None = frozenset()) -> int:
+def arreter_les_restants(dossier_donnees: str, garder: frozenset[str] = frozenset()) -> int:
     """Au démarrage : les agents qu'une interface tuée net a laissés, et leurs
     dossiers de travail. Seulement ceux de **cette** instance. `garder` : les commandes
-    longues que l'interface suit de nouveau ; `None`, toutes."""
+    longues que l'interface suit de nouveau."""
     if not os.environ.get(REGLAGE, "").strip():
         return 0
     instance = _instance(dossier_donnees)
@@ -400,7 +400,7 @@ def arreter_les_restants(dossier_donnees: str, garder: frozenset[str] | None = f
     motif = re.compile(rf"obsia-(agent|commande)-({instance}[0-9a-f]{{16}})\.service")
     arretes = sum(arreter_unite(i) if sorte == "agent" else arreter_commande(i)
                   for sorte, i in motif.findall(sortie)
-                  if sorte == "agent" or (garder is not None and i not in garder))
+                  if sorte == "agent" or i not in garder)
     for utilisateur in actifs():
         for dossier in glob.glob(os.path.join(
                 RENCONTRE, utilisateur, f"travail-{_instance(dossier_donnees)}_*")):

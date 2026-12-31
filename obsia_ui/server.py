@@ -142,18 +142,16 @@ def construire_serveur(config: Config) -> ThreadingHTTPServer:
     # Tout de suite : dès ici, une connexion au port attend d'être servie.
     relais.ecoute_de_l_interface = serveur.server_address[:2]
     # Isolation (2026-12-25) : une interface tuée net laisse ses agents isolés,
-    # qui ne sont pas ses enfants. Le port est à nous : aucune autre interface ne
-    # sert ces données, ce qui reste est bien un reste.
-    # Une autre interface sur les mêmes données suit déjà ses commandes longues : les siennes restent.
+    # qui ne sont pas ses enfants. Si une autre interface tient ces données, sur un autre
+    # port, ses agents et ses commandes longues sont vivants : rien n'est à ranger.
     suivi = commandes_gardees.prendre(config.dossier_donnees)
     gardees = commandes_gardees.lire_tout(config.dossier_donnees) if suivi else []
     if suivi:
         garder = frozenset(g["identifiant"] for g in gardees)
         commandes_longues.arreter_les_restantes(config.dossier_donnees, garder)
+        isolation.arreter_les_restants(config.dossier_donnees, garder)
     else:
-        garder = None
         print("commandes longues : une autre interface les suit déjà", file=sys.stderr)
-    isolation.arreter_les_restants(config.dossier_donnees, garder)
     # Le gestionnaire lit ce qu'il lui faut sur le serveur qui l'emploie ;
     # aucune requête n'est servie à ce moment.
     serveur.dependances = dependances

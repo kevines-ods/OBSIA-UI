@@ -48,9 +48,12 @@ def prendre(dossier_donnees: str):
         fcntl.flock(verrou, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except ImportError:
         pass  # Windows : aucune commande longue n'y part
-    except OSError:
+    except BlockingIOError:
         verrou.close()
         return None
+    except OSError as exc:  # un disque sans verrou : ne rien suivre perdrait tous les réveils
+        print(f"commandes longues : pas de verrou sur ce disque ({type(exc).__name__}), elles se suivent quand même",
+              file=sys.stderr)
     return verrou
 
 

@@ -1919,7 +1919,9 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   après le retour. Trouvé en l'éprouvant : l'agent d'une interface tuée net effaçait, en
   mourant quelques secondes plus tard, la socket de son remplaçant ; chacun a son nom.
   *Limites* : une carte encore sans réponse est abandonnée ; une session ssh ouverte
-  pendant la coupure est perdue (elle passe par le relais) ; agent isolé éprouvé par
+  pendant la coupure est perdue (elle passe par le relais) ; un état illisible arrête sa
+  commande sans réveiller l'agent ; si systemd se tait plus d'une minute après le retour,
+  la commande est dite interrompue sans avoir pu être arrêtée ; agent isolé éprouvé par
   doublure seulement.
 
 ## Chantier « quotas et relais » (planifié le 2026-12-16)
