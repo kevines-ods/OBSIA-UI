@@ -2336,6 +2336,18 @@ Origine : analyse de l'écosystème du 2026-12-22 ; le déployeur ne lisait pas 
 
 *Hors périmètre* : prévenir par notification d'une CI rouge sur `main`.
 
+## Tranche « la marque d'attente du déployeur » (2026-12-30)
+
+Origine : reste de la tranche précédente ; la marque « un tour est en cours » vivait à
+côté du verrou, donc dans `/tmp` sans dossier de session.
+
+- [x] La marque vit dans le dossier de données, comme celle de la CI — `test_deploiement`.
+- [x] Une marque illisible ne bloque pas le déploiement, rien n'en est exécuté, et l'attente
+  repart de zéro — `test_deploiement`, rouge sur l'ancien script.
+- [x] Une marque datée du futur repart de maintenant ; une marque qui ne s'écrit pas se dit
+  dans la trace ; une marque qui ne s'enlève pas n'arrête pas le déploiement —
+  `test_deploiement`.
+
 ## Tranche « un lien garde son code » (2026-12-30)
 
 Origine : analyse de l'écosystème du 2026-12-22 ; un lien dont le libellé porte du code
