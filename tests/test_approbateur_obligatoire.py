@@ -17,7 +17,13 @@ with open(os.path.join(RACINE, ".github", "CODEOWNERS"), encoding="utf-8") as f:
     actives = [ligne.split() for ligne in f
                if ligne.strip() and not ligne.lstrip().startswith("#")]
 
+ECHECS = []
 if actives != [["*", "@kevines-ods"]]:
-    print(f"ÉCHEC : une seule règle attendue, `* @kevines-ods` ; lu : {actives}")
-    sys.exit(1)
-print("ok : tout le dépôt demande l'approbation de @kevines-ods")
+    ECHECS.append(f"une seule règle attendue, `* @kevines-ods` ; lu : {actives}")
+
+if __name__ == "__main__":
+    for faute in ECHECS:
+        print(f"[ÉCHEC] {faute}")
+    if not ECHECS:
+        print("[OK ] tout le dépôt demande l'approbation de @kevines-ods")
+    sys.exit(1 if ECHECS else 0)

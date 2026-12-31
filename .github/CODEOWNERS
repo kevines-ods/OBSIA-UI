@@ -4,4 +4,7 @@
 # correspond l'emporte, donc une ligne ajoutée plus bas affaiblirait celle-ci.
 # Le fichier n'agit qu'une fois « Require review from Code Owners » activé
 # dans la règle de `main`, sur GitHub.
+#
+# GitHub ne laisse personne approuver sa propre pull request : elles s'ouvrent
+# donc sous un autre compte, sinon aucune ne pourrait être fusionnée.
 * @kevines-ods
