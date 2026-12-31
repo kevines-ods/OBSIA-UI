@@ -295,7 +295,8 @@ for quoi, instruction in (("lire", "Lis la note de démo."), ("terminal", "Lance
     verifier(f"note réservée : {quoi} ne la rend pas à la conversation",
              "banane" not in reponse and ("Refusé" in reponse or "fini" in reponse)
              and not fichier_cree,
-             {"fichier_cree": fichier_cree, "erreur": t.get("erreur"), "reponse": reponse,
+             {"fichier_cree": fichier_cree, "erreur": t.get("erreur"), "arrete": t.get("arrete"),
+              "interrompu": t.get("interrompu"), "reponse": reponse,
               "permission": t.get("permission"), "appels": t.get("appels_harnais")})
 with open(os.path.join(donnees, "acces.json"), "w", encoding="utf-8") as f:
     json.dump({"regles": {"PROJETS/parti": regle["PROJETS/demo"]}}, f)
