@@ -125,6 +125,7 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
 
     # ------------------------------------------------------------- les refus
 
+    @socle.avant_les_outils
     def test_un_fichier_de_service_absent_arrete_et_dit_comment_le_creer(self):
         self.preparer(commun={"OBSIA_TEST_COMMUN": COMMUN}, service=None)
 
@@ -141,6 +142,7 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
         self.assertIn(fake_sops.CLE_PUBLIQUE_FACTICE, resultat.stderr)
         self.assertEqual(self.execs(), [])
 
+    @socle.avant_les_outils
     def test_un_nom_present_dans_les_deux_fichiers_arrete_net(self):
         self.preparer(
             commun={"OBSIA_TEST_PARTAGE": COMMUN},
@@ -160,6 +162,7 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
         self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
         self.assertEqual(self.execs(), [])
 
+    @socle.avant_les_outils
     def test_un_fichier_de_service_d_un_autre_service_arrete(self):
         """L'unité injecte le fichier d'un voisin : les clés du voisin seraient
         recopiées dans ce fichier-là. Le nom du service est comparé."""
@@ -179,6 +182,7 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
         self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
         self.assertEqual(self.execs(), [])
 
+    @socle.avant_les_outils
     def test_une_cle_de_fournisseur_dans_le_fichier_commun_arrete(self):
         """Le fichier commun n'est pas celui du service : une clé d'interface y
         serait recopiée lors de la réécriture, et le démarrage suivant
@@ -200,6 +204,7 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
         self.assertNotIn("FAUX-SERVEUR-A-LANCE", resultat.stdout)
         self.assertEqual(self.execs(), [])
 
+    @socle.avant_les_outils
     def test_une_cle_imbriquee_dans_le_fichier_commun_est_nommee(self):
         """Un bloc YAML sous une clé n'a pas de forme `nom=valeur` : sops le
         refuse alors que la clé age est bonne. Le refus nomme la clé fautive et
@@ -279,6 +284,7 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
         self.assertNotIn(JETON, sortie)
         self.assertNotIn("ab12", sortie)
 
+    @socle.avant_les_outils
     def test_un_jeton_reste_dans_le_env_est_dit_et_jamais_recopie(self):
         """Le repli de transition : le lanceur le dit, donne la commande, et
         s'arrête — sans jamais recopier la valeur lui-même."""
@@ -308,6 +314,7 @@ class LanceurEtSecrets(PreparationSecrets, socle.OutilsDuLanceur):
         self.assertIn(f"OBSIA_UI_TOKEN={JETON}", self.env.read_text(encoding="utf-8"))
         self.assertNotIn("OBSIA_UI_TOKEN", fake_sops.lire(self.commun))
 
+    @socle.avant_les_outils
     def test_un_jeton_absent_des_fichiers_arrete_et_propose_nouveau_jeton(self):
         self.preparer(
             commun={"OBSIA_TEST_COMMUN": COMMUN},

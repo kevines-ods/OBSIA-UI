@@ -130,6 +130,7 @@ class EcouteVenueDuEnv(secrets.PreparationSecrets, socle.OutilsDuLanceur):
                       "la bannière compose encore l'adresse publique au lieu de la lire")
         self.assertNotIn("http://127.0.0.1:…", sortie)
 
+    @socle.avant_les_outils
     def test_une_url_publique_sans_schema_est_refusee(self):
         resultat, sortie = self._ecoute_du_env(["OBSIA_UI_PUBLIC_URL=sans-schéma.example"])
         self.assertNotEqual(resultat.returncode, 0, sortie)

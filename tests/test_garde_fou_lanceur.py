@@ -94,6 +94,7 @@ class GardeFouAuLancement(socle.OutilsDuLanceur):
                       "sur main propre, le lancement doit poursuivre jusqu'au "
                       "refus d'unité absente, pas s'arrêter avant")
 
+    @socle.avant_les_outils
     def test_hors_de_main_le_lancement_refuse(self):
         self._sur_une_branche_de_travail()
 
@@ -107,6 +108,7 @@ class GardeFouAuLancement(socle.OutilsDuLanceur):
         # Rien n'a tourné : aucune unité de ce dossier n'a été touchée.
         self.assertNotIn("Unité", sortie)
 
+    @socle.avant_les_outils
     def test_hors_de_main_installer_unite_refuse_aussi(self):
         self._sur_une_branche_de_travail()
 
@@ -116,6 +118,7 @@ class GardeFouAuLancement(socle.OutilsDuLanceur):
         self.assertIn("Refus :", sortie)
         self.assertIn("« travail-du-jour »", sortie)
 
+    @socle.avant_les_outils
     def test_un_fichier_suivi_modifie_refuse(self):
         with self.script.open("a", encoding="utf-8") as f:
             f.write("# modification non commitée posée par le test\n")
@@ -128,6 +131,7 @@ class GardeFouAuLancement(socle.OutilsDuLanceur):
         self.assertIn("status --porcelain -uno", sortie,
                       "le refus doit dire comment voir ce qui bloque")
 
+    @socle.avant_les_outils
     def test_un_depot_git_illisible_refuse(self):
         shutil.rmtree(self.dossier / ".git")
 
@@ -137,6 +141,7 @@ class GardeFouAuLancement(socle.OutilsDuLanceur):
         self.assertIn("Refus :", sortie)
         self.assertIn("pas un dépôt git lisible", sortie)
 
+    @socle.avant_les_outils
     def test_nouveau_jeton_est_couvert_par_le_garde_fou(self):
         self._sur_une_branche_de_travail()
 
@@ -147,6 +152,7 @@ class GardeFouAuLancement(socle.OutilsDuLanceur):
         self.assertIn("Refus :", sortie)
         self.assertIn("« travail-du-jour »", sortie)
 
+    @socle.avant_les_outils
     def test_statut_ne_refuse_pas_et_signale_la_branche(self):
         self._sur_une_branche_de_travail()
 

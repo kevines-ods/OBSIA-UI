@@ -38,7 +38,7 @@ class UniteEtSops(socle.PreparationSecrets, base.OutilsDuLanceur):
     """L'unité et le lanceur : le chemin absolu passe de l'une à l'autre."""
 
     def lancer_avec(self, *commandes: str, env=None) -> subprocess.CompletedProcess:
-        return base.dire_ss_absent(subprocess.run(
+        return base.dire_ss_absent(self, subprocess.run(
             [str(self.script), *commandes],
             cwd=self.dossier,
             env={**os.environ, "OBSIA_UI_ENV": str(self.env), **(env or {})},
@@ -241,6 +241,7 @@ class UniteEtSops(socle.PreparationSecrets, base.OutilsDuLanceur):
         # L'injection est bien passée par le sops noté, pas par un autre.
         self.assertNotEqual(self.execs_du_serveur(), [])
 
+    @base.avant_les_outils
     def test_un_chemin_note_perime_est_refuse(self):
         """sops déplacé ou désinstallé : le chemin de l'unité ne répond plus."""
         self.env_sans_path()

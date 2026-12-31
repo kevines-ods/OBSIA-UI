@@ -129,12 +129,24 @@ def exiger_gestionnaire_utilisateur() -> None:
         )
 
 
-def dire_ss_absent(resultat: subprocess.CompletedProcess) -> subprocess.CompletedProcess:
+def avant_les_outils(epreuve):
+    """Marque une épreuve (ou une classe) dont l'arrêt attendu tombe avant que
+    le lanceur ne cherche `ss` : elle tourne partout. Y lire « ss est
+    introuvable » veut dire que le refus n'a pas eu lieu — c'est un échec,
+    jamais un saut."""
+    epreuve.ss_requis = False
+    return epreuve
+
+
+def dire_ss_absent(epreuve: unittest.TestCase,
+                   resultat: subprocess.CompletedProcess) -> subprocess.CompletedProcess:
     """Le lanceur s'est arrêté parce que `ss` manque à cette machine : l'épreuve
     n'a pas eu lieu, elle se saute en le disant au lieu d'accuser le code. En CI
-    (`CI=true`, posé par GitHub), où `ss` doit être là, c'est un échec."""
-    if shutil.which("ss") is None and "ss est introuvable" in resultat.stderr:
-        absence = AssertionError if os.environ.get("CI") == "true" else unittest.SkipTest
+    (`CI` posé par GitHub), où `ss` doit être là, c'est un échec."""
+    methode = getattr(epreuve, epreuve._testMethodName)
+    requis = getattr(methode, "ss_requis", epreuve.ss_requis)
+    if requis and shutil.which("ss") is None and "ss est introuvable" in resultat.stderr:
+        absence = AssertionError if os.environ.get("CI") else unittest.SkipTest
         raise absence("ss est introuvable sur cette machine (paquet iproute2) — "
                       "le lanceur ne peut pas être éprouvé")
     return resultat
@@ -147,6 +159,8 @@ class OutilsDuLanceur(unittest.TestCase):
     décide de son territoire : refus partout, épreuves d'unité là où un
     gestionnaire utilisateur vit.
     """
+
+    ss_requis = True  # voir avant_les_outils
 
     def setUp(self):
         self.dossier = Path(tempfile.mkdtemp(prefix="obsia-ui-jeton-"))
@@ -258,7 +272,7 @@ class OutilsDuLanceur(unittest.TestCase):
     def lancer(self, *commandes: str) -> subprocess.CompletedProcess:
         # Le .env du test, toujours : sans `OBSIA_UI_ENV`, un .env absent
         # ferait lire — et `nouveau-jeton` réécrire — celui de la machine.
-        return dire_ss_absent(subprocess.run(
+        return dire_ss_absent(self, subprocess.run(
             [str(self.script), *commandes],
             cwd=self.dossier,
             env={**os.environ, "OBSIA_UI_ENV": str(self.env)},
@@ -305,6 +319,7 @@ class OutilsDuLanceur(unittest.TestCase):
         return (self.dossier / "data" / "serveur.log").read_text(encoding="utf-8")
 
 
+@avant_les_outils
 class RefusDuLanceur(OutilsDuLanceur):
     """Les refus du lanceur : ils tombent avant toute unité, ils tournent partout.
 
@@ -847,7 +862,7 @@ class VenvRecreeHorsDeTmp(OutilsDuLanceur):
 
     def lancer(self, *commandes: str) -> subprocess.CompletedProcess:
         # Le dossier du test d'abord dans PATH : c'est notre `uv` qui répond.
-        return dire_ss_absent(subprocess.run(
+        return dire_ss_absent(self, subprocess.run(
             [str(self.script), *commandes],
             cwd=self.dossier,
             env={
@@ -926,7 +941,7 @@ class UniteReporteLeVenv(OutilsDuLanceur):
         critère décide seul de la poser ou non.
         """
         depart = {k: v for k, v in os.environ.items() if k != "OBSIA_UI_VENV"}
-        return dire_ss_absent(subprocess.run(
+        return dire_ss_absent(self, subprocess.run(
             [str(self.script), "installer-unite"],
             cwd=self.dossier,
             env={
