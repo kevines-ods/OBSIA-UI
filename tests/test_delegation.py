@@ -324,7 +324,9 @@ def main() -> int:
     for fournisseur, modele, raison in (
         ("openai_compat", "test-model-delegation-illisible", "JSON"),
         ("openai_compat", "test-model-delegation-incomplete", "« fournisseur », « modele »"),
-        ("openai_compat", "test-model-delegation-pas-un-objet", "objet"),
+        ("openai_compat", "test-model-delegation-pas-un-objet", "un objet JSON était attendu"),
+        ("openai_compat", "test-model-delegation-coupee", "refermé"),
+        ("openai_compat", "test-model-delegation-collee", "refermé"),
         ("acp", "opencode", "« fournisseur », « modele », « instruction »"),
     ):
         _, s = requete("POST", f"{base}/sessions", jeton,
@@ -343,6 +345,12 @@ def main() -> int:
             and not any("n'a rien répondu" in a for a in tours[0].get("avis") or []),
             tours[0],
         )
+    _, s = requete("POST", f"{base}/sessions", jeton,
+                   {"agent": "assistant", "fournisseur": "openai_compat", "modele": "test-model-delegation-citee"})
+    requete("POST", f"{base}/sessions/{s['id']}/tours", jeton, {"instruction": "explique le format"})
+    cite = attendre_n_tours_termines(base, s["id"], jeton, 1, delai=10.0)["tours"][0]
+    verifier("le mot du bloc cité dans une phrase n'est pas pris pour une demande",
+             "```delegation" in cite["reponse"] and not avis_de_delegation(cite), cite)
     verifier(
         "une délégation bien écrite, ou refusée pour son agent, ne porte pas cet avis",
         not avis_de_delegation(etat_ok["tours"][0]) and not avis_de_delegation(etat_fantome["tours"][0]),

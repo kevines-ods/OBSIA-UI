@@ -66,6 +66,13 @@ SCENARIOS = {
     "test-model-delegation-incomplete": lambda: _sequence_delegation_brute(
         '{"agent": "aide", "instruction": "sous-tâche"}'),
     "test-model-delegation-pas-un-objet": lambda: _sequence_delegation_brute('["aide"]'),
+    # Coupée avant sa fin, et refermée sur la ligne du JSON : le bloc n'est pas reconnu.
+    "test-model-delegation-coupee": lambda: [
+        {"choices": [{"delta": {"content": '```delegation\n{"agent": "aide", "instr'}}]}],
+    "test-model-delegation-collee": lambda: [
+        {"choices": [{"delta": {"content": '```delegation\n{"agent": "aide"}```'}}]}],
+    "test-model-delegation-citee": lambda: [
+        {"choices": [{"delta": {"content": "Le bloc s'ouvre par ```delegation, puis du JSON."}}]}],
     "test-model-delegation-agent-inconnu": lambda: _sequence_avec_delegation(
         "fantome", "openai_compat", "peu-importe", "sous-tâche vers un agent qui n'existe pas"
     ),

@@ -2987,6 +2987,6 @@ la retirer plutôt que de l'intégrer.
   Limite : un agent en ligne de commande (pont ACP) muet n'est pas couvert.
 - 2026-12-31 · Délégation mal écrite · un bloc de délégation illisible ou incomplet
   était retiré de la réponse sans rien dire ; un avis dit qu'il n'est pas parti et
-  pourquoi, pour un modèle direct comme pour un pont ACP · `test_delegation`, vu
-  rouge puis vert. Limite : un tour déjà délégué qui délègue à son tour, par un
+  pourquoi, même coupé avant sa fin (il reste alors affiché tel quel), pour un
+  modèle direct comme pour un pont ACP · `test_delegation`, vu rouge puis vert. Limite : un tour déjà délégué qui délègue à son tour, par un
   bloc bien écrit, reste ignoré sans avis.
