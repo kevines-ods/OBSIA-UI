@@ -198,6 +198,7 @@ def main():
         t = dernier(d["id"])
         verifier("direct : le tour revient, marqué arrêté, pas en erreur",
                  fini and t.get("arrete") is True and not t.get("erreur"), f"{t}")
+        verifier("direct : un tour arrêté n'est pas dit muet", not dernier(d["id"]).get("avis"), f"{dernier(d['id'])}")
         verifier("direct : le serveur de modèles a cessé d'écrire (connexion coupée)",
                  fake_openai.COUPE.wait(5))
 
