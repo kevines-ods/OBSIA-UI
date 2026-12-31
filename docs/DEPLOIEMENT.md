@@ -255,7 +255,7 @@ c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo
 car l'historique rendrait lisible une note fermée à l'agent. `obsia-lecture` et tout
 sous-agent n'y écrivent rien. Les autres écrivent dans les dossiers ouverts, sauf les
 consignes et réglages d'agents, les tâches planifiées, le courrier et `code/` (réservé à
-`obsia-code`). Le `.git` d'un `code/` n'est visible que d'`obsia-code`, et git ne tient pour
+`obsia-code`). Tout `.git` dans un `code/` n'est visible que d'`obsia-code`, et git ne tient pour
 sûr que `OBSIA/` : le dépôt d'un autre compte pourrait lui faire exécuter un programme. Pour
 faire relire du code à un agent isolé, lui donner un diff. C'est le lanceur installé qui pose ces murs : après une mise à jour de
 l'interface qui le change, relancer `installer.sh`.

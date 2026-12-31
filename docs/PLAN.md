@@ -2498,7 +2498,7 @@ Quand les `code/` seront à `obsia-code`, ce qu'il y pose partirait chez les aut
 
 - [x] Seul `OBSIA/` est déclaré sûr ; un dépôt piégé d'un autre compte est refusé et
   n'exécute rien — `test_isolation`.
-- [x] Le `.git` d'un `code/`, à toute profondeur, est invisible à tous sauf `obsia-code` —
+- [x] Tout `.git` dans un `code/`, à toute profondeur, est invisible à tous sauf `obsia-code` —
   `test_montage_du_coffre`, sous un vrai systemd.
 - [x] L'adresse d'un dépôt se lit dans son fichier de réglages : la relecture d'une PR part
   toujours sans carte quand `code/` est à un autre compte — `test_relecture_pr`.
@@ -2506,7 +2506,9 @@ Quand les `code/` seront à `obsia-code`, ce qu'il y pose partirait chez les aut
   d'un `code/`, et lit toujours celui d'OBSIA.
 
 *Limites* : un agent peut lui-même déclarer un dépôt sûr ; un `.git` posé après son départ
-n'est pas caché, git le refuse seulement ; de même un `.git` qui est un lien.
+n'est pas caché, git le refuse seulement ; de même un `.git` qui est un lien, ou sous un
+nom hors UTF-8. Un `code/` dont le `.git` est un fichier (sous-module) n'est plus reconnu
+pour une relecture sans carte : la carte revient.
 
 *Hors périmètre* : les worktrees d'`obsia-code`, son jeton GitHub, le changement de propriétaire.
 

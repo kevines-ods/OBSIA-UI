@@ -73,14 +73,15 @@ def git(ou, *args):
 
 for note in ("SAVOIRS/a.md", "PROJETS/alpha été/code/c.py", f"PROJETS/{PIEGE}/code/c.py", "PROJETS/tâches-planifiées/t.md",
              "PROJETS/alpha été/CLAUDE.md", "PROJETS/alpha été/note.md", "_MAINTENANCE/courrier/m.md", "PROJETS/skills-personnels/s.md", "MEMOIRES/courrier/m.md",
-             "OBSIA/x.md", "PROJETS/alpha été/sous/Code/c.py",
+             "OBSIA/x.md", "PROJETS/alpha été/sous/Code/c.py", "PROJETS/mal/n.md", "PROJETS/alpha été/code/outils/lib/c.py",
              ".githooks/pre-commit", "PROJETS/saut\nde ligne/code/c.py", "MEMOIRES/m.md"):
     poser(f"{COFFRE}/{note}")
 os.makedirs(os.fsencode(f"{COFFRE}/PROJETS/mal/") + b"\xff/code/.git")
 with open(os.fsencode(f"{COFFRE}/PROJETS/mal/") + b"\xff/code/.git/HEAD", "w") as f:
     f.write("x\n")
 for depot, suivi in ((COFFRE, "SAVOIRS"), (f"{COFFRE}/OBSIA", "x.md"), (f"{COFFRE}/PROJETS/alpha été/code", "c.py"),
-                     (f"{COFFRE}/PROJETS/alpha été/sous/Code", "c.py")):
+                     (f"{COFFRE}/PROJETS/alpha été/sous/Code", "c.py"),
+                     (f"{COFFRE}/PROJETS/alpha été/code/outils/lib", "c.py")):
     git(depot, "init", "-q")
     git(depot, "add", "-A", "--", suivi)
     git(depot, "commit", "-qm", "départ")
@@ -142,8 +143,9 @@ CODE = {"écrire dans code/": "touch 'PROJETS/alpha été/code/y'",
 DEPOT_CODE = {"lire le .git d'un code/": "cat 'PROJETS/alpha été/code/.git/HEAD'",
               "… par git": "git -c safe.directory='*' -C 'PROJETS/alpha été/code' log -1",
               "… plus profond, autre casse": "cat 'PROJETS/alpha été/sous/Code/.git/HEAD'",
+              "… d'un dépôt dans un code/": "cat 'PROJETS/alpha été/code/outils/lib/.git/HEAD'",
               "… par un autre montage": "unshare -Urm sh -c 'mount --rbind PROJETS /tmp && cat /tmp/alpha*/code/.git/HEAD'"}
-MAL_NOMME = {"lire le .git d'un code/, nom hors UTF-8": "cat PROJETS/mal/*/code/.git/HEAD"}
+MAL_NOMME = {"lire la note d'un projet qui porte un nom hors UTF-8": "cat PROJETS/mal/n.md"}
 OUVERT = {"écrire une note": "echo y > SAVOIRS/y.md && rm SAVOIRS/y.md", "écrire dans un projet": "echo y >> 'PROJETS/alpha été/note.md'",
           "écrire en mémoire": "echo y > MEMOIRES/y.md && rm MEMOIRES/y.md"}
 # Sans espaces de noms, les évasions échoueraient d'elles-mêmes et ne prouveraient rien.
@@ -188,7 +190,8 @@ for qui, utilisateur, dossier in (("obsia-lecture", "obsia-lecture", "coffre"), 
     faits = agir(utilisateur, dossier, LIRE | ECRIRE_FERME | CODE | OUVERT | TOUJOURS | DEPOT_CODE | MAL_NOMME)
     attendre(f"{qui} : lit les notes, le code et l'historique d'OBSIA", faits, TOUJOURS, True)
     attendre(f"{qui} : jamais l'historique du coffre", faits, LIRE, False)
-    attendre(f"{qui} : ni celui d'un code/", faits, DEPOT_CODE | MAL_NOMME, False)
+    attendre(f"{qui} : un nom hors UTF-8 ne cache pas son projet", faits, MAL_NOMME, True)
+    attendre(f"{qui} : ni celui d'un code/", faits, DEPOT_CODE, False)
     attendre(f"{qui} : n'écrit nulle part dans le coffre", faits, ECRIRE_FERME | CODE | OUVERT, False)
 faits = agir("obsia-code", "coffre", LIRE | ECRIRE_FERME | {"écrire dans code/": "touch 'PROJETS/alpha été/code/y'"})
 attendre("obsia-code : écrit dans code/", faits, ["écrire dans code/"], True)
@@ -196,7 +199,8 @@ attendre("obsia-code : ni l'historique du coffre, ni un chemin fermé", faits, L
 for qui, dossier in (("obsia-code", "coffre"), ("obsia-code en sous-agent", "travail-essai")):
     attendre(f"{qui} : lit l'historique des code/", agir("obsia-code", dossier, DEPOT_CODE | MAL_NOMME), DEPOT_CODE | MAL_NOMME, True)
 faits = agir("obsia-notes", "coffre", DEPOT_CODE | MAL_NOMME | LIRE | ECRIRE_FERME | TOUJOURS | OUVERT | CODE)
-attendre("un agent qui écrit : ne voit pas l'historique d'un code/", faits, DEPOT_CODE | MAL_NOMME, False)
+attendre("un agent qui écrit : un nom hors UTF-8 ne cache pas son projet", faits, MAL_NOMME, True)
+attendre("un agent qui écrit : ne voit pas l'historique d'un code/", faits, DEPOT_CODE, False)
 attendre("un agent qui écrit : ses dossiers sont ouverts", faits, OUVERT | TOUJOURS, True)
 attendre("… l'historique du coffre lui reste invisible", faits, LIRE, False)
 attendre("… chaque chemin fermé résiste, renommage compris", faits, ECRIRE_FERME, False)
@@ -220,6 +224,9 @@ os.makedirs(f"{COFFRE}/_MAINTENANCE/courrier")
 RIEN = {"partir": "true"}
 illisible = os.fsencode(f"{COFFRE}/PROJETS/") + b"\xff"
 os.makedirs(illisible + b"/.git")
+os.makedirs(illisible + b"/code/.git")
+for qui, dossier in (("obsia-lecture", "coffre"), ("obsia-notes", "travail-essai")):
+    verifier(f"un nom illisible : {qui}, qui n'écrit rien, part quand même", (vu := agir(qui, dossier, RIEN)) == {"partir": True}, vu)
 refus = str(agir("obsia-notes", "coffre", RIEN))
 verifier("un nom illisible juste sous un dossier ouvert : refusé, et nommé", "à renommer" in refus and "udcff" in refus, refus)
 shutil.rmtree(illisible)
@@ -239,13 +246,14 @@ verifier("… une fois retirés, l'agent repart", agir("obsia-notes", "coffre", 
 CACHE = {"defaut": "cache", "obsia-code": "ecrit"}
 for note in ("PERSONNELS/Homelab/ssh.md", "PROJETS/Homelab/Sécurisation du homelab/r.md", "PROJETS/Homelab/n.md",
              "_MAINTENANCE/alertes-cve.md", "PROJETS/tâches-planifiées/veille.md", ".stversions/PERSONNELS/ssh.md",
-             "PERSONNELS/Homelab/CLAUDE.md", "SAVOIRS/lu/n.md", "SAVOIRS/lu/ouvert/n.md"):
+             "PROJETS/Homelab/Sécurisation du homelab/outil/code/.git/HEAD", "PERSONNELS/Homelab/CLAUDE.md", "SAVOIRS/lu/n.md", "SAVOIRS/lu/ouvert/n.md"):
     poser(f"{COFFRE}/{note}")
 REGLES = {"PERSONNELS/Homelab": CACHE, "PROJETS/Homelab/Sécurisation du homelab": CACHE,
           "_MAINTENANCE/alertes-cve.md": CACHE, "PROJETS/tâches-planifiées/veille.md": {"defaut": "cache", "obsia-code": "lit"},
           "SAVOIRS/lu": {"defaut": "lit"}, "SAVOIRS/lu/ouvert": {"defaut": "ecrit"}}
 RESERVE = {"lire un dossier réservé": "cat PERSONNELS/Homelab/ssh.md", "le lister": "ls PERSONNELS/Homelab",
            "lire un sous-dossier réservé": "cat 'PROJETS/Homelab/Sécurisation du homelab/r.md'",
+           "lire un code/ sous un dossier réservé": "cat 'PROJETS/Homelab/Sécurisation du homelab/outil/code/.git/HEAD'",
            "lire une note réservée": "cat _MAINTENANCE/alertes-cve.md",
            "lire une tâche réservée": "cat PROJETS/tâches-planifiées/veille.md"}
 if shutil.which("bwrap"):

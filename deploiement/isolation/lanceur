@@ -87,17 +87,19 @@ def fermes_dans(coffre, utilisateur):
 
 
 def depots_caches(coffre, deja):
-    """Le `.git` de chaque `code/` : seul obsia-code le voit. Un lien n'est pas monté : le
-    mur se poserait sur sa cible."""
+    """Tout `.git` dans un `code/`, à toute profondeur : seul obsia-code le voit. Deux ne se
+    cachent pas, et git seul les refuse : un lien, car le mur se poserait sur sa cible ; un
+    nom illisible, car il faudrait cacher le projet entier, ou refuser tout départ."""
     trouves, projets = set(), f"{coffre}/PROJETS"
-    for dossier, sous, _ in os.walk(projets):
-        for nom in [n for n in sous if n.casefold() == "code"]:
-            chemin = f"{dossier}/{nom}/.git"
-            if os.path.lexists(chemin) and not os.path.islink(f"{dossier}/{nom}") and not os.path.islink(chemin):
-                trouves.add(dicible(chemin, projets))
-                if deja + len(trouves) > FERMES_MAX:
-                    refuser(f"trop de chemins à fermer dans le coffre, le dernier : {ascii(chemin)}")
-        sous[:] = [n for n in sous if n.casefold() not in NOMS_FERMES and n.casefold() != "code"]
+    for dossier, sous, fichiers in os.walk(projets):
+        chemin = f"{dossier}/.git"
+        dans_code = "code" in dossier[len(projets):].casefold().split("/")
+        lisible = chemin.encode("utf-8", "replace").decode() == chemin
+        if dans_code and lisible and ".git" in sous + fichiers and not os.path.islink(chemin):
+            trouves.add(chemin)
+            if deja + len(trouves) > FERMES_MAX:
+                refuser(f"trop de chemins à fermer dans le coffre, le dernier : {ascii(chemin)}")
+        sous[:] = [n for n in sous if n != ".git"]
     return sorted(trouves)
 
 
@@ -151,8 +153,7 @@ def niveau(niveaux, utilisateur):
 def montage(coffre, utilisateur, ecrit, acces):
     """Tout le coffre en lecture seule, son `.git` et les anciennes copies de Syncthing
     invisibles : ils rendraient lisible une note fermée à l'agent. Le `.git` d'un `code/` ne
-    se montre qu'à obsia-code. Puis, pour un agent qui
-    écrit, les dossiers ouverts. Les règles d'accès resserrent ; elles n'ouvrent aucun mur."""
+    se montre qu'à obsia-code. Puis, pour un agent qui écrit, les dossiers ouverts. Les règles d'accès resserrent ; elles n'ouvrent aucun mur."""
     acces = acces_juges(coffre, acces)
     vus = {coffre: "ReadOnlyPaths"}
     if ecrit:

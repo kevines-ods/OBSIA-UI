@@ -199,7 +199,9 @@ def main():
     os.unlink(config)
     os.mkfifo(config)
     debut = time.monotonic()
-    verifier("un tube à la place du fichier : une carte, sans attendre", une_carte(r := b.proposer()) and time.monotonic() - debut < 3, str(r))
+    r = b.proposer(reference=f"{DEPOT}#13")
+    verifier("un tube à la place du fichier : dépôt inconnu, donc une carte, sans attendre",
+             une_carte(r) and "dépôt du coffre" in raison(r) and time.monotonic() - debut < 3, str(r))
 
     # 3. Au moindre doute, la carte.
     for nom, etat, sha, brut in (
