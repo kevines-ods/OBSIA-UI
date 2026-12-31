@@ -439,6 +439,7 @@ if shutil.which("bwrap") and subprocess.run(["bwrap", "--ro-bind", "/", "/", "--
     ecoute.close()
 else:
     print("[SAUTÉ] bwrap ne tourne pas ici : le bac réel après le retour")
+    verifier("en CI, le bac réel est toujours éprouvé", os.environ.get("CI") != "true")
 
 tuer()
 os.environ.clear()

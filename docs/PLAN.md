@@ -1908,7 +1908,7 @@ Découpage validé par l'utilisateur le 2026-12-30 ; contrôle de cap du
   données (`commandes_gardees`), écrit avant le départ, effacé une fois le réveil remis ;
   il ne porte ni résultat, ni décision, ni constat. Au retour, l'interface repose la carte
   « en cours », suit l'unité et réveille avec le vrai code ; un verrou empêche une seconde
-  interface de les suivre aussi. *Deux défauts trouvés en éprouvant* : le bac montait la
+  interface de les suivre aussi, et de ranger des agents encore vivants. *Deux défauts trouvés en éprouvant* : le bac montait la
   socket du relais par inode, morte après un redémarrage — une commande longue monte
   désormais un dossier à elle, où la socket se repose ; systemd arrête le client de
   lancement avec le service, et l'interface aurait dit « interrompue » en mourant — la fin
