@@ -5,7 +5,7 @@
 // Usage : node tests/configuration_projet_page.mjs '<réglages JSON>'
 
 import fs from "node:fs";
-import { attendre, attendreQue, emettre, ouvrirNavigateur } from "./chromium.mjs";
+import { attendre as pause, attendreQue, emettre, ouvrirNavigateur } from "./chromium.mjs";
 
 const { url, ids, un, deux, fichier, journal } = JSON.parse(process.argv[2]);
 
@@ -40,6 +40,25 @@ const ORIGINE = `(document.querySelector("#tache .origine-version")?.textContent
 
 const n = await ouvrirNavigateur();
 const evaluer = n.evaluer;
+// Après une pause, on attend encore que la page n'ait plus d'échange en cours :
+// sur une machine chargée, la réponse d'un enregistrement dépasse toute durée
+// fixe, et le relevé lisait l'ancienne valeur (CI de la #416). Le flux
+// d'événements, qui ne finit jamais, ne compte pas.
+const enVol = new Set();
+let dernierEchange = 0;
+n.surEvenement(({ method, params }) => {
+  if (method === "Network.requestWillBeSent" && params.type !== "EventSource") enVol.add(params.requestId);
+  else if (method !== "Network.loadingFinished" && method !== "Network.loadingFailed") return;
+  else enVol.delete(params.requestId);
+  dernierEchange = Date.now();
+});
+await n.s("Network.enable");
+const attendre = async (ms) => {
+  await pause(ms);
+  const fin = Date.now() + 15000;
+  while (Date.now() < fin && (enVol.size || Date.now() - dernierEchange < 100)) await pause(20);
+  await evaluer("0"); // la page a traité la dernière réponse
+};
 const clic = (selecteur) => evaluer(`(() => { const b = document.querySelector(${JSON.stringify(selecteur)}); if (!b) return false; b.click(); return true; })()`);
 const vu = (selecteur) => attendreQue(evaluer, `!!document.querySelector(${JSON.stringify(selecteur)})`, 6000);
 const relever = async (scenario, plus = {}) => emettre({ scenario, ...(await evaluer(RELEVE)), ...plus });
@@ -53,6 +72,7 @@ const choisir = async (agent, version) => {
 };
 const ecran = (width, height, mobile) => n.s("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
 const charger = async () => {
+  enVol.clear(); // ce que l'ancienne page attendait ne finira pas
   await n.s("Page.navigate", { url });
   await vu("#liste-chantiers-gauche .nom-projet");
   await attendre(500);
@@ -168,7 +188,7 @@ try {
   await evaluer(`rendreFetch()`);
   const apresAutre = await serveur();
   const interrupteur = () => evaluer(`(() => { const b = document.getElementById("bouton-orchestration"); return b && { role: b.getAttribute("role"), coche: b.getAttribute("aria-checked"), presse: b.getAttribute("aria-pressed"), texte: b.textContent.trim(), groupe: b.parentElement.id, menu: !document.getElementById("menu-configuration").hidden }; })()`);
-  const menu = async () => { await clic("#bouton-configuration"); await attendre(300); };
+  const menu = async (repos = attendre) => { await clic("#bouton-configuration"); await repos(300); };
   const mentions = async () => {
     await clic("button[data-regler-projet]");
     await equipeAffichee();
@@ -200,7 +220,7 @@ try {
   panne.serveur = await etatServeur();
   await menu();
   await detourner(`new Promise((r) => setTimeout(r, 500)).then(() => vrai(u, o))`);
-  await menu();
+  await menu(pause); // on touche l'interrupteur pendant la lecture, pas après
   await clic("#bouton-orchestration");
   await attendre(900);
   await evaluer(`rendreFetch()`);
@@ -208,7 +228,7 @@ try {
   const lent = { inconnu: await etatServeur() };
   await menu();
   await detourner(`new Promise((r) => setTimeout(r, 500)).then(() => vrai(u, o))`);
-  await menu();
+  await menu(pause); // on touche l'interrupteur pendant la lecture, pas après
   await clic("#bouton-orchestration");
   await attendre(1200);
   await evaluer(`rendreFetch()`);
@@ -344,8 +364,10 @@ try {
   await relireModule();
   module.messagesRelus = await aValider();
   // Une relecture de fond partie avant le geste revient après lui : elle ne compte plus.
-  await evaluer(`(() => { const vrai = window.fetch; window.fetch = async (u, o) => { const r = await vrai(u, o); if (u === "/sessions") await new Promise((f) => { window.lacher = f; }); return r; }; window.rendreFetch = () => { window.fetch = vrai; }; window.enVol = relireEtatsEnFond(); })()`);
-  await attendreQue(evaluer, `!!window.lacher`, 6000);
+  // La page relit aussi d'elle-même : toutes les réponses retenues se libèrent
+  // ensemble, sinon la seconde faisait perdre la première et la suite attendait sans fin.
+  await evaluer(`(() => { const vrai = window.fetch; const libre = new Promise((f) => { window.lacher = f; }); window.fetch = async (u, o) => { const r = await vrai(u, o); if (u === "/sessions") { window.retenue = true; await libre; } return r; }; window.rendreFetch = () => { window.fetch = vrai; }; window.enVol = relireEtatsEnFond(); })()`);
+  await attendreQue(evaluer, `!!window.retenue`, 6000);
   await geste("refuser");
   module.messagesRefuse = await aValider();
   await evaluer(`(async () => { rendreFetch(); lacher(); await enVol; })()`);
