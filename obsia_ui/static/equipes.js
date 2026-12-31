@@ -320,10 +320,11 @@ function enLigneMd(texte) {
   let t = String(texte || "").replace(/\u0000/g, "");
   t = t.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (tout, _b, code) => garder(`<code>${echapper(code.replace(/^ (.*) $/, "$1"))}</code>`, tout));
   t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~>])/g, (_, c) => garder(echapper(c), c));
-  const lien = (url, libelle) => garder(`<a href="${attribut(recue(url))}" target="_blank" rel="noopener noreferrer">${libelle}</a>`);
-  t = t.replace(/\[([^\]\n]+)\]\(\s*((?:https?:\/\/|mailto:)[^\s()<>"]+)\s*\)/g, (_, l, url) => lien(url, emphaseMd(echapper(l))));
-  t = t.replace(/<((?:https?:\/\/|mailto:)[^\s<>"]+)>/g, (_, url) => lien(url, echapper(url)));
-  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<>"\u0000]*[^\s<>"\u0000.,;:!?)'])/g, (_, avant, url) => avant + lien(url, echapper(url)));
+  // Un lien retient aussi son texte reçu : une adresse entre chevrons peut le contenir.
+  const lien = (url, libelle, tout) => garder(`<a href="${attribut(recue(url))}" target="_blank" rel="noopener noreferrer">${libelle}</a>`, recue(tout));
+  t = t.replace(/\[([^\]\n]+)\]\(\s*((?:https?:\/\/|mailto:)[^\s()<>"]+)\s*\)/g, (tout, l, url) => lien(url, emphaseMd(echapper(l)), tout));
+  t = t.replace(/<((?:https?:\/\/|mailto:)[^\s<>"]+)>/g, (tout, url) => lien(url, echapper(recue(url)), tout));
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<>"\u0000]*[^\s<>"\u0000.,;:!?)'])/g, (_, avant, url) => avant + lien(url, echapper(url), url));
   t = emphaseMd(echapper(t));
   return rendre(t);
 }

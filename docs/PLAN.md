@@ -2182,6 +2182,8 @@ affichait « 0 ».
   lien — `test_reponse_markdown`, rouge sur l'ancien rendu.
 - [x] Du code placé dans l'adresse ne sort pas de l'attribut — même suite, rouge sur une
   restauration naïve des réserves.
+- [x] Une adresse entre chevrons se lit telle quelle, même si elle contient un lien ou du
+  code — même suite.
 
 ## Tranche « une liste permise de variables pour les agents » (2026-12-25)
 

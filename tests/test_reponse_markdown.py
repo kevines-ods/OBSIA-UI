@@ -136,6 +136,11 @@ def main():
              and lc.get("attributs") == ["href", "rel", "target"]
              and lc["liens"][4][1] == 'https://exemple.org/`" onmouseover="vol(6)" x="`', str(lc))
 
+    li = vu.get("lien-dans-adresse", {})
+    verifier("une adresse entre chevrons se lit telle quelle, même si elle contient un lien ou du code",
+             li.get("liens") == [[u, u] for u in ("https://exemple.org/a[x](https://exemple.org/b)",
+                                                  "https://exemple.org/c`d`")], str(li))
+
     inj = vu.get("injection", {})
     verifier("aucune balise reçue ne devient du HTML",
              inj.get("scripts") == 0 and inj.get("images") == 0 and inj.get("enClair"), str(inj))

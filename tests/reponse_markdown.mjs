@@ -104,6 +104,13 @@ try {
   })()`);
   emettre({ scenario: "liens-code", ...liensCode });
 
+  const imbrique = await evaluer(`(() => {
+    const zone = document.createElement("div");
+    zone.innerHTML = reponseEnHtml(${passer("<https://exemple.org/a[x](https://exemple.org/b)>\n\n<https://exemple.org/c`d`>")});
+    return { liens: [...zone.querySelectorAll("a")].map((a) => [a.innerHTML, a.getAttribute("href")]) };
+  })()`);
+  emettre({ scenario: "lien-dans-adresse", ...imbrique });
+
   const hostile = "**<img src=x onerror=vol(1)>** et <script>vol(2)</" + "script>\n[clic](javascript:vol(3))\n\`<b>x</b>\`\n\`\`\`\n<script>vol(4)</" + "script>\n\`\`\`";
   const injection = await evaluer(`(() => {
     window.vol = () => { window.vole = true; };
