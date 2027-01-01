@@ -126,6 +126,7 @@ try:
     # --------------------------------------------- 3. ce qui ne prouve rien
     fermees, permises = prouver._reseau([OUVERTE])
     verifier("l'adresse ouverte se joint, elle n'est pas attendue fermée", OUVERTE in permises and OUVERTE not in fermees, (fermees, permises))
+    verifier("une IPv4 écrite en IPv6 s'essaie aussi", "::ffff:192.168.255.254" in fermees, fermees)
     administrateur = {titre for titre, _, _ in prouver.plan("obsia-admin", COFFRE, DONNEES, MAISON, REGLES)}
     verifier("obsia-admin : aucun refus de réseau attendu", not administrateur & {prouver.RESEAU, prouver.PRISE}, administrateur)
 
@@ -412,7 +413,7 @@ os.execvp(a[0], a)
                 ("le relais de Tailscale caché", 'monter("InaccessiblePaths", f"-{RELAIS}")', '"--property=Description=x"', {prouver.PRISE}),
                 *((("le filtre d'adresses", "--property=IPAddressDeny=", "--property=Description=", {prouver.RESEAU}),
                    ("les réseaux raccordés", "[*PRIVES, *voisins]", "PRIVES", {prouver.RESEAU}),
-                   ("l'adresse ouverte", "for a in joindre)", "for a in ())", {prouver.JOINDRE}),
+                   ("l'adresse ouverte", "*noms, *ouvertes]", "*noms]", {prouver.JOINDRE}),
                    ("les adresses de la machine", '*BOUCLE, *siennes,', '*BOUCLE,', {prouver.JOINDRE}),
                    ("les processus cachés", '"ProtectProc": "invisible"', '"ProtectProc": "default"', {prouver.VOISINS}),) if PAR_SUDO else ())):
             assert entier.count(a) == 1, a
