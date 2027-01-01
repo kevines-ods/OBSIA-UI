@@ -1201,7 +1201,7 @@ function rendreCommandeLongue(c) {
   const commande = pliCommande(`l${c.id}`, String(c.commande || ""), c.commande_longueur);
   if (c.statut === "a_valider") {
     return `<div class="action-card carte-accord">
-      <div class="carte-titre"><strong>L'agent veut lancer une commande longue, puis être réveillé à la fin</strong></div>
+      <div class="carte-titre"><strong>${c.jusqu_au_succes ? "L'agent veut répéter une vérification chaque minute, puis être réveillé quand elle réussit" : "L'agent veut lancer une commande longue, puis être réveillé à la fin"}</strong></div>
       ${ligneDeCarte("Pourquoi cette carte", c.motif || (c.niveau ? `au niveau ${c.niveau}, ce genre de demande attend votre accord` : ""))}
       ${ligneExplication(c.explication)}
       ${(c.consequences || []).map((x) => `<div class="action-motif">⚠ ${echapper(x)}</div>`).join("")}
@@ -1213,7 +1213,7 @@ function rendreCommandeLongue(c) {
   if (c.statut === "en_cours") {
     const depuis = heureDe(c.lancee_le || c.posee_le);
     return `<div class="action-card commande-harnais">
-      <div>Commande en cours${depuis ? ` depuis ${depuis}` : ""} — ${quoi}</div>
+      <div>${c.jusqu_au_succes ? "Vérification répétée chaque minute" : "Commande en cours"}${depuis ? ` depuis ${depuis}` : ""} — ${quoi}</div>
       ${c.silence_signale_le ? `<div class="aide">Aucune sortie pendant au moins 30 min, constaté à ${heureDe(c.silence_signale_le)}</div>` : ""}
       ${c.echeance_le ? `<div class="aide">Arrêtée d'office à ${heureDe(c.echeance_le)}</div>` : ""}
       ${commande}<div>${bouton("arreter", "Arrêter")}</div></div>`;
@@ -1221,7 +1221,7 @@ function rendreCommandeLongue(c) {
   const issue = c.statut === "finie"
     ? (c.code === 0 ? "terminée avec succès" : `terminée en échec (code ${c.code})`)
     : ISSUES_COMMANDE[c.statut] || String(c.statut);
-  return `<details class="sous-agent-fini"${ouvertSi(`l${c.id}f`)} data-pli="l${id}f"><summary>Commande ${echapper(issue)} — ${quoi}</summary>
+  return `<details class="sous-agent-fini"${ouvertSi(`l${c.id}f`)} data-pli="l${id}f"><summary>${c.jusqu_au_succes ? "Vérification" : "Commande"} ${echapper(issue)} — ${quoi}</summary>
     ${c.raison ? `<div class="aide">${echapper(c.raison)}</div>` : ""}
     <pre class="action-apercu">${echapper(c.commande || "")}</pre>
     <pre class="action-apercu sortie-commande">${echapper(c.fin || "(aucune sortie)")}</pre></details>`

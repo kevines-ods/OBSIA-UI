@@ -167,7 +167,7 @@ def _service(nom: str, textes, est_une_lecture) -> bool:
     return est_une_lecture(nom, textes)
 
 
-def _commande_lit(textes, est_une_lecture) -> bool:
+def commande_lit(textes, est_une_lecture) -> bool:
     nom, reste = textes[0], textes[1:]
     positionnels = [t for t in reste if not t.startswith("-")]
     if nom in _LIBRES:
@@ -201,11 +201,11 @@ def _commande_lit(textes, est_une_lecture) -> bool:
 
 
 def lit_seulement(texte: str, decouper, est_une_lecture, entree: str | None = None, profondeur: int = 0,
-                  coquille: secrets_distants.Coquille | None = None):
+                  coquille: secrets_distants.Coquille | None = None, aussi=lambda mots: False):
     """Les commandes `(mots, fichiers lus, shell)` d'un texte distant si toutes ne font que
     lire, sinon `None`. `decouper` rend un lecteur du texte (`actions_importantes`) ;
     `est_une_lecture(nom, textes)` juge un service ; `entree` est ce que le premier
-    shell reçoit (`bash -s <<'E'`)."""
+    shell reçoit (`bash -s <<'E'`) ; `aussi(mots)` admet d'autres lectures que cette liste."""
     if profondeur > PROFONDEUR:
         return None
     lecteur, lues, commandes = decouper(texte), [], []
@@ -238,12 +238,12 @@ def lit_seulement(texte: str, decouper, est_une_lecture, entree: str | None = No
                 return None
             # Ce shell part du dossier du sien, et n'y change rien.
             dedans = lit_seulement(interne, decouper, est_une_lecture, None, profondeur + 1,
-                                   secrets_distants.Coquille(commande.coquille))
+                                   secrets_distants.Coquille(commande.coquille), aussi)
             if dedans is None:
                 return None
             lues += dedans
             continue
-        if not _commande_lit(textes, est_une_lecture):
+        if not commande_lit(textes, est_une_lecture) and not aussi(commande.mots):
             return None
         lues.append((commande.mots, commande.lus, commande.coquille))
     return lues
