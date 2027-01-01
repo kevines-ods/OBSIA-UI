@@ -2550,10 +2550,10 @@ de tous, et tout ce que la machine laisse lisible à chacun.
 - [x] Un coffre sous `/home` reste visible, avec les mêmes murs — `test_montage_du_coffre`.
 - [x] claude, vibe et opencode répondent à leur premier message, dans le bac et hors de lui, et Chromium
   rend une page : essayé à la main dans une unité du compte de la personne, avec ces réglages.
-- [ ] Les processus des autres comptes sont cachés. Ce réglage est sans effet, et sans message, sous le
-  gestionnaire de l'utilisateur : prouvé par celui du système seulement (CI).
-- [ ] Sur la machine installée, après `installer.sh` : `prouver.py` passe, puis une vraie conversation,
-  un sous-agent, un commit et une recherche web.
+- [x] Les processus des autres comptes sont cachés. Ce réglage est sans effet, et sans message, sous le
+  gestionnaire de l'utilisateur : prouvé par celui du système, en CI et sur la machine installée.
+- [x] Sur la machine installée, après `installer.sh` : `prouver.py` passe, puis une vraie conversation,
+  un sous-agent, un commit et une recherche web (2027-01-01, avec claude).
 
 *Choix* : `ProtectHostname`, `ProtectKernelLogs`, `ProtectKernelTunables` et `RestrictNamespaces` sont
 écartés, le bac ne démarre plus avec eux. `ProtectClock` et `ProtectKernelModules` n'ajoutent rien
