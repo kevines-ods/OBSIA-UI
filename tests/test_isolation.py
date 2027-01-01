@@ -410,6 +410,13 @@ unite = next(j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "syste
 verifier("l'unité s'arrête entière, sans droit nouveau, mémoire bornée",
          {"--property=KillMode=control-group", "--property=SendSIGKILL=yes", "--property=NoNewPrivileges=yes",
           "--property=MemoryMax=4G", f"--uid={U}", f"--gid={U}"} <= set(unite), unite)
+# Ce que chacun refuse est éprouvé par un vrai systemd, sauf ceux-ci, qui ne se voient qu'ici.
+verifier("l'unité part durcie",
+         {"--property=ProtectProc=invisible", "--property=PrivateDevices=yes", "--property=LockPersonality=yes",
+          "--property=RestrictRealtime=yes", "--property=SystemCallArchitectures=native",
+          "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK"} <= set(unite), unite)
+verifier("… sans les deux réglages qui empêchent le bac de démarrer",
+         not [a for a in unite if "ProtectHostname" in a or "ProtectKernelLogs" in a], unite)
 
 # Ce que l'agent voit du coffre ; tenu par un vrai systemd dans test_montage_du_coffre.
 def montages(argv):
@@ -437,9 +444,11 @@ for cle, utilisateur, dossier in (("lecture", U, "coffre"), ("notes", "obsia-not
     lanceur("lancer", utilisateur, "opencode", dossier, BON, "{}")
     vus[cle] = montages([j["argv"] for j in lus(JOURNAL_SYSTEME) if j["programme"] == "systemd-run"][-1])
 depot_code = ("InaccessiblePaths", f'"{COFFRE}/PROJETS/alpha/code/.git"')
-ferme = {("ReadOnlyPaths", f'"{COFFRE}"'), ("InaccessiblePaths", f'"{COFFRE}/.git"')}
+ferme = {("BindReadOnlyPaths", f'"{COFFRE}"'), ("InaccessiblePaths", f'"{COFFRE}/.git"')}
+chez = {u: {("BindPaths", f'"/home/{u}"')} for u in (U, "obsia-notes")}
 verifier("obsia-lecture et tout sous-agent : le coffre en lecture seule, sans son historique",
-         vus["lecture"] == ferme | {depot_code} == vus["sous-agent"], vus)
+         vus["lecture"] == ferme | {depot_code} | chez[U] and vus["sous-agent"] == ferme | {depot_code} | chez["obsia-notes"]
+         | {("ReadWritePaths", f'"{RENCONTRE}/obsia-notes/{os.path.basename(travail)}"')}, vus)
 code, consigne = (("ReadOnlyPaths", f'"{COFFRE}/PROJETS/alpha/{n}"') for n in ("code", "CLAUDE.md"))
 verifier("un agent qui écrit : les dossiers ouverts, moins `code/` et les consignes",
          ferme | {("ReadWritePaths", f'"{COFFRE}/PROJETS"'), code, consigne, depot_code} <= vus["notes"], vus["notes"])

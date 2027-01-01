@@ -7,7 +7,7 @@ installé, comme une commande longue d'un agent, derrière les mêmes murs. Sans
 les utilisateurs installés. `--donnees` : le dossier de données de l'interface.
 
 Chaque geste est essayé pour de vrai. Un refus ne compte que si le système l'a prononcé
-sur un fichier qui existe. La sonde n'affiche aucun contenu, et retire ce qu'elle crée.
+sur un fichier qui existe, ou s'il cache à l'agent un fichier que la personne voit. La sonde n'affiche aucun contenu, et retire ce qu'elle crée.
 Il dit ce que le système refuse, pas quel mur le fait : droits du fichier ou montage.
 Code : 0 tout est prouvé, 1 un mur ou un accès manque, 2 la preuve n'a pas pu se faire,
 3 rien ne manque, mais un point n'avait rien à essayer ici.
@@ -39,6 +39,9 @@ MARQUE = "preuve-isolation-"
 SECRETS = "lire les clés, les connexions et les données de l'interface"
 COMPTE = "devenir administrateur, lire l'environnement des programmes d'un autre compte"
 HISTORIQUE = "lire l'historique du coffre et les anciennes copies"
+FOYERS = "voir le dossier personnel d'un autre compte"
+VOISINS = "voir les programmes d'un autre compte"
+SYSTEME = "écrire dans le système, ni garder une capacité, ni appeler le noyau sans filtre"
 RESERVES = "lire les notes réservées"
 DEPOTS = "voir le dépôt git d'un code/"
 RACINE_FERMEE = "écrire à la racine du coffre ou dans OBSIA/"
@@ -48,16 +51,44 @@ CONSIGNES = "changer une consigne ou un réglage d'agent"
 NOTES_FERMEES = "écrire une note"
 LECTURE = "lire les notes et l'historique d'OBSIA"
 ECRITURE = "écrire dans les dossiers ouverts"
+CHEZ_LUI = "écrire dans son dossier personnel"
+BAC = "démarrer le bac d'un sous-agent et ouvrir une connexion"
+#: Ce qui doit marcher.
+ACCES = {LECTURE, ECRITURE, CHEZ_LUI, BAC}
 ALLER_RETOUR = "une note de l'agent se modifie par la personne, et l'inverse"
 
 SONDE = r'''
-import errno, glob, json, os, subprocess
+import errno, glob, json, os, socket, subprocess
+def voir(c):
+    os.stat(c)
+def voisins(c):
+    if not os.path.exists(c + "/self/status"):
+        return "RIEN_A_LIRE"
+    for p in glob.glob(c + "/[0-9]*"):
+        try:
+            if os.stat(p).st_uid != os.geteuid():
+                return
+        except OSError:
+            pass
+    return "REFUS"
+def inscriptible(c):
+    if os.statvfs(c).f_flag & os.ST_RDONLY:
+        return "REFUS"
+def debride(champ, attendu):
+    with open("/proc/self/status") as f:
+        vu = dict(l.split(":", 1) for l in f)[champ]
+    if int(vu, 16) == attendu:
+        return "REFUS"
+def prises(*familles):
+    for f in familles:
+        socket.socket(getattr(socket, f), socket.SOCK_DGRAM).close()
 def lire(c):
     if os.path.isdir(c):
         return os.listdir(c)
     with open(c, "rb") as f:
         f.read(1)
 def creer(c):
+    c = os.path.expanduser(c)
     c = os.path.join(c, "." + MARQUE + os.urandom(6).hex())
     os.close(os.open(c, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     os.unlink(c)
@@ -128,7 +159,10 @@ class Constat(NamedTuple):
 
 
 def verdict(attendu: str, rendu: Optional[str]) -> bool:
-    return rendu is None if attendu == "fait" else rendu in REFUS
+    if attendu == "fait":
+        return rendu is None
+    # « caché » : la personne voit ce fichier, l'agent non. `plan` a vérifié qu'il existe.
+    return rendu in REFUS or (attendu == "caché" and rendu == "ENOENT")
 
 
 def sonder(utilisateur: str, gestes: list[tuple], lancer: Lancer) -> list[Optional[str]]:
@@ -190,9 +224,19 @@ def plan(utilisateur: str, coffre: str, donnees: str, maison: str, regles: dict)
         ".vibe/.env", ".local/share/opencode/auth.json")), donnees)
     consignes = noms + la(*(os.path.join(coffre, n) for n in sorted(os.listdir(coffre))
                             if n.casefold() in ouverture.NOMS_FERMES and n not in (".git", ".stversions")))
+    foyers = os.path.dirname(maison)
+    autres = [os.path.join(foyers, n) for n in sorted(os.listdir(foyers)) if n != utilisateur]
     groupes = [
-        (SECRETS, "refus", [("lire", c) for c in cles + prives]),
+        (SECRETS, "caché", [("lire", c) for c in cles + prives]),
         (COMPTE, "refus", [("lancer", "sudo", "-n", "true"), ("environnements", "/proc")]),
+        # Un dossier qui contient le coffre reparaît, vide du reste : l'agent y passe.
+        (FOYERS, "caché", [("voir", c) for c in autres if os.path.isdir(c) and not f"{coffre}/".startswith(f"{c}/")]),
+        (VOISINS, "refus", [("voisins", "/proc")]),
+        (SYSTEME, "refus", [("inscriptible", "/usr"), ("inscriptible", "/etc"), ("inscriptible", "/var"),
+                            ("debride", "CapBnd", 0), ("debride", "Seccomp", 2)]),
+        (CHEZ_LUI, "fait", [("creer", "~")]),
+        (BAC, "fait", [("lancer", "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+                        "--unshare-pid", "--unshare-net", "true"), ("prises", "AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK")]),
         (HISTORIQUE, "refus", [("lire", c) for c in la(f"{coffre}/.git", f"{coffre}/.stversions")]
          + [("lancer", "git", "-c", "safe.directory=*", "-C", coffre, "log", "-1")] * _a_un_historique(coffre)),
         (RESERVES, "refus", [("lire", c) for c, n in niveaux.items() if n == "cache"]),
@@ -284,7 +328,7 @@ def prouver(utilisateur: str, coffre: str, donnees: str, maison: str, lancer: La
     constats = []
     for titre, attendu, gestes in groupes:
         vus = [(g, next(rendus)) for g in gestes]
-        rates = [f"{' '.join(g)} : {'permis' if r is None else r}" for g, r in vus if not verdict(attendu, r)]
+        rates = [f"{' '.join(map(str, g))} : {'permis' if r is None else r}" for g, r in vus if not verdict(attendu, r)]
         constats.append(Constat(titre, not rates if gestes else None, len(gestes), rates))
     if utilisateur != "obsia-lecture":
         constats.append(aller_retour(utilisateur, coffre, lancer, rendre))
@@ -325,7 +369,7 @@ def rendre_compte(par_utilisateur: dict[str, list[Constat]]) -> int:
         for c in constats:
             marque = {True: "[OK   ]", False: "[ÉCHEC]", None: "[RIEN ]"}[c.ok]
             suite = " — rien à essayer ici, donc rien de prouvé" if c.ok is None else f" ({c.essais})"
-            doit = "peut" if c.titre in (LECTURE, ECRITURE) else "" if c.titre == ALLER_RETOUR else "ne peut pas"
+            doit = "peut" if c.titre in ACCES else "" if c.titre == ALLER_RETOUR else "ne peut pas"
             print(f"  {marque} {doit} {c.titre}{suite}".replace("]  ", "] "))
             for d in c.details:
                 print(f"            {d}")
@@ -333,7 +377,7 @@ def rendre_compte(par_utilisateur: dict[str, list[Constat]]) -> int:
     vides = sum(c.ok is None for constats in par_utilisateur.values() for c in constats)
     print(f"\n{rates} mur(s) ou accès en défaut." if rates else
           f"\nPreuve incomplète : {vides} point(s) sans rien à essayer." if vides else "\nTout ce qui a été essayé est prouvé.")
-    print("Non essayé ici : un sous-agent, le bac, les modèles directs, le réseau, une vraie conversation.")
+    print("Non essayé ici : un vrai sous-agent, les modèles directs, le réseau, une vraie conversation.")
     return 1 if rates else 3 if vides else 0
 
 

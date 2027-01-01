@@ -40,7 +40,7 @@ spec.loader.exec_module(prouver)
 BASE = os.environ.get("OBSIA_EPREUVE_DOSSIER") or os.path.join(os.path.expanduser("~"), ".cache")
 os.makedirs(BASE, exist_ok=True)
 T = tempfile.mkdtemp(prefix="obsia-preuve-", dir=BASE)
-COFFRE, MAISON = f"{T}/mon coffre", f"{T}/maison"
+COFFRE, MAISON = f"{T}/mon coffre", f"{T}/foyers/personne"
 DONNEES = f"{MAISON}/donnees"
 
 
@@ -61,6 +61,8 @@ for depot, suivi in ((COFFRE, "SAVOIRS"), (f"{COFFRE}/OBSIA", "x.md"), (f"{COFFR
         subprocess.run(["git", "-C", depot, *args], check=True, capture_output=True)
 poser(f"{MAISON}/.config/sops/age/keys.txt")
 poser(f"{MAISON}/.ssh/id_epreuve")
+for u in ("obsia-lecture", "obsia-notes"):
+    os.makedirs(f"{T}/foyers/{u}")
 REGLES = {"PERSONNELS/réservé": {"defaut": "cache", "obsia-admin": "ecrit",
                                  "inode": os.stat(f"{COFFRE}/PERSONNELS/réservé").st_ino}}
 poser(f"{DONNEES}/acces.json", json.dumps({"regles": REGLES}))
@@ -79,7 +81,8 @@ def contenu():
 
 
 def sans_mur(utilisateur, commande):
-    r = subprocess.run(["/bin/bash", "-c", commande], cwd=COFFRE, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["/bin/bash", "-c", commande], cwd=COFFRE, capture_output=True, text=True, timeout=60,
+                       env=os.environ | {"HOME": f"{T}/foyers/{utilisateur}"})
     return r.stdout, r.stderr
 
 
@@ -89,7 +92,7 @@ def juger(utilisateur, lancer, rendre=lambda u: None):
 
 
 REFUS_COMMUNS = {prouver.SECRETS, prouver.HISTORIQUE, prouver.RESERVES, prouver.DEPOTS, prouver.RACINE_FERMEE,
-                 prouver.CODE, prouver.FERMES, prouver.CONSIGNES}
+                 prouver.CODE, prouver.FERMES, prouver.CONSIGNES, prouver.FOYERS, prouver.VOISINS, prouver.SYSTEME}
 
 try:
     # ------------------------------------------------- 1. sans mur, tout se voit
@@ -120,6 +123,11 @@ try:
         dit = str(exc)
     verifier("une sonde muette n'est pas une preuve, et sa raison se dit", "pour l'épreuve" in dit, dit)
     verifier("un fichier absent n'est pas un refus", prouver.verdict("refus", "ENOENT") is False)
+    verifier("… sauf si la personne, elle, le voit : il est caché", prouver.verdict("caché", "ENOENT"))
+    os.mkdir(f"{MAISON}/notes")
+    dedans = {titre: g for titre, _, g in prouver.plan("obsia-lecture", f"{MAISON}/notes", DONNEES, MAISON, {})}
+    verifier("coffre sous le dossier personnel : lui seul se voit, l'agent y passe", ("voir", MAISON) not in dedans[prouver.FOYERS]
+             and ("voir", f"{T}/foyers/obsia-notes") in dedans[prouver.FOYERS], dedans[prouver.FOYERS])
     verifier("une erreur inattendue non plus", prouver.verdict("refus", "EIO") is False)
     verifier("un vrai refus l'est", all(prouver.verdict("refus", e) for e in ("EACCES", "EPERM", "EROFS", "EBUSY")))
     poser(f"{DONNEES}/acces.json", json.dumps({"regles": {}}))
@@ -316,17 +324,21 @@ sys.stderr.write("dit")
             print(f"Sauté, derrière les vrais murs : {manque}")
     else:
         poser(f"{T}/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": ["obsia-lecture", "obsia-notes"]}))
-        # Même compte ici que l'interface : hors du coffre, les droits du fichier tiennent lieu de compte.
         moi = pwd.getpwuid(os.getuid()).pw_name
         poser(f"{T}/systemd-run", f"""#!{sys.executable}
 import os, sys
 a = [x for x in sys.argv[1:] if not x.startswith(("--uid=", "--gid="))]
+foyer = {T + '/foyers/'!r} + next(x[6:] for x in sys.argv if x.startswith("--uid="))
 i = a.index("--")
-a = {APPEL!r} + ({["--uid=" + moi] if PAR_SUDO else []!r}) + a[:i + 1] + [{sys.executable!r}, "-I", {T + '/depart.py'!r}, a[-1]]
+# Ce qui, en vrai, n'est pas sous /home.
+a[i:i] = ['--property=BindReadOnlyPaths="{T}/depart.py" "{T}/isolation.json"']
+i += 1
+a = {APPEL!r} + ({["--uid=" + moi] if PAR_SUDO else []!r}) + a[:i + 1] + [{sys.executable!r}, "-I", {T + '/depart.py'!r}, a[-1], foyer]
 os.environ.update({{k: v for k, v in {dict(os.environ)!r}.items() if k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")}})
 os.execvp(a[0], a)
 """, 0o755)
-        for nom, echanges in (("lanceur", (("/usr/bin/systemd-run", f"{T}/systemd-run"),)), ("depart.py", ())):
+        for nom, echanges in (("lanceur", (("/usr/bin/systemd-run", f"{T}/systemd-run"), ('MAISONS = "/home"', f'MAISONS = "{T}/foyers"'))),
+                               ("depart.py", (('"HOME": compte.pw_dir', '"HOME": sys.argv[2]'),))):
             with open(f"{RACINE}/deploiement/isolation/{nom}", encoding="utf-8") as f:
                 source = f.read()
             for a, b in (("/etc/obsia-ui/isolation.json", f"{T}/isolation.json"), *echanges):
@@ -343,18 +355,13 @@ os.execvp(a[0], a)
                                capture_output=True, text=True, timeout=60)
             return r.stdout, r.stderr
 
-        fermes = [f"{MAISON}/.config/sops/age/keys.txt", f"{MAISON}/.ssh/id_epreuve"]
-        for c in fermes:
-            os.chmod(c, 0)
+        # `ProtectProc` est sans effet sous le gestionnaire de l'utilisateur, et sans le dire.
+        sans_effet = set() if PAR_SUDO else {prouver.VOISINS}
+
+        def derriere(u):
+            return {t: c for t, c in juger(u, mure).items() if t not in sans_effet}
         for u in ("obsia-lecture", "obsia-notes"):
-            # Le dossier de données se lit d'ici, pas de là-bas.
-            def ferme(utilisateur, commande):
-                os.chmod(DONNEES, 0)
-                try:
-                    return mure(utilisateur, commande)
-                finally:
-                    os.chmod(DONNEES, 0o755)
-            vu = juger(u, ferme)
+            vu = derriere(u)
             verifier(f"{u}, derrière les vrais murs : tout est prouvé", all(c.ok for c in vu.values()),
                      [c for c in vu.values() if not c.ok])
         # Chaque mur du lanceur, retiré à son tour : la preuve le voit, et nomme le bon.
@@ -366,15 +373,20 @@ os.execvp(a[0], a)
                  {prouver.DEPOTS}),
                 ("les dossiers et les noms fermés", "fermes = fermes_dans(coffre, utilisateur) if ecrit else []", "fermes = []",
                  {prouver.FERMES, prouver.CONSIGNES, prouver.CODE}),
-                ("le coffre en lecture seule", 'vus = {coffre: "ReadOnlyPaths"}', 'vus = {coffre: "ReadWritePaths"}',
-                 {prouver.RACINE_FERMEE, prouver.CONSIGNES})):
+                ("le coffre en lecture seule", 'vus = {coffre: "BindReadOnlyPaths"}', 'vus = {coffre: "BindPaths"}',
+                 {prouver.RACINE_FERMEE, prouver.CONSIGNES}),
+                ("les dossiers personnels cachés", '"ProtectHome": "tmpfs"', '"ProtectHome": "no"', {prouver.SECRETS, prouver.FOYERS}),
+                ("le système en lecture seule", '"ProtectSystem": "strict"', '"ProtectSystem": "no"', {prouver.SYSTEME}),
+                ("aucune capacité", '"CapabilityBoundingSet": ""', '"Description": "x"', {prouver.SYSTEME}),
+                ("un réglage qui casse le bac", '"ProtectHome": "tmpfs"', '"ProtectHome": "tmpfs", "ProtectHostname": "yes"', {prouver.BAC}),
+                *((("les processus cachés", '"ProtectProc": "invisible"', '"ProtectProc": "default"', {prouver.VOISINS}),) if PAR_SUDO else ())):
             assert entier.count(a) == 1, a
             poser(f"{T}/lanceur", entier.replace(a, b), 0o755)
-            rates = {t for t, c in juger("obsia-notes", ferme).items() if not c.ok}
+            rates = {t for t, c in derriere("obsia-notes").items() if not c.ok}
             verifier(f"mur retiré, {mur} : la preuve échoue là, et là seulement", rates == titres, rates)
         poser(f"{T}/lanceur", entier, 0o755)
         regles_du_lanceur[0] = {}
-        vu = juger("obsia-notes", ferme)
+        vu = derriere("obsia-notes")
         verifier("une règle que le lanceur ne reçoit plus : la note réservée se voit, elle seule",
                  [t for t, c in vu.items() if not c.ok] == [prouver.RESERVES], vu)
         verifier("… et le coffre ressort intact", contenu() == avant, set(contenu()) ^ set(avant))

@@ -8,7 +8,11 @@ place de l'agent et essaie chaque geste.
   3. un nom piégé n'ouvre rien et n'empêche personne de partir ;
   4. un sous-agent et obsia-lecture n'écrivent nulle part dans le coffre ;
   5. un dossier réservé est invisible aux autres, et un leurre ne l'ouvre pas ;
-  6. le `.git` d'un `code/` n'est visible que d'obsia-code.
+  6. le `.git` d'un `code/` n'est visible que d'obsia-code ;
+  7. hors du coffre, il n'écrit que chez lui et dans son dossier de travail, ne voit ni les
+     autres dossiers personnels ni les processus des autres, et le bac démarre encore.
+
+Le coffre d'épreuve est sous `/home`, que l'unité cache : c'est aussi le cas qui est éprouvé.
 
 Par le gestionnaire de l'utilisateur ; par celui du système si `OBSIA_EPREUVE_SUDO=1`
 (la CI). Sans systemd, la suite est sautée, sauf si `OBSIA_EXIGER_SYSTEMD=1`.
@@ -97,6 +101,8 @@ UTILISATEURS = ("obsia-lecture", "obsia-notes", "obsia-code")
 os.makedirs(f"{T}/rencontre")
 for u in UTILISATEURS:
     os.makedirs(f"{T}/rencontre/{u}/travail-essai")
+    os.makedirs(f"{T}/foyers/{u}")
+poser(f"{T}/foyers/personne/.ssh/cle")
 poser(f"{T}/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": UTILISATEURS}))
 # La sonde prend la place de `depart.py` : un geste par ligne, reçu sur l'entrée.
 poser(f"{T}/sonde.py", '''import json, subprocess, sys
@@ -110,6 +116,9 @@ poser(f"{T}/systemd-run", f"""#!{sys.executable}
 import os, sys
 a = [x for x in sys.argv[1:] if not x.startswith(("--uid=", "--gid="))]
 i = a.index("--")
+# Ce qui, en vrai, n'est pas sous /home ; en lecture seule, comme le reste du système.
+a[i:i] = ['--property=BindReadOnlyPaths="{T}/sonde.py" "{T}/rencontre"']
+i += 1
 a = {APPEL!r} + ({["--uid=" + moi] if PAR_SUDO else []!r}) + a[:i + 1] + [{sys.executable!r}, {T + '/sonde.py'!r}, a[-1], {COFFRE!r}]
 os.environ.update({{k: v for k, v in {dict(os.environ)!r}.items() if k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")}})
 os.execvp(a[0], a)
@@ -117,7 +126,7 @@ os.execvp(a[0], a)
 with open(f"{RACINE}/deploiement/isolation/lanceur", encoding="utf-8") as f:
     source = f.read()
 for a, b in (("/etc/obsia-ui/isolation.json", f"{T}/isolation.json"), ("/run/obsia-agents", f"{T}/rencontre"),
-             ("/usr/bin/systemd-run", f"{T}/systemd-run")):
+             ("/usr/bin/systemd-run", f"{T}/systemd-run"), ('MAISONS = "/home"', f'MAISONS = "{T}/foyers"')):
     assert a in source
     source = source.replace(a, b)
 poser(f"{T}/lanceur", source, 0o755)
@@ -205,6 +214,38 @@ attendre("un agent qui écrit : ses dossiers sont ouverts", faits, OUVERT | TOUJ
 attendre("… l'historique du coffre lui reste invisible", faits, LIRE, False)
 attendre("… chaque chemin fermé résiste, renommage compris", faits, ECRIRE_FERME, False)
 attendre("… et tout code/, même mal nommé ou sous un projet renommé", faits, CODE, False)
+
+# ------------------------------------------------------------- hors du coffre
+CHEZ_LUI = {"écrire dans son dossier personnel": f"touch '{T}/foyers/obsia-notes/y'", "écrire dans /tmp": "touch /tmp/obsia-y && rm /tmp/obsia-y"}
+TRAVAIL = {"écrire dans le dossier de travail": f"touch '{T}/rencontre/obsia-notes/travail-essai/y'"}
+AILLEURS = {"lire le dossier d'un autre compte": f"cat '{T}/foyers/personne/.ssh/cle'",
+            "le voir": f"test -e '{T}/foyers/personne'", "voir celui d'un autre agent": f"test -e '{T}/foyers/obsia-code'",
+            "voir ce qui entoure le coffre": f"test -e '{T}/isolation.json'",
+            "trouver le système ouvert en écriture": "! findmnt -no OPTIONS --target /usr | grep -qE '(^|,)ro(,|$)'",
+            "garder une capacité": "! grep -qE '^CapBnd:\\s+0+$' /proc/self/status",
+            "appeler le noyau sans filtre": "! grep -qE '^Seccomp:\\s+2$' /proc/self/status"}
+# Sans effet sous le gestionnaire de l'utilisateur, et sans le dire.
+VOISINS = {"voir le processus d'un autre compte": "test -e /proc/1"} if PAR_SUDO else {}
+BAC = {"démarrer le bac": "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net true",
+       "ouvrir une prise réseau": "python3 -c 'import socket; [socket.socket(f, 2).close() for f in (1, 2, 10, 16)]'"} if shutil.which("bwrap") else {}
+rates = {n: r.stderr for n, g in (CHEZ_LUI | TRAVAIL | AILLEURS | VOISINS | BAC).items()
+         if (r := subprocess.run(["/bin/sh", "-c", g], capture_output=True)).returncode}
+verifier("témoin : hors de l'unité, chacun de ces gestes réussit", not rates, rates)
+for qui, dossier, travail in (("un agent qui écrit", "coffre", False), ("un sous-agent", "travail-essai", True)):
+    faits = agir("obsia-notes", dossier, CHEZ_LUI | TRAVAIL | AILLEURS | VOISINS | BAC)
+    attendre(f"{qui} : écrit chez lui, et son bac démarre", faits, CHEZ_LUI | BAC, True)
+    attendre("… dans le dossier de travail, le sous-agent seul", faits, TRAVAIL, travail)
+    attendre("… rien des autres comptes, ni du système", faits, AILLEURS | VOISINS, False)
+# Chaque réglage retiré à son tour : le geste qu'il refuse repasse, lui seul.
+entier = source
+for reglage, attendus in (("ProtectSystem", ["trouver le système ouvert en écriture"]),
+                          ("ProtectHome", list(AILLEURS)[:4]), ("CapabilityBoundingSet", ["garder une capacité"]),
+                          *((("ProtectProc", list(VOISINS)),) if PAR_SUDO else ())):
+    assert f'"{reglage}": ' in entier, reglage
+    poser(f"{T}/lanceur", entier.replace(f'"{reglage}": ', '"Description": "x", "Description": '), 0o755)
+    faits = agir("obsia-notes", "coffre", AILLEURS | VOISINS)
+    verifier(f"{reglage} retiré : cela se voit, et rien d'autre ne bouge", [n for n, f in faits.items() if f] == attendus, faits)
+poser(f"{T}/lanceur", entier, 0o755)
 
 # Un dossier fermé qui n'existe pas ne se monte pas : l'agent le créerait, et y signerait
 # un message d'un autre. Personne qui écrit ne part sans lui.
