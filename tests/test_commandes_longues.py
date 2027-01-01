@@ -238,6 +238,15 @@ r = subprocess.run([sys.executable, "-c", "import os; del os.getuid; import obsi
                    cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), capture_output=True, text=True, timeout=30)
 verifier("sans `os.getuid` (Windows), le module s'importe", r.returncode == 0, r.stderr[-300:])
 
+# L'interface remet elle-même ses journaux au lanceur des agents isolés, qui refuse les autres.
+with open(f"{T}/faux-lanceur", "w", encoding="utf-8") as f:
+    f.write("#!/bin/sh\ncat > /dev/null\necho parti\nprintf '{\"code\": 5}' >&2\n")
+os.chmod(f"{T}/faux-lanceur", 0o755)
+isolation.APPEL, isolation.JOURNAUX = [f"{T}/faux-lanceur"], os.path.realpath(T)
+c = lancer("true", utilisateur="obsia-notes")
+r = longues.attendre(c, pas=0.02)
+verifier("une commande isolée part avec les journaux que l'interface ouvre", r["code"] == 5, r)
+
 shutil.rmtree(T, ignore_errors=True)
 print(f"\n{len(ECHECS)} échec(s)" if ECHECS else "\nTout est vert.")
 sys.exit(1 if ECHECS else 0)

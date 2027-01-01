@@ -451,6 +451,8 @@ jobs:
           # Un agent isolé part sous son utilisateur Linux, par le lanceur ; réglée
           # mais inutilisable, l'isolation refuse — jamais un repli (Chromium).
           lancer python3 tests/test_isolation.py
+          # Le script que la personne lance sur sa machine : il doit savoir échouer.
+          lancer python3 tests/test_prouver_isolation.py
           lancer python3 tests/test_commandes_longues.py
           lancer python3 tests/test_lancer_et_reveiller.py
           lancer python3 tests/test_reveil_apres_redemarrage.py
@@ -786,6 +788,7 @@ jobs:
           sudo apt-get install -yq bubblewrap > /dev/null
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
           python3 tests/test_montage_du_coffre.py
+          python3 tests/test_prouver_isolation.py
   # La suite du lanceur Python (`lancer.py`) sous Windows : elle ne peut pas
   # tourner dans le job `verifier` (Linux seul), et le faux sops des tests ne
   # s'exécute pas tel quel sous Windows (pas de shebang). `py -3` : le

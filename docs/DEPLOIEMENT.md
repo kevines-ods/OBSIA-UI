@@ -248,6 +248,19 @@ c'est alors le système qui borne ce qu'il lit et écrit. Il faut systemd, `sudo
 | l'agent dans la table | il ne démarre pas tant que l'isolation est réglée |
 | un nom connu dans `OBSIA_UI_ISOLATION` (faute de frappe) | l'interface ne démarre pas, et le dit |
 
+**Prouver que les murs tiennent**, après chaque installation, depuis le compte de
+l'interface et **sans `sudo`** :
+
+        python3 deploiement/isolation/prouver.py
+
+Une sonde part sous chaque utilisateur installé, par le lanceur, et essaie pour de vrai : lire
+les clés, l'historique et les notes réservées, écrire dans ce qui est fermé, puis ce qui doit
+marcher. Elle n'affiche aucun contenu et retire ce qu'elle crée. Code 0 : tout est prouvé ;
+1 : un mur ou un accès manque, et la ligne le nomme ; 2 : la preuve n'a pas pu se faire ; 3 : rien
+ne manque, mais un point n'avait rien à essayer ici. Elle prouve le refus, pas lequel des droits du
+fichier ou du montage le prononce. Elle n'essaie ni
+les sous-agents, ni le bac, ni les modèles directs, ni le réseau.
+
 **Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.
 `deploiement/isolation/retirer.sh` défait l'installation.
 

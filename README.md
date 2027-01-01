@@ -447,6 +447,7 @@ python3 tests/test_mode_claude.py   # claude ouvert en mode « default », jamai
 python3 tests/test_jetons_mcp_hors_ligne_de_commande.py   # les jetons des MCP hors de la ligne de commande de claude
 python3 tests/test_variables_des_agents.py   # un agent ne reçoit que les variables d'une liste permise
 python3 tests/test_isolation.py   # un agent isolé part sous son utilisateur Linux, par le lanceur ; sinon il ne part pas
+python3 tests/test_prouver_isolation.py   # la preuve sur la machine installée sait échouer : chaque mur retiré se voit, et rien ne reste dans le coffre
 python3 tests/test_commandes_longues.py   # une commande longue rend son vrai code, s'arrête entière, et son journal reste à elle
 python3 tests/test_lancer_et_reveiller.py   # un agent confie une commande longue : même accord qu'une autre, puis réveil avec le vrai résultat
 python3 tests/test_reveil_apres_redemarrage.py   # l'interface redémarre : la commande longue continue, retrouve son réseau, et réveille une seule fois

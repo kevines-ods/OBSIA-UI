@@ -2455,7 +2455,7 @@ données de l'interface ; le lanceur la juge et la tient.
 - [x] Une règle ne rouvre aucun mur ; mal formée ou sans son dossier, personne ne part et
   la raison s'affiche.
 - [x] Renommer un dossier réservé, ou son parent, pour y poser un leurre est refusé.
-- [ ] Sur la machine installée : le contradicteur ne lit plus les notes réservées.
+- [x] Sur la machine installée : le contradicteur ne lit plus les notes réservées (`prouver.py`, 2027-01-01).
 
 *Hors périmètre* : les écrans, et ce que l'interface lit pour les modèles directs.
 
@@ -2486,7 +2486,8 @@ Origine : un fichier écrit à part puis renommé, ou déplacé, garde des droit
   un commit — `test_isolation`, `test_commiter`.
 - [x] Aucun lien suivi, aucun mur ouvert ; un fichier réservé (mode 600) le reste.
 - [x] Le lanceur ne l'accepte que sur le coffre, pour un utilisateur qui y écrit.
-- [ ] Sur la machine installée : une note de l'agent se modifie depuis Obsidian, et l'inverse.
+- [x] Sur la machine installée : une note de l'agent se modifie par la personne, et l'inverse, par les
+  gestes d'Obsidian et de Syncthing : écrire à part, puis renommer (`prouver.py`, 2027-01-01).
 
 *Hors périmètre* : marquer un message traité, la carte des tâches planifiées.
 
@@ -2502,8 +2503,8 @@ Quand les `code/` seront à `obsia-code`, ce qu'il y pose partirait chez les aut
   aux limites près ci-dessous — `test_montage_du_coffre`, sous un vrai systemd.
 - [x] L'adresse d'un dépôt se lit dans son fichier de réglages : la relecture d'une PR part
   toujours sans carte quand `code/` est à un autre compte — `test_relecture_pr`.
-- [ ] Sur la machine installée, après `installer.sh` : le contradicteur ne voit plus le `.git`
-  d'un `code/`, et lit toujours celui d'OBSIA.
+- [x] Sur la machine installée, après `installer.sh` : le contradicteur ne voit plus le `.git`
+  d'un `code/`, et lit toujours celui d'OBSIA (`prouver.py`, 2027-01-01).
 
 *Limites* : un agent peut lui-même déclarer un dépôt sûr ; un `.git` posé ou renommé après son
 départ, ou dans un dossier que le lanceur ne peut pas lire, n'est pas caché, git le refuse seulement ; de même un `.git` qui est un lien, ou sous un
@@ -2511,6 +2512,29 @@ nom hors UTF-8. Un `code/` dont le `.git` est un fichier (sous-module) n'est plu
 pour une relecture sans carte : la carte revient.
 
 *Hors périmètre* : les worktrees d'`obsia-code`, son jeton GitHub, le changement de propriétaire.
+
+## Tranche « prouver les murs sur la machine installée » (2027-01-01)
+
+Origine : les murs sont éprouvés en CI, sur des doublures ou un coffre d'épreuve. Sur la
+machine, plusieurs ont été essayés à la main, sans preuve à rejouer.
+
+- [x] `deploiement/isolation/prouver.py` essaie chaque geste sous chaque utilisateur installé, par
+  le lanceur installé, et dit lequel passe à tort — `test_prouver_isolation`.
+- [x] Il sait échouer : sans mur, chaque geste interdit est un échec ; chaque mur du lanceur
+  retiré, sous un vrai systemd, se voit et se nomme. Sur la machine, les droits d'un fichier peuvent
+  refuser avant le mur : il y prouve le refus, pas son auteur.
+- [x] Un fichier absent, une sonde muette ou une installation d'une autre version n'est pas une preuve ;
+  un point sans rien à essayer rend 3. Au passage du 2027-01-01, aucun point n'était vide.
+- [x] Aucun contenu affiché, et le coffre ressort intact.
+- [x] Le journal remis à systemd est en ajout seul, sous `/var/tmp`, sinon la commande ne part pas. Au premier essai
+  réel, ouvert aussi en lecture, il a été refusé par SELinux, et systemd y a perdu son bus : plus
+  aucune unité ne partait. `kill -USR1 1`, en root, l'y reconnecte (`systemd(1)`).
+- [x] Sur la machine installée, le 2027-01-01 : il passe pour `obsia-lecture` et `obsia-notes`. Il couvre alors, dans
+  les tranches ci-dessus, l'historique, les notes réservées, l'écriture refusée, le `.git` d'un
+  `code/`, et la note modifiée par les deux comptes.
+
+*Hors périmètre* : les sous-agents, le bac, les modèles directs, le réseau et la liste des
+processus (durcissement à venir).
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 
