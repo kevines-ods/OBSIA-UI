@@ -122,9 +122,11 @@ def main():
     env = {"PATH": f"{PROGRAMMES}/bin:/usr/local/bin:/usr/bin:/bin", "HOME": compte.pw_dir,
            "USER": compte.pw_name, "LOGNAME": compte.pw_name, "SHELL": "/bin/bash",
            "LANG": "C.UTF-8", "OBSIA_VAULT_PATH": coffre,
-           # Les dépôts du coffre appartiennent à un autre compte : sans ceci, git refuse
-           # de les lire.
-           "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
+           # Git refuse un dépôt d'un autre compte, qui peut lui faire exécuter un programme.
+           # Seul `OBSIA/` est déclaré sûr : aucun agent n'y écrit. La valeur vide efface
+           # d'abord ce que la machine ou l'agent a déclaré.
+           "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "",
+           "GIT_CONFIG_KEY_1": "safe.directory", "GIT_CONFIG_VALUE_1": f"{coffre}/OBSIA"}
     if programme == "commande":
         return commande_longue(demande, env)
     if harness == "claude":

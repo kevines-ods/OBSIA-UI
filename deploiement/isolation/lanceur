@@ -86,6 +86,23 @@ def fermes_dans(coffre, utilisateur):
     return sorted(trouves)
 
 
+def depots_caches(coffre, deja):
+    """Tout `.git` dans un `code/`, à toute profondeur : seul obsia-code le voit. Deux ne se
+    cachent pas, et git seul les refuse : un lien, car le mur se poserait sur sa cible ; un
+    nom illisible, car il faudrait cacher le projet entier, ou refuser tout départ."""
+    trouves, projets = set(), f"{coffre}/PROJETS"
+    for dossier, sous, fichiers in os.walk(projets):
+        chemin = f"{dossier}/.git"
+        dans_code = "code" in dossier[len(projets):].casefold().split("/")
+        lisible = chemin.encode("utf-8", "replace").decode() == chemin
+        if dans_code and lisible and ".git" in sous + fichiers and not os.path.islink(chemin):
+            trouves.add(chemin)
+            if deja + len(trouves) > FERMES_MAX:
+                refuser(f"trop de chemins à fermer dans le coffre, le dernier : {ascii(chemin)}")
+        sous[:] = [n for n in sous if n != ".git"]
+    return sorted(trouves)
+
+
 def parents(chemin):
     """`a/b/c` : `a`, `a/b`."""
     morceaux = chemin.split("/")
@@ -135,8 +152,8 @@ def niveau(niveaux, utilisateur):
 
 def montage(coffre, utilisateur, ecrit, acces):
     """Tout le coffre en lecture seule, son `.git` et les anciennes copies de Syncthing
-    invisibles : ils rendraient lisible une note fermée à l'agent. Puis, pour un agent qui
-    écrit, les dossiers ouverts. Les règles d'accès resserrent ; elles n'ouvrent aucun mur."""
+    invisibles : ils rendraient lisible une note fermée à l'agent. Le `.git` d'un `code/` ne
+    se montre qu'à obsia-code. Puis, pour un agent qui écrit, les dossiers ouverts. Les règles d'accès resserrent ; elles n'ouvrent aucun mur."""
     acces = acces_juges(coffre, acces)
     vus = {coffre: "ReadOnlyPaths"}
     if ecrit:
@@ -148,10 +165,12 @@ def montage(coffre, utilisateur, ecrit, acces):
             vus[f"{coffre}/{chemin}"] = "ReadWritePaths"
         elif choisi != "ecrit":
             vus[f"{coffre}/{chemin}"] = "InaccessiblePaths" if choisi == "cache" else "ReadOnlyPaths"
-    if ecrit:
-        for chemin in fermes_dans(coffre, utilisateur):
-            if vus.get(chemin) != "InaccessiblePaths":
-                vus[chemin] = "ReadOnlyPaths"
+    fermes = fermes_dans(coffre, utilisateur) if ecrit else []
+    for chemin in fermes:
+        if vus.get(chemin) != "InaccessiblePaths":
+            vus[chemin] = "ReadOnlyPaths"
+    if utilisateur != "obsia-code":
+        vus.update(dict.fromkeys(depots_caches(coffre, len(fermes)), "InaccessiblePaths"))
     for nom in INVISIBLES:
         if os.path.lexists(f"{coffre}/{nom}"):
             vus[f"{coffre}/{nom}"] = "InaccessiblePaths"

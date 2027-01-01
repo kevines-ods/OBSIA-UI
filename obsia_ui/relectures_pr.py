@@ -75,10 +75,12 @@ def depots_du_coffre(coffre: str) -> set[str]:
     depots = set()
     for dossier in [os.path.join(coffre, "OBSIA"),
                     *glob.glob(os.path.join(glob.escape(os.path.join(coffre, DOSSIER_PROJETS)), "*", "code"))]:
-        # Sans ce test, git remonterait au dépôt de données du coffre.
-        if not os.path.exists(os.path.join(dossier, ".git")):
+        # Le fichier, jamais le dépôt : git refuse d'entrer dans celui d'un autre compte.
+        # Un tube ferait attendre.
+        reglages = os.path.join(dossier, ".git", "config")
+        if not os.path.isfile(reglages):
             continue
-        lu = subprocess.run(["git", "-C", dossier, "config", "--get", "remote.origin.url"],
+        lu = subprocess.run(["git", "-C", "/", "config", "--file", reglages, "--get", "remote.origin.url"],
                             capture_output=True, text=True, timeout=5)
         if trouve := _DEPOT_DISTANT.fullmatch(lu.stdout.strip()):
             depots.add(trouve.group(1).lower())
