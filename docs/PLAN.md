@@ -3003,3 +3003,13 @@ la retirer plutôt que de l'intégrer.
   pourquoi, même coupé avant sa fin (il reste alors affiché tel quel), pour un
   modèle direct comme pour un pont ACP · `test_delegation`, vu rouge puis vert. Limite : un tour déjà délégué qui délègue à son tour, par un
   bloc bien écrit, reste ignoré sans avis.
+- 2027-01-01 · RG5, « vérifie jusqu'à » : `jusqu_au_succes` sur le même outil. *Sans effet* se
+  juge sur une liste blanche (`verification`, qui étend celle d'une autre machine à git, gh,
+  curl en GET et ssh) : script, variable et inconnu sont refusés avant toute carte, avec un exemple.
+  L'interface relance chaque essai elle-même, pas une boucle bash : les murs et les droits se
+  relisent à chaque fois. Un clic vaut pour tous les essais ; un accord d'office seulement tant
+  qu'il se redonnerait, sinon elle s'arrête et l'agent l'apprend. *Choix* : un essai de plus de
+  10 min est arrêté et compte pour un échec, d'où l'absence d'avis de silence. Entre deux
+  essais, l'état gardé désigne le dernier : un redémarrage reprend de là, sauf celui du poste.
+  *Limites* : une faute de frappe se répète jusqu'à l'échéance ; aucun essai pendant une
+  coupure de l'interface ; l'agent isolé n'est éprouvé que par doublure.

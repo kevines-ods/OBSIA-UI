@@ -23,11 +23,16 @@ DESCRIPTION = (
     "commence par `cd` si besoin. Elle ne voit pas ton /tmp, n'a ni clavier ni sudo. Elle "
     "survit à un redémarrage de l'interface, pas à celui du poste. Elle est arrêtée à son "
     "échéance, et tu es prévenu une fois si elle n'écrit plus rien pendant 30 minutes. Trois "
-    "au plus à la fois par conversation. Une commande courte se lance normalement."
+    "au plus à la fois par conversation. Une commande courte se lance normalement. Avec "
+    "« jusqu_au_succes », l'interface répète une vérification qui ne fait que lire, chaque "
+    "minute, jusqu'au code 0 ou à l'échéance, et ne te réveille qu'alors (une CI, une PR "
+    "fusionnée, un service qui répond)."
 )
 #: US-140, en heures ; US-142.
 ECHEANCE_DEFAUT, ECHEANCE_MAX = 6.0, 24.0
 ARMES_MAX = 3
+#: US-141, en secondes : d'un essai au suivant, et ce qu'un essai peut durer avant de compter pour un échec.
+PAS_VERIFICATION, ESSAI_MAX = 60.0, 600.0
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -37,6 +42,9 @@ SCHEMA = {
             "personne qui ne lit pas le code ; elle s'affiche au fil")},
         "echeance_heures": {"type": "number", "description": (
             "au bout de combien d'heures l'arrêter si elle n'a pas fini : 6 par défaut, 24 au plus")},
+        "jusqu_au_succes": {"type": "boolean", "description": (
+            "true : répéter chaque minute cette vérification jusqu'à ce qu'elle rende le code 0. Lecture seule : "
+            "ni écriture, ni script, ni variable")},
     },
     "required": ["commande", "explication"],
 }
@@ -47,6 +55,12 @@ PLAFOND = (f"Refusé : {ARMES_MAX} réveils sont déjà armés dans cette conver
            "libère quand une commande se termine ; attends son réveil. Rien n'est lancé.")
 LANCEE = ("La commande est lancée. Finis ton tour maintenant : tu seras réveillé quand elle se "
           "terminera. Ne tiens pas son résultat pour acquis d'ici là.")
+REPETEE = ("La vérification est lancée et se répète chaque minute. Finis ton tour maintenant : tu seras réveillé quand "
+           "elle réussira. Ne tiens pas le succès pour acquis d'ici là.")
+REPETER_REFUSE = "« jusqu_au_succes » attend true ou false. Rien n'est lancé."
+JAMAIS_REUSSIE = "la vérification n'a pas réussi dans le délai prévu"
+AGENT_CHANGE = "la conversation a changé d'agent depuis"
+DROITS_CHANGES = "les droits de la conversation ont changé : cette vérification demanderait maintenant un accord, ou serait refusée"
 A_VALIDER = ("Une carte demande l'accord de la personne ; la commande partira à son clic. Finis ton "
              "tour maintenant : tu seras réveillé à la fin de la commande, ou si elle est refusée.")
 SANS_REPONSE = "l'interface a redémarré avant votre réponse : elle n'est pas partie"
@@ -116,7 +130,7 @@ def message_de_silence(carte: dict, minutes: int, nonce: str = "") -> str:
 
 def message_de_reveil(carte: dict, nonce: str = "") -> str:
     """Le tour de réveil."""
-    lignes = _message("une commande que tu lui avais confiée est réglée.",
+    lignes = _message(f"une {'vérification' if carte.get('jusqu_au_succes') else 'commande'} que tu lui avais confiée est réglée.",
                       f"Issue : {' '.join(issue_en_clair(carte).split())}", carte, nonce)
     if carte.get("statut") == "refusee":
         lignes.append("Ne la relance pas sans que la personne le demande : dis-le, ou propose autre chose.")
