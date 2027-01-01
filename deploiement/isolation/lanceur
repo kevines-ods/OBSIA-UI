@@ -21,6 +21,7 @@ RENCONTRE = "/run/obsia-agents"
 SYSTEMD_RUN = "/usr/bin/systemd-run"
 SYSTEMCTL = "/usr/bin/systemctl"
 PYTHON = "/usr/bin/python3"
+MAISONS = "/home"  # où `installer.sh` crée les comptes
 
 UTILISATEURS = {"obsia-admin", "obsia-code", "obsia-notes", "obsia-lecture"}
 PROGRAMMES = {"claude", "vibe", "opencode", "claude-bac", "vibe-bac", "opencode-bac", "menage", "ouvrir", "commande"}
@@ -155,7 +156,8 @@ def montage(coffre, utilisateur, ecrit, acces):
     invisibles : ils rendraient lisible une note fermée à l'agent. Le `.git` d'un `code/` ne
     se montre qu'à obsia-code. Puis, pour un agent qui écrit, les dossiers ouverts. Les règles d'accès resserrent ; elles n'ouvrent aucun mur."""
     acces = acces_juges(coffre, acces)
-    vus = {coffre: "ReadOnlyPaths"}
+    # Remonté, et pas seulement fermé : sous /home, `ProtectHome` l'aurait caché.
+    vus = {coffre: "BindReadOnlyPaths"}
     if ecrit:
         vus.update({f"{coffre}/{d}": "ReadWritePaths" for d in OUVERTS
                     if os.path.isdir(f"{coffre}/{d}") and not os.path.islink(f"{coffre}/{d}")})
@@ -185,8 +187,12 @@ def montage(coffre, utilisateur, ecrit, acces):
             # `ReadWritePaths` sous un dossier déjà ouvert ne monte rien : systemd l'écarte.
             if vus[proche] in ("ReadWritePaths", "BindPaths"):
                 vus[c] = "BindPaths"
+    return [monter(r, c) for c, r in vus.items()]
+
+
+def monter(reglage, chemin):
     # Entre guillemets, comme dans un fichier d'unité : espaces, guillemets, barres.
-    return [f"--property={r}=" + '"' + c.replace("\\", "\\\\").replace('"', '\\"') + '"' for c, r in vus.items()]
+    return f"--property={reglage}=" + '"' + chemin.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def unite(identifiant, sorte="agent"):
@@ -234,11 +240,22 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
         "NoNewPrivileges": "yes", "PrivateTmp": "yes", "UMask": "0027",
         # Un agent isolé ne compte plus dans la mémoire du service : la sienne est bornée ici.
         "MemoryMax": "4G", "TasksMax": "1024",
+        # Hors du coffre : le système en lecture seule, aucun autre dossier personnel, aucun
+        # processus d'un autre compte, aucun matériel, aucune capacité.
+        "ProtectSystem": "strict", "ProtectHome": "tmpfs", "ProtectProc": "invisible", "PrivateDevices": "yes",
+        "CapabilityBoundingSet": "", "LockPersonality": "yes", "RestrictRealtime": "yes",
+        # Le bac démarre avec ceux-ci. Il ne démarre plus avec ProtectHostname, ProtectKernelLogs,
+        # ProtectKernelTunables ou RestrictNamespaces, ni sans `@mount` (mesuré, systemd 259).
+        "RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+        "SystemCallFilter": "@system-service @mount", "SystemCallErrorNumber": "EPERM", "SystemCallArchitectures": "native",
     }
+    siens = [monter("BindPaths", f"{MAISONS}/{utilisateur}")]
+    if dossier != "coffre":
+        siens.append(monter("ReadWritePaths", chemin))
     return [SYSTEMD_RUN, "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec",
             f"--unit={nom}", f"--uid={utilisateur}", f"--gid={utilisateur}",
             f"--working-directory={chemin}",
-            *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()),
+            *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()), *siens,
             # Un sous-agent, dans son dossier de travail, n'écrit jamais dans le coffre.
             *montage(pose["coffre"], utilisateur, dossier == "coffre" and utilisateur != "obsia-lecture", acces),
             "--", PYTHON, "-I", DEPART, programme]

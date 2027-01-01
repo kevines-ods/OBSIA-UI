@@ -259,7 +259,7 @@ marcher. Elle n'affiche aucun contenu et retire ce qu'elle crée. Code 0 : tout 
 1 : un mur ou un accès manque, et la ligne le nomme ; 2 : la preuve n'a pas pu se faire ; 3 : rien
 ne manque, mais un point n'avait rien à essayer ici. Elle prouve le refus, pas lequel des droits du
 fichier ou du montage le prononce. Elle n'essaie ni
-les sous-agents, ni le bac, ni les modèles directs, ni le réseau.
+un vrai sous-agent, ni les modèles directs, ni où le réseau mène.
 
 **Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.
 `deploiement/isolation/retirer.sh` défait l'installation.
@@ -276,6 +276,15 @@ l'interface qui le change, relancer `installer.sh`.
 Les dossiers des tâches planifiées, du courrier et des skills personnels sont créés s'ils
 manquent, sinon l'agent ne part pas. Un autre nom fermé qui n'existe pas encore au départ
 de l'agent n'est pas protégé par ces murs ; l'outil `commiter` le refuse.
+
+**Hors du coffre**, un agent isolé voit le système en lecture seule. Il n'écrit que dans son dossier
+personnel, `/tmp`, et le dossier de travail d'un sous-agent. Les autres dossiers de `/home`
+et les processus des autres comptes lui sont invisibles, comme le matériel. Il n'a aucune capacité, et
+les appels au noyau sont filtrés. Un coffre placé sous `/home` lui est remonté seul. Trois
+conséquences : un outil rangé dans le dossier personnel de quelqu'un ne lui sert pas (le mettre dans
+`/opt` ou `/usr/local`), un programme 32 bits ne démarre pas, et `ps` ne montre que les siens.
+Si plus aucun agent isolé ne part après `installer.sh`, vider `OBSIA_UI_ISOLATION` rend la main
+le temps de lire `sudo journalctl -u 'obsia-agent-*'`.
 
 **Une note reste modifiable par les deux comptes.** Pour un utilisateur qui écrit,
 `installer.sh` ajoute ses droits aux dossiers ouverts du coffre, hors des murs, et garde

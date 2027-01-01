@@ -2534,7 +2534,32 @@ machine, plusieurs ont été essayés à la main, sans preuve à rejouer.
   `code/`, et la note modifiée par les deux comptes.
 
 *Hors périmètre* : les sous-agents, le bac, les modèles directs, le réseau et la liste des
-processus (durcissement à venir).
+processus (tranche suivante).
+
+## Tranche « un agent isolé part durci » (2027-01-01)
+
+Origine : hors du coffre, seuls les droits Unix bornaient un agent isolé. Il voyait les processus
+de tous, et tout ce que la machine laisse lisible à chacun.
+
+- [x] Système en lecture seule, autres dossiers personnels cachés, aucune capacité, appels au noyau
+  filtrés. Système, dossiers personnels, capacités et processus : chacun retiré, un vrai systemd le
+  montre — `test_montage_du_coffre`, `test_prouver_isolation`. Matériel, familles de prises, filtre
+  d'appels, personnalité, temps réel, architecture : seule leur présence est vérifiée — `test_isolation`.
+- [x] L'agent écrit encore dans son dossier personnel, un sous-agent dans son dossier de travail, et le bac
+  démarre — `test_montage_du_coffre`.
+- [x] Un coffre sous `/home` reste visible, avec les mêmes murs — `test_montage_du_coffre`.
+- [x] claude, vibe et opencode répondent à leur premier message, dans le bac et hors de lui, et Chromium
+  rend une page : essayé à la main dans une unité du compte de la personne, avec ces réglages.
+- [ ] Les processus des autres comptes sont cachés. Ce réglage est sans effet, et sans message, sous le
+  gestionnaire de l'utilisateur : prouvé par celui du système seulement (CI).
+- [ ] Sur la machine installée, après `installer.sh` : `prouver.py` passe, puis une vraie conversation,
+  un sous-agent, un commit et une recherche web.
+
+*Choix* : `ProtectHostname`, `ProtectKernelLogs`, `ProtectKernelTunables` et `RestrictNamespaces` sont
+écartés, le bac ne démarre plus avec eux. `ProtectClock` et `ProtectKernelModules` n'ajoutent rien
+sans capacité. *Limite* : le filtre laisse `mount` et les espaces de noms, dont le bac a besoin.
+
+*Hors périmètre* : le réseau de chaque compte (tranche suivante).
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 
