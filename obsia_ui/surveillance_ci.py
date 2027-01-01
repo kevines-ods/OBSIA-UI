@@ -26,6 +26,12 @@ PAS, CONFIRMATION, SANS_CONTROLE = 60.0, 20.0, 600.0
 PAUSE_MAX = 900.0
 PAGE, PAGES_MAX = 50, 20
 REPONSE_MAX = 10_000_000
+#: Lectures de suite sans voir le dépôt avant d'y renoncer : un 404 isolé arrive.
+DISPARU_MAX = 5
+#: Ce que le réveil et la carte portent, en caractères.
+TEXTE_MAX = 8_000
+#: GitHub ne rend pas plus de commits d'une PR.
+COMMITS_MAX = 250
 
 DESCRIPTION = (
     "Suivre la CI (GitHub Actions) d'un commit d'une PR et être réveillé quand elle finit, avec un verdict par "
@@ -48,6 +54,7 @@ SANS_JETON = ("Refusé : l'interface n'a pas de jeton GitHub (OBSIA_UI_GITHUB_JE
 DEJA = "Cette CI est déjà suivie pour cette conversation : attends son réveil."
 JETON_REFUSE = "GitHub refuse le jeton de l'interface (expiré ou révoqué)"
 PAS_DE_VERDICT = "pas de verdict, la CI n'avait pas fini au bout du délai"
+VERTE = "CI verte"
 LIMITE = ("Cette CI n'est réussie que si l'issue la dit verte. Je ne vois que GitHub Actions, sur ce commit-là : une CI extérieure à "
           "GitHub n'y paraît pas. Reprends ton travail d'après cette issue.")
 
@@ -68,11 +75,16 @@ class Refus(Exception):
 
 
 class Indisponible(Exception):
-    """GitHub ne répond pas maintenant. `pause` : ce qu'il demande d'attendre, en secondes."""
+    """GitHub ne répond pas maintenant. `pause` : ce qu'il demande d'attendre, en secondes ;
+    `disparu` : il répond, mais ne montre pas ce dépôt."""
 
-    def __init__(self, raison: str, pause: float = 0.0) -> None:
+    def __init__(self, raison: str, pause: float = 0.0, disparu: bool = False) -> None:
         super().__init__(raison)
-        self.pause = pause
+        self.pause, self.disparu = pause, disparu
+
+
+class Introuvable(Exception):
+    """GitHub dit ne pas connaître ce qu'on lui demande, ou ne pas vouloir le montrer."""
 
 
 def _pause(entetes) -> float:
@@ -103,7 +115,7 @@ def _lire(chemin: str, jeton: str):
     if 300 <= code < 400:
         raise Refus("ce dépôt a été déplacé ou renommé sur GitHub : donne son nom actuel")
     if code == 404 or code == 403 and not pause:
-        raise LookupError(code)
+        raise Introuvable
     raise Indisponible(f"GitHub répond {code}", pause)
 
 
@@ -116,7 +128,7 @@ def _pages(chemin: str, jeton: str, cle: str = "") -> list:
         lus += morceau
         if len(morceau) < PAGE:
             return lus
-    raise Indisponible("GitHub rend trop de contrôles pour les lire tous")
+    raise Refus("GitHub rend une liste trop longue pour la lire en entier")
 
 
 def verifier_demande(arguments: dict, jeton: str) -> tuple[str, int, str]:
@@ -130,12 +142,15 @@ def verifier_demande(arguments: dict, jeton: str) -> tuple[str, int, str]:
         raise Refus("« commit » attend un commit de la PR, de 7 à 40 caractères hexadécimaux")
     try:
         tete = _lire(f"/repos/{depot}/pulls/{numero}", jeton)["head"]["sha"]
-        trouves = {tete} if tete.startswith(commit) else {
-            c["sha"] for c in _pages(f"/repos/{depot}/pulls/{numero}/commits", jeton) if c["sha"].startswith(commit)}
-    except LookupError:  # aussi un champ absent de la réponse
+        commits = [tete] if tete.startswith(commit) else [
+            c["sha"] for c in _pages(f"/repos/{depot}/pulls/{numero}/commits", jeton)]
+        trouves = {c for c in commits if c.startswith(commit)}
+    except Introuvable:
         raise Refus(f"la PR {depot}#{numero} est introuvable, ou le jeton de l'interface ne peut pas la lire") from None
-    except (Indisponible, TypeError, AttributeError) as exc:
+    except (Indisponible, LookupError, TypeError, AttributeError) as exc:
         raise Refus(str(exc) if isinstance(exc, Indisponible) else "GitHub a rendu une réponse illisible") from None
+    if not trouves and len(commits) >= COMMITS_MAX:
+        raise Refus(f"GitHub ne montre que {COMMITS_MAX} commits de cette PR, et {commit} n'en est pas : suis son dernier commit")
     if len(trouves) != 1:
         raise Refus(f"{commit} n'est pas un commit de la PR {depot}#{numero}" if not trouves
                     else f"{commit} désigne plusieurs commits de la PR : donne-le en entier")
@@ -157,16 +172,29 @@ def _controle(nom: str, objet: dict) -> dict:
 
 
 def lire_controles(depot: str, commit: str, jeton: str) -> tuple[list[dict], bool]:
-    """Les contrôles de ce commit, dernière tentative de chacun, et si tout est fini."""
+    """Les contrôles de ce commit et si tout est fini : par workflow et par déclencheur,
+    la dernière exécution, et la dernière tentative de chacun de ses contrôles."""
     try:
-        controles, fini = [], True
+        derniers: dict = {}
         for run in _pages(f"/repos/{depot}/actions/runs?head_sha={commit}", jeton, "workflow_runs"):
-            jobs = _pages(f"/repos/{depot}/actions/runs/{run['id']}/jobs?filter=latest", jeton, "jobs")
-            controles += [_controle(f"{run['name']} / {j['name']}", j) for j in jobs] or [_controle(str(run["name"]), run)]
+            cle = run["workflow_id"], run["event"]
+            if cle not in derniers or run["run_number"] > derniers[cle]["run_number"]:
+                derniers[cle] = run
+        controles, fini = [], True
+        for run in derniers.values():
+            jobs = _pages(f"/repos/{depot}/actions/runs/{int(run['id'])}/jobs?filter=latest", jeton, "jobs")
+            siens = [_controle(f"{run['name']} / {j['name']}", j) for j in jobs]
+            entiere = _controle(str(run["name"]), run)
+            # Rien à lui reprocher contrôle par contrôle, et pourtant elle a échoué : elle compte.
+            if not siens or entiere["etat"] not in ("vert", "en cours") and verdict(siens) == VERTE:
+                siens.append(entiere)
+            controles += siens
             fini = fini and run["status"] == "completed" and all(j["status"] == "completed" for j in jobs)
         return controles, fini
-    except (LookupError, TypeError, AttributeError):
-        raise Indisponible("GitHub a rendu une réponse illisible, ou ne montre plus ce dépôt") from None
+    except Introuvable:
+        raise Indisponible("GitHub ne montre plus ce dépôt au jeton de l'interface", disparu=True) from None
+    except (LookupError, TypeError, AttributeError, ValueError):
+        raise Indisponible("GitHub a rendu une réponse illisible") from None
 
 
 def verdict(controles: list[dict]) -> str:
@@ -176,21 +204,27 @@ def verdict(controles: list[dict]) -> str:
     if "rouge" in etats:
         return "CI rouge"
     if etats == {"vert"}:
-        return "CI verte"
+        return VERTE
     return "CI sans verdict : " + (", ".join(sorted(etats)) or "tout a été sauté")
 
 
 def en_clair(controles: list[dict]) -> str:
-    """Une ligne par contrôle, ce qui ne va pas d'abord."""
-    return "\n".join(f"- {c['nom']} : {c['etat']}" + (f" ({c['note']})" if c["note"] else "") + (f" — {c['lien']}" if c["lien"] else "")
-                     for c in sorted(controles, key=lambda c: c["etat"] == "vert"))
+    """Une ligne par contrôle, ce qui ne va pas d'abord ; au-delà de `TEXTE_MAX`, leur nombre."""
+    lignes = [f"- {c['nom']} : {c['etat']}" + (f" ({c['note']})" if c["note"] else "") + (f" — {c['lien']}" if c["lien"] else "")
+              for c in sorted(controles, key=lambda c: c["etat"] == "vert")]
+    gardees, taille = 0, 0
+    while gardees < len(lignes) and taille + len(lignes[gardees]) < TEXTE_MAX:
+        taille += len(lignes[gardees]) + 1
+        gardees += 1
+    reste = len(lignes) - gardees
+    return "\n".join(lignes[:gardees] + ([f"… et {reste} autres contrôles, à lire sur GitHub"] if reste else []))
 
 
 def suivre(cible: dict, jeton: str, depuis: float, echeance: float, arret, montrer) -> dict:
     """Lit jusqu'à la fin, l'arrêt ou l'échéance, et rend l'issue. `arret()` : sa raison, ou
     vide ; `montrer(texte)` : l'état des contrôles a changé."""
     controles: list[dict] = []
-    fini, confirme, panne = False, None, ""
+    fini, confirme, panne, disparu = False, None, "", 0
 
     def issue(statut: str, **plus) -> dict:
         return {"statut": statut, "fin": en_clair(controles), **plus}
@@ -199,7 +233,7 @@ def suivre(cible: dict, jeton: str, depuis: float, echeance: float, arret, montr
         pause = PAS
         try:
             lus, fini = lire_controles(cible["depot"], cible["commit"], jeton)
-            panne = ""
+            panne, disparu = "", 0
             if lus != controles:
                 controles = lus
                 montrer(en_clair(controles))
@@ -213,13 +247,15 @@ def suivre(cible: dict, jeton: str, depuis: float, echeance: float, arret, montr
             return issue("interrompue", raison=str(exc))
         except Indisponible as exc:
             fini, confirme, panne = False, None, str(exc)
+            disparu = disparu + 1 if exc.disparu else 0
+            if disparu >= DISPARU_MAX:
+                return issue("interrompue", raison=panne)
             pause = max(PAS, min(exc.pause, PAUSE_MAX))
-        reprise = min(time.time() + pause, echeance)
+        # Finie, elle se confirme même si l'échéance tombe dans l'intervalle.
+        reprise = time.time() + pause if fini else min(time.time() + pause, echeance)
         while time.time() < reprise and not arret():
             time.sleep(0.05 if pause < 1 else 0.2)
         if arret():
             return issue("arretee", raison=arret())
-        if time.time() >= echeance:
-            if fini:
-                return issue("finie", verdict=verdict(controles))
+        if time.time() >= echeance and not fini:
             return issue("echeance", raison=PAS_DE_VERDICT + (f" ; {panne}" if panne else ""))

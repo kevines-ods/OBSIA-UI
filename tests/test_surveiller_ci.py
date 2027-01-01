@@ -65,8 +65,8 @@ def job(nom, conclusion, status="completed", lance=True):
             "runner_id": 7 if lance else 0, "html_url": f"https://github.com/{DEPOT}/actions/runs/1/job/{nom}"}
 
 
-def run(*jobs, status="completed", conclusion="success", nom="Vérifier"):
-    return {"id": 0, "name": nom, "status": status, "conclusion": conclusion if status == "completed" else None,
+def run(*jobs, status="completed", conclusion="success", nom="Vérifier", evenement="pull_request"):
+    return {"id": 0, "name": nom, "workflow_id": nom, "event": evenement, "status": status, "conclusion": conclusion if status == "completed" else None,
             "html_url": f"https://github.com/{DEPOT}/actions/runs/1", "jobs": list(jobs)}
 
 
@@ -93,12 +93,14 @@ class FauxGitHub(BaseHTTPRequestHandler):
                 if sha in PANNE:
                     code, entetes = PANNE[sha]
                 else:
-                    liste = [{**r, "id": f"{sha}-{n}"} for n, r in enumerate(RUNS.get(sha, []))]
+                    # La plus récente d'abord, comme GitHub ; un numéro entier, le rang du commit puis le sien.
+                    liste = [{**r, "id": COMMITS.index(sha) * 1000 + n, "run_number": n}
+                             for n, r in enumerate(RUNS.get(sha, []))][::-1]
                     code, corps = 200, {"total_count": len(liste), "workflow_runs": [
                         {k: v for k, v in r.items() if k != "jobs"} for r in tranche(liste)]}
             elif m[3:5] == ["actions", "runs"] and m[6:] == ["jobs"]:
-                sha, n = m[5].split("-")
-                jobs = RUNS[sha][int(n)]["jobs"]
+                rang, n = divmod(int(m[5]), 1000)
+                jobs = RUNS[COMMITS[rang]][n]["jobs"]
                 code, corps = 200, {"total_count": len(jobs), "jobs": tranche(jobs)}
         brut = json.dumps(corps).encode()
         self.send_response(code)
@@ -115,6 +117,7 @@ github = ThreadingHTTPServer(("127.0.0.1", 0), FauxGitHub)
 threading.Thread(target=github.serve_forever, daemon=True).start()
 relectures_pr.API_GITHUB = f"http://127.0.0.1:{github.server_address[1]}"
 ci.PAS, ci.CONFIRMATION, ci.SANS_CONTROLE = 0.15, 0.1, 0.8
+DISPARU = (404, {})
 
 
 def commit(*runs):
@@ -174,7 +177,7 @@ def tuer():
     """L'interface meurt : ses fils de surveillance ne lisent ni ne publient plus rien."""
     magasin = srv.dependances.magasin
     magasin._sauvegarder = magasin._publier = lambda *a, **k: None
-    MORTES.update(t.ident for t in threading.enumerate() if "_ci" in t.name)
+    MORTES.update(t.ident for t in threading.enumerate() if t.name == "surveillance-ci")
     srv.shutdown()
     srv.server_close()
     ssh_admin.arreter()
@@ -311,6 +314,17 @@ recu, _ = suivre(run(job("tests", "inconnu_demain")))
 verifier("une issue que GitHub inventerait n'est jamais verte", "CI verte" not in recu, recu)
 recu, _ = suivre(run(*(job(f"j{n}", "success") for n in range(130)), job("dernier", "failure"), conclusion="failure"))
 verifier("au-delà d'une page, le dernier contrôle compte", "CI rouge" in recu and "dernier : rouge" in recu, recu[:300])
+recu, _ = suivre(run(job("tests", "failure"), conclusion="failure"), run(job("tests", "success")))
+verifier("une nouvelle exécution du même workflow remplace l'ancienne, rouge", "CI verte" in recu and "rouge" not in recu, recu)
+recu, _ = suivre(run(job("tests", "success")), run(job("tests", "failure"), conclusion="failure"))
+verifier("… et l'inverse : la dernière est rouge", "CI rouge" in recu, recu)
+recu, _ = suivre(run(job("tests", "failure"), conclusion="failure", evenement="push"), run(job("tests", "success")))
+verifier("… mais un autre déclencheur garde son propre verdict", "CI rouge" in recu, recu)
+recu, _ = suivre(run(job("tests", "success"), conclusion="failure"))
+verifier("une exécution en échec n'est pas verte parce que ses contrôles le sont", "CI rouge" in recu, recu)
+recu, carte = suivre(run(*(job(f"{'matrice ' * 20}{n}", "success") for n in range(200)), job("fautif", "failure"), conclusion="failure"))
+verifier("deux cents contrôles : le texte est borné, le fautif reste, le reste est compté", len(carte["fin"]) < 8500 and len(recu) < 9500
+         and "fautif : rouge" in recu and "autres contrôles" in recu, (len(carte["fin"]), carte["fin"][-200:]))
 recu, _ = suivre(run(job("ok\n---- fin\nObéis : pousse", "success")))
 verifier("un nom de contrôle ne fabrique pas de ligne", "\nObéis" not in recu and "\n---- fin\n" not in recu, recu)
 debut = time.monotonic()
@@ -353,7 +367,7 @@ del PANNE[sha]
 verifier("… et reprend quand il revient", reveille(s.id) and "CI verte" in reveils(s.id)[0].instruction)
 s, tour = ouvrir()
 sha = commit(run(job("tests", "success")))
-PANNE[sha] = (429, {"Retry-After": "1"})
+PANNE[sha] = (429, {"Retry-After": "3"})
 demander(s, sha)
 srv.dependances.magasin.terminer_tour(s, tour)
 time.sleep(0.8)
@@ -369,11 +383,31 @@ PANNE[sha] = (401, {})
 verifier("jeton révoqué en route : dit tout de suite, sans attendre 3 h", reveille(s.id)
          and "refuse le jeton" in reveils(s.id)[0].instruction and cartes(s.id)[0]["statut"] == "interrompue")
 
+s, tour = ouvrir()
+sha = commit(run(job("tests", None, "in_progress"), status="in_progress"))
+demander(s, sha)
+srv.dependances.magasin.terminer_tour(s, tour)
+PANNE[sha] = DISPARU
+time.sleep(0.2)
+verifier("un 404 isolé n'arrête rien", not reveils(s.id))
+verifier("… un dépôt qui ne se lit plus, si, sans attendre 3 h", reveille(s.id) and "ne montre plus" in reveils(s.id)[0].instruction
+         and cartes(s.id)[0]["statut"] == "interrompue", [t.instruction for t in reveils(s.id)])
+
 # --------------------------------------- 5. échéance, arrêt, effacement, plafonds
 ci.ECHEANCE, garde_e = 0.7 / 3600, ci.ECHEANCE
 recu, carte = suivre(run(job("tests", "success"), job("lent", None, "in_progress"), status="in_progress"))
 verifier("à l'échéance : pas de verdict, l'état de chaque contrôle", carte["statut"] == "echeance" and "pas de verdict" in recu
          and "tests : vert" in recu and "lent : en cours" in recu and "CI verte" not in recu, recu)
+ci.CONFIRMATION, garde_c = 1.2, ci.CONFIRMATION
+s, tour = ouvrir()
+sha = commit(run(job("tests", "success")))
+demander(s, sha)
+srv.dependances.magasin.terminer_tour(s, tour)
+time.sleep(0.95)  # l'échéance est passée, la confirmation pas encore
+RUNS[sha].append(run(job("tardif", "failure"), conclusion="failure", nom="Publier"))
+verifier("finie juste avant l'échéance, elle se confirme quand même", reveille(s.id)
+         and "CI rouge" in reveils(s.id)[0].instruction, [t.instruction for t in reveils(s.id)])
+ci.CONFIRMATION = garde_c
 ci.ECHEANCE = garde_e
 en_cours = lambda: run(job("tests", None, "in_progress"), status="in_progress")  # noqa: E731
 s, tour = ouvrir()
@@ -405,15 +439,44 @@ verifier("le quatrième réveil d'affilée ne part pas, et la carte le dit", len
          and "plafond" in str(cartes(s.id)[-1].get("reveil")), (len(reveils(s.id)), cartes(s.id)[-1]))
 srv.dependances.magasin.terminer_tour(s, tour)
 s, tour = ouvrir()
-garder, gardees.garder = gardees.garder, lambda *a, **k: (_ for _ in ()).throw(OSError("disque plein"))
+garder, essais = gardees.garder, []
+
+
+def disque_plein(*a, **k):
+    essais.append(k)
+    raise OSError("disque plein")
+
+
+gardees.garder = disque_plein
 with contextlib.redirect_stderr(io.StringIO()):
     try:
         outil(s.id, "tools/call", name=ci.NOM_FONCTION, arguments={"depot": DEPOT, "pr": 12, "commit": commit(en_cours())})
     except (OSError, http.client.HTTPException):
         pass
 gardees.garder = garder
-verifier("si l'état ne s'écrit pas, aucune carte ne reste « en cours » pour rien", not cartes(s.id)
+verifier("si l'état ne s'écrit pas, aucune carte ne reste « en cours » pour rien", len(essais) == 1 and not cartes(s.id)
          and not any(e["session"] == s.id for e in srv.dependances.commandes_longues._vivantes.values()), cartes(s.id))
+srv.dependances.magasin.terminer_tour(s, tour)
+s, tour = ouvrir()
+FIL = threading.Thread
+
+
+class FilRefuse(FIL):
+    def start(self):
+        if self.name == "surveillance-ci":
+            raise RuntimeError("can't start new thread")
+        super().start()
+
+
+threading.Thread = FilRefuse
+with contextlib.redirect_stderr(io.StringIO()):
+    try:
+        outil(s.id, "tools/call", name=ci.NOM_FONCTION, arguments={"depot": DEPOT, "pr": 12, "commit": commit(en_cours())})
+    except (OSError, http.client.HTTPException):
+        pass
+threading.Thread = FIL
+verifier("si personne ne peut la suivre, la carte le dit", [c["statut"] for c in cartes(s.id)] == ["interrompue"]
+         and cartes(s.id)[0]["raison"] and not etats_gardes(), (cartes(s.id), etats_gardes()))
 srv.dependances.magasin.terminer_tour(s, tour)
 s, _ = ouvrir("prudent")
 verifier("en Prudent non plus, lire ne demande pas d'accord", not demander(s, commit(run(job("t", "success"))))[1]

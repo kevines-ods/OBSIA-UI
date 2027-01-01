@@ -243,10 +243,13 @@ class CommandesMixin:
             commandes_gardees.garder(donnees, carte=carte["id"], session=session.id, tour=tour.id, texte=texte,
                                      identifiant=isolation._identifiant(donnees), ci=True)
             self.deps.magasin.poser_commande_longue(session, tour, carte)
-            threading.Thread(target=self._suivre_la_ci, daemon=True, args=(session, tour, entree, carte)).start()
+            threading.Thread(target=self._suivre_la_ci, name="surveillance-ci", daemon=True, args=(session, tour, entree, carte)).start()
         except BaseException:
             self.deps.commandes_longues.fermer(entree)
             commandes_gardees.oublier(donnees, carte["id"])
+            if any(c.get("id") == carte["id"] for c in tour.commandes_longues):
+                self.deps.magasin.poser_commande_longue(session, tour, {
+                    **carte, "statut": "interrompue", "raison": "la surveillance n'a pas pu démarrer", "finie_le": time.time()})
             raise
         return surveillance_ci.ARMEE, False
 
@@ -277,7 +280,7 @@ class CommandesMixin:
             return
         carte = {c: v for c, v in carte.items() if c != "raison"} | {"statut": "en_cours"}
         self.deps.magasin.poser_commande_longue(session, tour, carte)
-        threading.Thread(target=self._suivre_la_ci, daemon=True, args=(session, tour, entree, carte, garde["muette"])).start()
+        threading.Thread(target=self._suivre_la_ci, name="surveillance-ci", daemon=True, args=(session, tour, entree, carte, garde["muette"])).start()
 
     # ------------------------------------------------ RG3 : après un redémarrage
     def _reprendre_les_commandes(self, gardees: list[dict]) -> None:

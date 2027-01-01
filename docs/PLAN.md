@@ -3099,3 +3099,7 @@ la retirer plutôt que de l'intégrer.
   jeton est celui de la relecture des PR, `OBSIA_UI_GITHUB_JETON`, avec le droit « Actions »
   en plus. *Limites* : une CI extérieure à GitHub Actions ne se voit pas ; le commit de fusion
   n'est pas un commit de la PR, la CI de `main` se suit encore par `jusqu_au_succes`.
+  *Relecture* : par workflow et par déclencheur, seule la dernière exécution compte (une ancienne,
+  rouge, gardait le verdict au rouge) ; une exécution en échec n'est jamais verte ; texte borné à
+  8 000 caractères ; un dépôt qui ne se lit plus se dit après cinq lectures, pas au bout de 3 h ; finie
+  juste avant l'échéance, une CI se confirme quand même.
