@@ -2523,6 +2523,9 @@ machine, plusieurs ont été essayés à la main, sans preuve à rejouer.
   retiré, sous un vrai systemd, se voit et se nomme.
 - [x] Un fichier absent, une sonde muette ou une installation d'une autre version n'est pas une preuve.
 - [x] Aucun contenu affiché, et le coffre ressort intact.
+- [x] Le journal remis à systemd est en ajout seul, sinon la commande ne part pas. Au premier essai
+  réel, ouvert aussi en lecture, il a été refusé par SELinux, et systemd y a perdu son bus : plus
+  aucune unité ne partait. `kill -USR1 1`, en root, l'y reconnecte (`systemd(1)`).
 - [ ] Sur la machine installée : il passe pour `obsia-lecture` et `obsia-notes`. Il couvre alors, dans
   les tranches ci-dessus, l'historique, les notes réservées, l'écriture refusée, le `.git` d'un
   `code/`, et la note modifiée par les deux comptes.

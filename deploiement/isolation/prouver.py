@@ -239,8 +239,9 @@ def prouver(utilisateur: str, coffre: str, donnees: str, maison: str, lancer: La
 
 def par_le_lanceur(coffre: str, donnees: str) -> Lancer:
     def lancer(utilisateur: str, commande: str) -> tuple[str, str]:
-        # Sous /var/tmp : SELinux refuse à systemd un journal du dossier personnel.
-        with tempfile.TemporaryFile(dir="/var/tmp") as journal, tempfile.TemporaryFile(dir="/var/tmp") as resultat:
+        # Comme l'interface (`isolation.lancer_commande`) : sous /var/tmp, en ajout seul.
+        with tempfile.TemporaryDirectory(prefix=MARQUE, dir="/var/tmp") as d, \
+                open(f"{d}/journal", "ab") as journal, open(f"{d}/resultat", "ab") as resultat:
             identifiant = secrets.token_hex(12)
             processus = isolation.lancer_commande(utilisateur, commande, coffre, donnees, journal, resultat, identifiant)
             try:
@@ -248,9 +249,9 @@ def par_le_lanceur(coffre: str, donnees: str) -> Lancer:
             except isolation.subprocess.TimeoutExpired:
                 isolation.arreter_commande(identifiant)
                 raise Impossible(f"la sonde de « {utilisateur} » n'a pas fini en {DELAI} s") from None
-            for f in (journal, resultat):
-                f.seek(0)
-            return journal.read().decode("utf-8", "replace"), resultat.read().decode("utf-8", "replace")
+            with open(journal.name, encoding="utf-8", errors="replace") as sortie, \
+                    open(resultat.name, encoding="utf-8", errors="replace") as erreur:
+                return sortie.read(), erreur.read()
     return lancer
 
 

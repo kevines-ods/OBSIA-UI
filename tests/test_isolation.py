@@ -286,7 +286,9 @@ for nom, demande in {"une variable": {"commande": "true", "variables": {"OBSIA_M
 
 # Par l'interface : elle lance sans attendre, et l'arrêt prend toute l'unité.
 def longue(texte):
-    with open(f"{T}/longue/j", "wb") as j, open(f"{T}/longue/r", "wb") as r:
+    for nom in ("j", "r"):  # vidés, puis ouverts en ajout seul, comme l'interface
+        open(f"{T}/longue/{nom}", "wb").close()
+    with open(f"{T}/longue/j", "ab") as j, open(f"{T}/longue/r", "ab") as r:
         identifiant = isolation._identifiant(DONNEES)
         return identifiant, isolation.lancer_commande(U, texte, COFFRE, DONNEES, j, r, identifiant)
 

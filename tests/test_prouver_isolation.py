@@ -138,6 +138,31 @@ try:
     verifier("le code de sortie suit : 0, 1, et 0 pour ce qui n'a rien à essayer", codes == [0, 1, 0], codes)
     verifier("… et l'écran dit les trois", all(m in ecran.getvalue() for m in ("[OK", "[ÉCHEC]", "[RIEN")), ecran.getvalue())
 
+    # Un journal que SELinux refuse à systemd lui coupe son bus : plus aucune unité ne part (arrivé
+    # le 2027-01-01). Il le prend en ajout seul ; le faux lanceur dit comment il a reçu les deux.
+    poser(f"{T}/faux-lanceur", f"""#!{sys.executable}
+import fcntl, json, os, sys
+open({T + '/recu'!r}, "a").write("x")
+sys.stdin.readline()
+print(json.dumps([fcntl.fcntl(n, fcntl.F_GETFL) & (os.O_ACCMODE | os.O_APPEND) for n in (1, 2)]), flush=True)
+sys.stderr.write("dit")
+""", 0o755)
+    vrai_appel, prouver.isolation.APPEL = prouver.isolation.APPEL, [f"{T}/faux-lanceur"]
+    sortie, erreur = prouver.par_le_lanceur(COFFRE, DONNEES)("obsia-lecture", "true")
+    verifier("les journaux remis à systemd sont en ajout seul, et se relisent",
+             json.loads(sortie) == [os.O_WRONLY | os.O_APPEND] * 2 and erreur == "dit", (sortie, erreur))
+    os.unlink(f"{T}/recu")
+    with tempfile.TemporaryFile(dir=T) as j, open(f"{T}/ajout", "ab") as r:
+        for deux in ((j, r), (r, j)):
+            try:
+                prouver.isolation.lancer_commande("obsia-lecture", "true", COFFRE, DONNEES, *deux, "0" * 24).wait(10)
+                dit = ""
+            except prouver.isolation.RefusIsolation as exc:
+                dit = str(exc)
+            verifier("… un autre est refusé avant d'atteindre le lanceur",
+                     "ajout seul" in dit and not os.path.exists(f"{T}/recu"), dit)
+    prouver.isolation.APPEL = vrai_appel
+
     # Par la ligne de commande : ce qui empêche la preuve se dit, et rend 2.
     def ligne_de_commande(*args):
         with contextlib.redirect_stderr(io.StringIO()) as dit:
