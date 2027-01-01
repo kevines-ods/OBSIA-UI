@@ -11,7 +11,7 @@ import threading
 import time
 
 from .. import (client_mcp, commandes_gardees, commandes_longues, harnais, isolation, memoire, ntfy,
-               relais as module_relais, reveil_de_commande as reveil, verification)
+               relais as module_relais, reveil_de_commande as reveil, surveillance_ci, verification)
 from . import commun
 
 #: Ce qu'une commande d'agent en ligne de commande reçoit : de quoi joindre la session de
@@ -23,9 +23,12 @@ class CommandesMixin:
     """« Lance et réveille-moi »."""
 
     def _post_mcp_commande_longue(self, chemin: str, morceaux: list[str], corps: dict) -> None:
-        self._servir_un_outil(self.deps.pupitre.session_de(morceaux[1]), corps, reveil.NOM_FONCTION, lambda: {
-            "name": reveil.NOM_FONCTION, "description": reveil.DESCRIPTION,
-            "inputSchema": reveil.SCHEMA}, self._appel_commande_longue)
+        self._servir_des_outils(self.deps.pupitre.session_de(morceaux[1]), corps, {
+            reveil.NOM_FONCTION: (lambda: {"name": reveil.NOM_FONCTION, "description": reveil.DESCRIPTION,
+                                           "inputSchema": reveil.SCHEMA}, self._appel_commande_longue),
+            surveillance_ci.NOM_FONCTION: (lambda: {
+                "name": surveillance_ci.NOM_FONCTION, "description": surveillance_ci.DESCRIPTION,
+                "inputSchema": surveillance_ci.SCHEMA}, self._appel_surveiller_ci)})
 
     def _appel_commande_longue(self, session, arguments: dict) -> tuple[str, bool]:
         """Juge, pose la carte, et rend la main : l'agent n'attend jamais ici."""
@@ -184,7 +187,8 @@ class CommandesMixin:
         self._reveiller_sur_sous_agent(session.id, {
             **carte, "_posee_le": depart, "_remis": remis, "_muette": muette,
             "_message": reveil.message_de_reveil({**carte, "commande": entree["texte"]}),
-            "_reveil": {"commande": carte["id"], "tache": carte.get("explication") or "", "statut": carte["statut"]},
+            "_reveil": {"commande": carte["id"], "tache": carte.get("explication") or "", "statut": carte["statut"],
+                        **({"ci": True} if carte.get("ci") else {})},
         }, publier)
 
     def _signal_de(self, session, tour, entree: dict, carte: dict, depart: float, muette: bool = False):
@@ -208,6 +212,72 @@ class CommandesMixin:
             }, lambda etat: print(f"commandes longues : {carte['id']}, avis de silence : {etat['reveil']}", file=sys.stderr))
         return signaler
 
+    # ------------------------------------------------ RG6 : « surveille la CI »
+    def _appel_surveiller_ci(self, session, arguments: dict) -> tuple[str, bool]:
+        """Vérifie chez GitHub, pose la ligne au fil, et rend la main. Sans carte d'accord : il
+        ne fait que lire, et la personne peut arrêter."""
+        jeton = self.deps.config.github_jeton
+        if not jeton:
+            return surveillance_ci.SANS_JETON, True
+        try:
+            depot, numero, commit = surveillance_ci.verifier_demande(arguments, jeton)
+        except surveillance_ci.Refus as exc:
+            return f"Refusé : {exc}. Rien n'est armé.", True
+        tour = next((t for t in reversed(session.tours) if not t.termine and t.agent in ("", session.agent)), None)
+        if tour is None:
+            return "Aucun tour en cours dans cette conversation : rien n'est armé.", True
+        texte = f"CI de {depot}#{numero}, commit {commit}"
+        try:
+            entree = self.deps.commandes_longues.ouvrir(session.id, texte)
+        except reveil.Plafond:
+            return reveil.PLAFOND, True
+        if entree is None:
+            return surveillance_ci.DEJA, True
+        self.deps.commandes_longues.decider(session.id, entree["id"], True)
+        maintenant, donnees = time.time(), self.deps.config.dossier_donnees
+        carte = {"id": entree["id"], "statut": "en_cours", "ci": {"depot": depot, "pr": numero, "commit": commit},
+                 "commande": texte, "explication": f"PR {depot}#{numero}, commit {commit[:7]}", "posee_le": maintenant,
+                 "lancee_le": maintenant, "echeance_le": maintenant + surveillance_ci.ECHEANCE * 3600}
+        try:
+            # La carte d'abord : un état gardé sans sa carte ne réveillerait personne.
+            self.deps.magasin.poser_commande_longue(session, tour, carte)
+            commandes_gardees.garder(donnees, carte=carte["id"], session=session.id, tour=tour.id, texte=texte,
+                                     identifiant=isolation._identifiant(donnees), ci=True)
+            threading.Thread(target=self._suivre_la_ci, daemon=True, args=(session, tour, entree, carte)).start()
+        except BaseException:
+            self.deps.commandes_longues.fermer(entree)
+            raise
+        return surveillance_ci.ARMEE, False
+
+    def _suivre_la_ci(self, session, tour, entree: dict, carte: dict, muette: bool = False) -> None:
+        """La vie d'une surveillance, dans son fil, d'ici ou après un redémarrage."""
+        depart = time.monotonic()
+
+        def montrer(texte: str) -> None:
+            if not entree["oubliee"]:
+                self.deps.magasin.poser_commande_longue(session, tour, {**carte, "fin": texte})
+
+        try:
+            issue = surveillance_ci.suivre(carte["ci"], self.deps.config.github_jeton, carte["lancee_le"],
+                                           carte["echeance_le"], lambda: entree["arret"], montrer)
+        except Exception as exc:  # noqa: BLE001 — une carte ne reste jamais « en cours » pour rien
+            issue = {"statut": "interrompue", "raison": f"la surveillance a échoué ({type(exc).__name__})"}
+        finally:
+            self.deps.commandes_longues.fermer(entree)
+        self._conclure_commande_longue(session, tour, entree, {**carte, **issue, "finie_le": time.time()}, depart, muette)
+
+    def _reprendre_la_ci(self, session, tour, carte: dict, garde: dict) -> None:
+        entree = self.deps.commandes_longues.ouvrir(session.id, garde["texte"], garde["carte"])
+        self.deps.commandes_longues.decider(session.id, entree["id"], True)
+        entree["arret"] = garde["arret"]
+        if carte.get("finie_le"):  # réglée avant la coupure, son réveil n'était pas remis
+            self.deps.commandes_longues.fermer(entree)
+            self._conclure_commande_longue(session, tour, entree, carte, time.monotonic(), garde["muette"])
+            return
+        carte = {c: v for c, v in carte.items() if c != "raison"} | {"statut": "en_cours"}
+        self.deps.magasin.poser_commande_longue(session, tour, carte)
+        threading.Thread(target=self._suivre_la_ci, daemon=True, args=(session, tour, entree, carte, garde["muette"])).start()
+
     # ------------------------------------------------ RG3 : après un redémarrage
     def _reprendre_les_commandes(self, gardees: list[dict]) -> None:
         """Au démarrage : chaque commande gardée retrouve sa carte, son bouton et son réveil.
@@ -221,6 +291,9 @@ class CommandesMixin:
 
     def _abandonner_commande(self, garde: dict) -> None:
         """Plus personne ne l'attend : elle s'arrête, et rien n'en reste."""
+        if garde["ci"]:
+            commandes_gardees.oublier(self.deps.config.dossier_donnees, garde["carte"])
+            return
         commande = commandes_longues.CommandeLongue(garde["identifiant"], isolee=garde["isolee"])
         if commandes_longues.arreter(commande, "conversation disparue"):
             self._prise_de(garde)()
@@ -244,6 +317,9 @@ class CommandesMixin:
         remise = carte and (carte.get("reveil") or any(not r.get("silence") for r in recus))
         if carte is None or remise:
             threading.Thread(target=self._abandonner_commande, args=(garde,), daemon=True).start()
+            return
+        if garde["ci"]:
+            self._reprendre_la_ci(session, tour, carte, garde)
             return
         # Sans échéance gardée (un état d'avant RG4), elle repart du retour ; jamais au-delà du plafond.
         maintenant = time.monotonic()

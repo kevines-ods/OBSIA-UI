@@ -104,7 +104,7 @@ Un secret de cette interface vit dans un fichier **chiffré sops+age** et s'inje
 | `~/.config/obsia/secrets.enc.yaml` | les secrets communs à la machine : **le jeton de l'interface (`OBSIA_UI_TOKEN`), une vraie clé de modèles (`OBSIA_UI_OPENAI_API_KEY`)**, et les secrets que d'autres outils y rangent |
 | `~/.config/obsia/obsia-ui.secrets.enc.yaml` | ceux de l'interface seule : le témoin, les clés de fournisseurs, `secret/messagerie/ntfy/token` |
 
-Un secret se désigne `secret/<cible>/<objet>/<clé>`, et chaque désignation correspond à une variable : `secret/messagerie/ntfy/token` → `OBSIA_UI_NTFY_JETON`, `secret/forge/github/lecture` → `OBSIA_UI_GITHUB_JETON` (lecture seule, facultatif : sans lui, seule une PR publique se relit sans carte), `secret/fournisseur/<identifiant>/cle` → `OBSIA_UI_CLE_<identifiant>`, le jeton d'accès → `OBSIA_UI_TOKEN`. Cette désignation dit **où** il vit, jamais ce qu'il vaut : ni une réponse, ni le journal, ni une capture ne portent la valeur.
+Un secret se désigne `secret/<cible>/<objet>/<clé>`, et chaque désignation correspond à une variable : `secret/messagerie/ntfy/token` → `OBSIA_UI_NTFY_JETON`, `secret/forge/github/lecture` → `OBSIA_UI_GITHUB_JETON` (lecture seule, facultatif : sans lui, seule une PR publique se relit sans carte, et aucun agent ne peut faire suivre une CI), `secret/fournisseur/<identifiant>/cle` → `OBSIA_UI_CLE_<identifiant>`, le jeton d'accès → `OBSIA_UI_TOKEN`. Cette désignation dit **où** il vit, jamais ce qu'il vaut : ni une réponse, ni le journal, ni une capture ne portent la valeur.
 
 **D'où viennent la clé age et les règles** — une fois par machine. Elles sont décrites en entier par `IA/system/secrets-solutions.md` §4 et §5 : c'est cette solution qui fait autorité, le paragraphe ci-dessous n'en est qu'un rappel.
 
@@ -451,6 +451,7 @@ python3 tests/test_prouver_isolation.py   # la preuve sur la machine installée 
 python3 tests/test_commandes_longues.py   # une commande longue rend son vrai code, s'arrête entière, et son journal reste à elle
 python3 tests/test_lancer_et_reveiller.py   # un agent confie une commande longue : même accord qu'une autre, puis réveil avec le vrai résultat
 python3 tests/test_reveil_apres_redemarrage.py   # l'interface redémarre : la commande longue continue, retrouve son réseau, et réveille une seule fois
+python3 tests/test_surveiller_ci.py   # un agent fait suivre la CI d'un commit : un verdict par contrôle, un seul réveil, et le jeton ne sort pas
 python3 tests/test_verification_sans_effet.py   # ce qu'un agent fait répéter chaque minute ne fait que lire
 python3 tests/test_ouvrir_les_notes.py     # une note écrite par un compte reste modifiable par l'autre : fichiers renommés ou déplacés, murs et liens intacts
 python3 tests/test_une_autre_machine.py   # une carte d'accès par machine et par conversation, puis les lectures passent ; une carte par modification

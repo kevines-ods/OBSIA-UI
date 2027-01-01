@@ -257,7 +257,7 @@ def main():
     outils1 = [o["function"]["name"] for o in (demande1.get("tools") or [])]
     verifier("le modèle direct reçoit les outils de l'interface, avec ses outils natifs",
              outils1 == ["lire", "ecrire", "terminal", f"{OUTIL}__proposer_sous_agent",
-                         "lancer-et-reveiller__lancer_et_reveiller"],
+                         "lancer-et-reveiller__lancer_et_reveiller", "lancer-et-reveiller__surveiller_ci"],
              f"{outils1}")
     outil1 = next((o for o in (demande1.get("tools") or [])
                    if o["function"]["name"] == f"{OUTIL}__proposer_sous_agent"), {})

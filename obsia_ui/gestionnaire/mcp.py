@@ -112,6 +112,10 @@ class McpMixin:
     def _servir_un_outil(self, id_session: str | None, corps: dict, nom: str, outil, appeler) -> None:
         """Le protocole MCP d'un serveur à un seul outil, `nom` : `outil()` le décrit,
         `appeler(session, arguments)` rend son texte et s'il est en erreur."""
+        self._servir_des_outils(id_session, corps, {nom: (outil, appeler)})
+
+    def _servir_des_outils(self, id_session: str | None, corps: dict, outils: dict) -> None:
+        """Le même, pour plusieurs outils : `{nom: (outil, appeler)}`."""
         identifiant = corps.get("id")
         if identifiant is None:
             self.send_response(202)
@@ -132,7 +136,7 @@ class McpMixin:
             }))
             return
         if methode == "tools/list":
-            self._json(200, sous_agents.reponse_mcp(identifiant, {"tools": [outil()]}))
+            self._json(200, sous_agents.reponse_mcp(identifiant, {"tools": [outil() for outil, _ in outils.values()]}))
             return
         if methode == "ping":
             self._json(200, sous_agents.reponse_mcp(identifiant, {}))
@@ -141,11 +145,12 @@ class McpMixin:
             self._json(200, sous_agents.erreur_mcp(identifiant, -32601, f"« {methode} » n'est pas servie"))
             return
         params = corps.get("params") or {}
-        if params.get("name") != nom:
+        nom = params.get("name")
+        if not isinstance(nom, str) or nom not in outils:
             self._json(200, sous_agents.erreur_mcp(identifiant, -32602, "outil inconnu"))
             return
         arguments = params.get("arguments")
-        texte, erreur = appeler(session, arguments if isinstance(arguments, dict) else {})
+        texte, erreur = outils[nom][1](session, arguments if isinstance(arguments, dict) else {})
         self._json(200, sous_agents.reponse_mcp(identifiant, sous_agents.texte_mcp(texte, erreur)))
 
     def _post_mcp_interface(self, chemin: str, morceaux: list[str], corps: dict) -> None:
