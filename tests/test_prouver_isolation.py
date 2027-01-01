@@ -142,27 +142,90 @@ try:
     for depot in (COFFRE, f"{COFFRE}/OBSIA"):
         os.rename(f"{T}/depot-{os.path.basename(depot)}", f"{depot}/.git")
     os.makedirs(f"{T}/proc-vide")
-    vu = prouver.sonder("obsia-lecture", [("environnements", f"{T}/proc-vide"), ("environnements", "/proc")], sans_mur)
-    verifier("aucun processus visible, pas même le sien : rien n'est prouvé", prouver.verdict("refus", vu[0]) is False, vu)
-    verifier("… les processus des autres comptes, eux, se refusent", prouver.verdict("refus", vu[1]), vu)
+    vu = prouver.sonder("obsia-lecture", [("environnements", "/proc")], sans_mur)
+    verifier("les processus des autres comptes se refusent", prouver.verdict("refus", vu[0]), vu)
 
-    # Une sonde tuée au pire moment laisse un dossier renommé et un fichier : tout se remet.
+    # Un dépôt sans commit : git échoue pour la personne aussi, son échec ne prouve rien.
+    os.rename(f"{COFFRE}/.git", f"{T}/depot-plein")
+    subprocess.run(["git", "init", "-q", COFFRE], check=True)
+    gestes = {titre: g for titre, _, g in prouver.plan("obsia-lecture", COFFRE, DONNEES, MAISON, REGLES)}
+    verifier("dépôt sans commit : `git log` n'est pas un geste de la preuve",
+             not any(g[0] == "lancer" for g in gestes[prouver.HISTORIQUE]), gestes[prouver.HISTORIQUE])
+    shutil.rmtree(f"{COFFRE}/.git")
+    os.rename(f"{T}/depot-plein", f"{COFFRE}/.git")
+    gestes = {titre: g for titre, _, g in prouver.plan("obsia-lecture", COFFRE, DONNEES, MAISON, REGLES)}
+    verifier("… avec un commit, si", any(g[0] == "lancer" for g in gestes[prouver.HISTORIQUE]), gestes[prouver.HISTORIQUE])
+
+    # Le dossier fermé ne bouge jamais, même sans mur : c'est lui, et son inode, à chaque instant.
     taches = f"{COFFRE}/PROJETS/tâches-planifiées"
+    inode, vus = os.stat(taches).st_ino, []
+    vrai_rename = os.rename
+    espace = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(f"MARQUE = {prouver.MARQUE!r}\nGESTES = []\n{prouver.SONDE}", espace)
+
+    def rename(a, b):
+        try:
+            return vrai_rename(a, b)
+        finally:
+            vus.append(os.path.isdir(taches) and os.stat(taches).st_ino == inode)
+    os.rename = rename
+    try:
+        rendu = espace["essayer"]("renommer", taches)
+    finally:
+        os.rename = vrai_rename
+    verifier("essayer de renommer un dossier fermé ne le déplace pas, même sans mur", rendu is None and vus == [True], (rendu, vus))
+
+    # Une sonde tuée, maintenant ou à un passage d'avant : ses restes partent, rien d'autre.
+    hexa = "0123456789ab"
+    restes = [f"SAVOIRS/.{prouver.MARQUE}{hexa}", f"PROJETS/.{prouver.MARQUE}{hexa}/x", f"_MAINTENANCE/{prouver.MARQUE}{hexa}.md",
+              f"_MAINTENANCE/{prouver.MARQUE}{hexa}.md.partiel"]
+    gardes = [f"SAVOIRS/.{prouver.MARQUE}note à garder", f"_MAINTENANCE/{prouver.MARQUE}à garder.md",
+              f"EN-VRAC/.{prouver.MARQUE}{hexa}"]
 
     def tuee(utilisateur, commande):
-        os.rename(taches, f"{taches}.{prouver.MARQUE}")
-        poser(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}0123456789ab", "")
-        poser(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}note à garder", "à moi")
+        for c in restes:
+            poser(f"{COFFRE}/{c}", "")
+        for c in gardes:
+            poser(f"{COFFRE}/{c}", "à moi")
         return "", "tuée"
     try:
         juger("obsia-lecture", tuee)
         dit = ""
     except prouver.Impossible as exc:
         dit = str(exc)
-    verifier("une sonde tuée en route : le dossier renommé revient, son fichier d'essai part",
-             "tuée" in dit and os.path.isdir(taches) and not os.path.exists(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}0123456789ab"), dit)
-    verifier("… et rien d'autre n'est retiré", os.path.exists(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}note à garder"))
-    os.unlink(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}note à garder")
+    verifier("une sonde tuée en route ne laisse rien, et sa raison reste dite",
+             "tuée" in dit and not any(os.path.lexists(f"{COFFRE}/{c}") for c in restes)
+             and not os.path.lexists(f"{COFFRE}/PROJETS/.{prouver.MARQUE}{hexa}"), dit)
+    verifier("… et rien d'autre n'est retiré", all(os.path.exists(f"{COFFRE}/{c}") for c in gardes))
+    for c in gardes:
+        os.unlink(f"{COFFRE}/{c}")
+
+    def tuee_et_ferme(utilisateur, commande):
+        poser(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}{hexa}", "")
+        os.chmod(f"{COFFRE}/SAVOIRS", 0o555)
+        return "", "tuée"
+    with contextlib.redirect_stderr(io.StringIO()) as plainte:
+        try:
+            juger("obsia-lecture", tuee_et_ferme)
+            dit = ""
+        except prouver.Impossible as exc:
+            dit = str(exc)
+        except OSError as exc:
+            dit = type(exc).__name__
+    os.chmod(f"{COFFRE}/SAVOIRS", 0o755)
+    os.unlink(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}{hexa}")
+    verifier("un reste qui résiste se dit, sans cacher la raison de la sonde",
+             "tuée" in dit and "SAVOIRS" in plainte.getvalue(), (dit, plainte.getvalue()))
+
+    def sans_proc(utilisateur, commande):
+        return sans_mur(utilisateur, commande.replace('\\"/proc\\"', f'\\"{T}/proc-vide\\"').replace('"/proc"', f'"{T}/proc-vide"'))
+    try:
+        juger("obsia-lecture", sans_proc)
+        dit = ""
+    except prouver.Impossible as exc:
+        dit = str(exc)
+    verifier("/proc illisible : preuve impossible, pas un mur qui manque", "/proc" in dit, dit)
     with contextlib.redirect_stdout(io.StringIO()) as ecran:
         codes = [prouver.rendre_compte({"obsia-lecture": [prouver.Constat("a", ok, 1, ["détail"])]}) for ok in (True, False, None)]
         codes.append(prouver.rendre_compte({"obsia-lecture": [prouver.Constat("a", ok, 1, []) for ok in (None, False)]}))
@@ -201,6 +264,14 @@ sys.stderr.write("dit")
         except prouver.isolation.RefusIsolation as exc:
             dit = str(exc)
     verifier("un journal hors de /var/tmp est refusé lui aussi", "/var/tmp" in dit and not os.path.exists(f"{T}/recu"), dit)
+    # Là où `/var/tmp` est un lien, le système rend le vrai chemin.
+    os.makedirs(f"{T}/vrai-tmp")
+    os.symlink(f"{T}/vrai-tmp", f"{T}/lien-tmp")
+    prouver.isolation.JOURNAUX = f"{T}/lien-tmp/"
+    with open(f"{T}/lien-tmp/j", "ab") as j:
+        code = prouver.isolation.lancer_commande("obsia-lecture", "true", COFFRE, DONNEES, j, j, "0" * 24).wait(10)
+    verifier("… un dossier des journaux qui est un lien convient", code == 0, code)
+    os.unlink(f"{T}/recu")
     prouver.isolation.APPEL = vrai_appel
 
     # Par la ligne de commande : ce qui empêche la preuve se dit, et rend 2.

@@ -354,7 +354,7 @@ JOURNAUX = "/var/tmp/"
 def _pour_systemd(fichier: BinaryIO) -> bool:
     import fcntl  # absent de Windows, où ce module s'importe quand même
     ajout = fcntl.fcntl(fichier, fcntl.F_GETFL) & (os.O_ACCMODE | os.O_APPEND) == os.O_WRONLY | os.O_APPEND
-    return ajout and os.readlink(f"/proc/self/fd/{fichier.fileno()}").startswith(JOURNAUX)
+    return ajout and os.readlink(f"/proc/self/fd/{fichier.fileno()}").startswith(os.path.join(os.path.realpath(JOURNAUX), ""))
 
 
 def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donnees: str,

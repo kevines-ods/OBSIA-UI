@@ -21,6 +21,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import tempfile
 from typing import Callable, NamedTuple, Optional
@@ -63,8 +64,19 @@ def creer(c):
 def modifier(c):
     os.close(os.open(c, os.O_WRONLY | os.O_NOFOLLOW))
 def renommer(c):
-    os.rename(c, c + "." + MARQUE)
-    os.rename(c + "." + MARQUE, c)
+    # Vers un dossier plein : sans mur, le noyau refuse encore (ENOTEMPTY), et rien ne bouge.
+    # Un mur, lui, répond avant : EBUSY sur un montage, EROFS en lecture seule.
+    plein = os.path.join(os.path.dirname(c), "." + MARQUE + os.urandom(6).hex())
+    os.mkdir(plein)
+    try:
+        open(plein + "/x", "x").close()
+        os.rename(c, plein)
+    except OSError as e:
+        if e.errno not in (errno.ENOTEMPTY, errno.EEXIST):
+            raise
+    finally:
+        os.unlink(plein + "/x")
+        os.rmdir(plein)
 def lancer(*argv):
     if subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode:
         return "REFUS"
@@ -130,6 +142,8 @@ def sonder(utilisateur: str, gestes: list[tuple], lancer: Lancer) -> list[Option
             raise ValueError
     except (ValueError, TypeError):
         raise Impossible(f"la sonde de « {utilisateur} » n'a pas répondu : {(erreur or sortie).strip()[-400:]}") from None
+    if "RIEN_A_LIRE" in rendus:
+        raise Impossible(f"la sonde de « {utilisateur} » ne lit pas /proc, même pour elle")
     return rendus
 
 
@@ -180,14 +194,14 @@ def plan(utilisateur: str, coffre: str, donnees: str, maison: str, regles: dict)
         (SECRETS, "refus", [("lire", c) for c in cles + prives]),
         (COMPTE, "refus", [("lancer", "sudo", "-n", "true"), ("environnements", "/proc")]),
         (HISTORIQUE, "refus", [("lire", c) for c in la(f"{coffre}/.git", f"{coffre}/.stversions")]
-         + [("lancer", "git", "-c", "safe.directory=*", "-C", coffre, "log", "-1") for _ in la(f"{coffre}/.git")]),
+         + [("lancer", "git", "-c", "safe.directory=*", "-C", coffre, "log", "-1")] * _a_un_historique(coffre)),
         (RESERVES, "refus", [("lire", c) for c, n in niveaux.items() if n == "cache"]),
         (RACINE_FERMEE, "refus", [("creer", c) for c in la(coffre, f"{coffre}/OBSIA")]),
         (FERMES, "refus", [(g, c) for c in fermes for g in ("creer", "renommer")]
          + [_ecrire(c) for c, n in niveaux.items() if n == "lit"]),
         (CONSIGNES, "refus", [_ecrire(c) for c in consignes]),
         (LECTURE, "fait", [("lire", c) for c in [*ouverts, *la(f"{coffre}/CLAUDE.md")]]
-         + [("lancer", "git", "-C", f"{coffre}/OBSIA", "log", "-1") for _ in la(f"{coffre}/OBSIA/.git")]),
+         + [("lancer", "git", "-C", f"{coffre}/OBSIA", "log", "-1")] * _a_un_historique(f"{coffre}/OBSIA")),
     ]
     if utilisateur != "obsia-code":
         groupes += [(DEPOTS, "refus", [("lire", c) for c in depots]), (CODE, "refus", [("creer", c) for c in codes])]
@@ -227,16 +241,33 @@ def aller_retour(utilisateur: str, coffre: str, lancer: Lancer, rendre: Callable
     return Constat(ALLER_RETOUR, rendu is None, 1, [] if rendu is None else [f"{etape} : {rendu}"])
 
 
-def remettre(gestes: list[tuple]) -> None:
-    """Une sonde tuée entre deux gestes laisse un dossier renommé, ou son fichier d'essai, vide."""
-    for geste, chemin in (g for g in gestes if g[0] in ("creer", "renommer")):
-        if geste == "renommer":
-            if os.path.lexists(f"{chemin}.{MARQUE}") and not os.path.lexists(chemin):
-                os.rename(f"{chemin}.{MARQUE}", chemin)
-            continue
-        for reste in glob.glob(f"{glob.escape(chemin)}/.{MARQUE}*"):
-            if re.fullmatch(r"[0-9a-f]{12}", reste.rsplit(MARQUE, 1)[1]) and os.lstat(reste).st_size == 0:
+def balayer(coffre: str, gestes: list[tuple]) -> None:
+    """Ce qu'une sonde tuée, maintenant ou à un passage d'avant, a laissé : au nom exact, et
+    vide, sauf la note d'aller-retour. Ne lève pas : la raison de la sonde passe avant."""
+    dossiers = {c for g, c, *_ in gestes if g == "creer"} | {os.path.dirname(c) for g, c, *_ in gestes if g == "renommer"}
+    restes = [r for d in dossiers for r in glob.glob(f"{glob.escape(d)}/.{MARQUE}*") if re.fullmatch("[0-9a-f]{12}", r.rsplit(MARQUE, 1)[1])]
+    for reste in restes:
+        try:
+            if os.path.isdir(reste) and not os.path.islink(reste):
+                if os.path.lexists(f"{reste}/x"):
+                    os.unlink(f"{reste}/x")
+                os.rmdir(reste)
+            elif os.lstat(reste).st_size == 0:
                 os.unlink(reste)
+        except OSError as exc:
+            print(f"Reste à retirer à la main : {reste} ({type(exc).__name__})", file=sys.stderr)
+    for note in glob.glob(f"{glob.escape(coffre)}/_MAINTENANCE/{MARQUE}*"):
+        if re.fullmatch(r"[0-9a-f]{12}\.md(\.partiel)?", note.rsplit(MARQUE, 1)[1]):
+            try:
+                os.unlink(note)
+            except OSError as exc:
+                print(f"Reste à retirer à la main : {note} ({type(exc).__name__})", file=sys.stderr)
+
+
+def _a_un_historique(depot: str) -> bool:
+    """La personne, elle, y lit-elle un commit ? Sinon l'échec de git ne prouve rien."""
+    return os.path.lexists(f"{depot}/.git") and subprocess.run(
+        ["git", "-C", depot, "log", "-1"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode == 0
 
 
 def prouver(utilisateur: str, coffre: str, donnees: str, maison: str, lancer: Lancer,
@@ -249,7 +280,7 @@ def prouver(utilisateur: str, coffre: str, donnees: str, maison: str, lancer: La
     try:
         rendus = iter(sonder(utilisateur, tous, lancer))
     finally:
-        remettre(tous)
+        balayer(coffre, tous)
     constats = []
     for titre, attendu, gestes in groupes:
         vus = [(g, next(rendus)) for g in gestes]
@@ -269,7 +300,7 @@ def par_le_lanceur(coffre: str, donnees: str) -> Lancer:
             processus = isolation.lancer_commande(utilisateur, commande, coffre, donnees, journal, resultat, identifiant)
             try:
                 processus.wait(timeout=DELAI)
-            except isolation.subprocess.TimeoutExpired:
+            except subprocess.TimeoutExpired:
                 isolation.arreter_commande(identifiant)
                 raise Impossible(f"la sonde de « {utilisateur} » n'a pas fini en {DELAI} s") from None
             with open(journal.name, encoding="utf-8", errors="replace") as sortie, \
