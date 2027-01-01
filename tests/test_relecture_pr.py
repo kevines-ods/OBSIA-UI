@@ -188,13 +188,17 @@ def main():
     b = banc()
     b.pr()
     code = os.path.join(b.coffre, "PROJETS", "essai", "code")
-    os.environ["GIT_TEST_ASSUME_DIFFERENT_OWNER"] = "1"
+    # Sans les réglages de la machine : elle peut déclarer tous les dépôts sûrs.
+    autre_compte = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+    avant = {n: os.environ.get(n) for n in autre_compte}
+    os.environ.update(autre_compte)
     try:
         temoin = subprocess.run(["git", "-C", code, "status"], capture_output=True, text=True)
         verifier("témoin : git refuse ce dépôt", temoin.returncode == 128 and "safe.directory" in temoin.stderr, temoin.stderr)
         verifier("dépôt d'un autre compte : la relecture part toujours sans carte", sans_carte(r := b.proposer()), str(r))
     finally:
-        del os.environ["GIT_TEST_ASSUME_DIFFERENT_OWNER"]
+        for n, valeur in avant.items():
+            os.environ.pop(n) if valeur is None else os.environ.update({n: valeur})
     config = os.path.join(code, ".git", "config")
     os.unlink(config)
     os.mkfifo(config)

@@ -2496,7 +2496,7 @@ Origine : git fait exécuter un programme par les réglages d'un dépôt. Il ref
 un dépôt d'un autre compte, mais l'agent isolé partait avec tous les dépôts déclarés sûrs.
 Quand les `code/` seront à `obsia-code`, ce qu'il y pose partirait chez les autres agents.
 
-- [x] Seul `OBSIA/` est déclaré sûr ; un dépôt piégé d'un autre compte est refusé et
+- [x] Seul `OBSIA/` est déclaré sûr, même sur une machine qui les déclare tous sûrs ; un dépôt piégé d'un autre compte est refusé et
   n'exécute rien — `test_isolation`.
 - [x] Tout `.git` dans un `code/`, à toute profondeur, est invisible à tous sauf `obsia-code` —
   `test_montage_du_coffre`, sous un vrai systemd.

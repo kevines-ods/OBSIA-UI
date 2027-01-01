@@ -463,10 +463,13 @@ def git_isole(depot, devant=""):
     return json.loads(r.stderr)["code"], parti, r.stdout[-200:]
 
 
-vu = git_isole(PIEGE, "GIT_CONFIG_VALUE_0='*'")
-verifier("témoin : tous les dépôts déclarés sûrs, le piège part", vu[:2] == (0, True), vu)
+vu = git_isole(PIEGE, "env -u GIT_CONFIG_COUNT git -c safe.directory='*' -C '" + PIEGE + "' status;")
+verifier("témoin : tous les dépôts déclarés sûrs, le piège part", vu[1], vu)
 vu = git_isole(PIEGE)
 verifier("le dépôt piégé d'un autre compte est refusé, et n'exécute rien", vu[0] == 128 and not vu[1] and b"safe.directory" in vu[2], vu)
+poser(f"{T}/gitconfig", "[safe]\n\tdirectory = *\n", 0o644)
+vu = git_isole(PIEGE, f"export GIT_CONFIG_SYSTEM='{T}/gitconfig';")
+verifier("… même sur une machine qui déclare tous les dépôts sûrs", vu[0] == 128 and not vu[1], vu)
 vu = git_isole(f"{COFFRE}/OBSIA")
 verifier("OBSIA, à un autre compte lui aussi, se lit toujours", vu[0] == 0, vu)
 shutil.rmtree(f"{COFFRE}/PROJETS/piege")
