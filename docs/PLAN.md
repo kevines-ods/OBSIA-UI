@@ -2498,15 +2498,15 @@ Quand les `code/` seront à `obsia-code`, ce qu'il y pose partirait chez les aut
 
 - [x] Seul `OBSIA/` est déclaré sûr, même sur une machine qui les déclare tous sûrs ; un dépôt piégé d'un autre compte est refusé et
   n'exécute rien — `test_isolation`.
-- [x] Tout `.git` dans un `code/`, à toute profondeur, est invisible à tous sauf `obsia-code` —
-  `test_montage_du_coffre`, sous un vrai systemd.
+- [x] Tout `.git` dans un `code/`, à toute profondeur, est invisible à tous sauf `obsia-code`,
+  aux limites près ci-dessous — `test_montage_du_coffre`, sous un vrai systemd.
 - [x] L'adresse d'un dépôt se lit dans son fichier de réglages : la relecture d'une PR part
   toujours sans carte quand `code/` est à un autre compte — `test_relecture_pr`.
 - [ ] Sur la machine installée, après `installer.sh` : le contradicteur ne voit plus le `.git`
   d'un `code/`, et lit toujours celui d'OBSIA.
 
-*Limites* : un agent peut lui-même déclarer un dépôt sûr ; un `.git` posé après son départ
-n'est pas caché, git le refuse seulement ; de même un `.git` qui est un lien, ou sous un
+*Limites* : un agent peut lui-même déclarer un dépôt sûr ; un `.git` posé ou renommé après son
+départ, ou dans un dossier que le lanceur ne peut pas lire, n'est pas caché, git le refuse seulement ; de même un `.git` qui est un lien, ou sous un
 nom hors UTF-8. Un `code/` dont le `.git` est un fichier (sous-module) n'est plus reconnu
 pour une relecture sans carte : la carte revient.
 
