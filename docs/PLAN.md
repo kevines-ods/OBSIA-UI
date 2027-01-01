@@ -3087,3 +3087,15 @@ la retirer plutôt que de l'intégrer.
   *Relecture* : la conversation change de dossier (rattachée à un chantier), la vérification
   s'arrête au lieu de partir d'ailleurs ; `git status`, `diff` et `describe` sont refusés, ils
   peuvent réécrire l'index du dépôt.
+- 2027-01-02 · RG6, la CI : outil `surveiller_ci` (dépôt, PR, commit), second outil du serveur
+  « lancer-et-reveiller ». Il reprend la carte, « Arrêter », le plafond, l'état gardé et le
+  réveil des commandes longues ; seule la lecture de GitHub est neuve (`surveillance_ci`).
+  *Choix* : lecture par Actions, pas par « Checks », fermé à un jeton personnel fin ; pas de
+  carte d'accord, il ne fait que lire ; une CI n'est crue finie qu'après deux lectures
+  identiques à 20 s d'écart (un contrôle peut apparaître après les autres) ; « n'a pas
+  tourné » se reconnaît à « failure » sans étape ni machine, forme relevée sur 61 vrais refus ;
+  une conclusion inconnue est rouge, jamais verte ; aucun contrôle au bout de 10 min, l'agent
+  le sait. L'échéance se compte à l'heure du poste, pour survivre aussi à son redémarrage. Le
+  jeton est celui de la relecture des PR, `OBSIA_UI_GITHUB_JETON`, avec le droit « Actions »
+  en plus. *Limites* : une CI extérieure à GitHub Actions ne se voit pas ; le commit de fusion
+  n'est pas un commit de la PR, la CI de `main` se suit encore par `jusqu_au_succes`.

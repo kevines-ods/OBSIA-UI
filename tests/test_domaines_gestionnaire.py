@@ -238,7 +238,8 @@ try:
     # → 160 : l'interrupteur de l'orchestration (O4a, 2026-12-28).
     # → 163 : le modèle et le journal de l'orchestrateur (O4b, 2026-12-28).
     # → 164 : les deux accords d'une tâche planifiée proposée (2026-12-29).
-    verifier("les 193 méthodes du gestionnaire sont toutes réparties", len(tout) == 189, len(tout))
+    # → … 193 : l'outil `surveiller_ci` et le service de plusieurs outils (RG6, 2027-01-02).
+    verifier("les 193 méthodes du gestionnaire sont toutes réparties", len(tout) == 193, len(tout))
 
     # 3. L'assemblage : même ordre, une seule classe, tous les domaines.
     mixins = [c.__name__ for c in classe.__mro__ if c.__name__.endswith("Mixin")]
