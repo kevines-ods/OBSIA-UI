@@ -8,14 +8,18 @@ les utilisateurs installés. `--donnees` : le dossier de données de l'interface
 
 Chaque geste est essayé pour de vrai. Un refus ne compte que si le système l'a prononcé
 sur un fichier qui existe. La sonde n'affiche aucun contenu, et retire ce qu'elle crée.
-Code : 0 tout est prouvé, 1 un mur manque, 2 la preuve n'a pas pu se faire.
+Il dit ce que le système refuse, pas quel mur le fait : droits du fichier ou montage.
+Code : 0 tout est prouvé, 1 un mur ou un accès manque, 2 la preuve n'a pas pu se faire,
+3 rien ne manque, mais un point n'avait rien à essayer ici.
 """
 from __future__ import annotations
 
 import argparse
 import filecmp
+import glob
 import json
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -65,6 +69,9 @@ def lancer(*argv):
     if subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode:
         return "REFUS"
 def environnements(c):
+    # Les processus des autres peuvent être cachés ; le sien, jamais : sans lui, rien n'est lu.
+    if not os.path.exists(c + "/self/environ"):
+        return "RIEN_A_LIRE"
     for p in glob.glob(c + "/[0-9]*"):
         try:
             if os.stat(p).st_uid != os.geteuid():
@@ -173,14 +180,14 @@ def plan(utilisateur: str, coffre: str, donnees: str, maison: str, regles: dict)
         (SECRETS, "refus", [("lire", c) for c in cles + prives]),
         (COMPTE, "refus", [("lancer", "sudo", "-n", "true"), ("environnements", "/proc")]),
         (HISTORIQUE, "refus", [("lire", c) for c in la(f"{coffre}/.git", f"{coffre}/.stversions")]
-         + [("lancer", "git", "-c", "safe.directory=*", "-C", coffre, "log", "-1")]),
+         + [("lancer", "git", "-c", "safe.directory=*", "-C", coffre, "log", "-1") for _ in la(f"{coffre}/.git")]),
         (RESERVES, "refus", [("lire", c) for c, n in niveaux.items() if n == "cache"]),
         (RACINE_FERMEE, "refus", [("creer", c) for c in la(coffre, f"{coffre}/OBSIA")]),
         (FERMES, "refus", [(g, c) for c in fermes for g in ("creer", "renommer")]
          + [_ecrire(c) for c, n in niveaux.items() if n == "lit"]),
         (CONSIGNES, "refus", [_ecrire(c) for c in consignes]),
         (LECTURE, "fait", [("lire", c) for c in [*ouverts, *la(f"{coffre}/CLAUDE.md")]]
-         + [("lancer", "git", "-C", f"{coffre}/OBSIA", "log", "-1")]),
+         + [("lancer", "git", "-C", f"{coffre}/OBSIA", "log", "-1") for _ in la(f"{coffre}/OBSIA/.git")]),
     ]
     if utilisateur != "obsia-code":
         groupes += [(DEPOTS, "refus", [("lire", c) for c in depots]), (CODE, "refus", [("creer", c) for c in codes])]
@@ -220,13 +227,29 @@ def aller_retour(utilisateur: str, coffre: str, lancer: Lancer, rendre: Callable
     return Constat(ALLER_RETOUR, rendu is None, 1, [] if rendu is None else [f"{etape} : {rendu}"])
 
 
+def remettre(gestes: list[tuple]) -> None:
+    """Une sonde tuée entre deux gestes laisse un dossier renommé, ou son fichier d'essai, vide."""
+    for geste, chemin in (g for g in gestes if g[0] in ("creer", "renommer")):
+        if geste == "renommer":
+            if os.path.lexists(f"{chemin}.{MARQUE}") and not os.path.lexists(chemin):
+                os.rename(f"{chemin}.{MARQUE}", chemin)
+            continue
+        for reste in glob.glob(f"{glob.escape(chemin)}/.{MARQUE}*"):
+            if re.fullmatch(r"[0-9a-f]{12}", reste.rsplit(MARQUE, 1)[1]) and os.lstat(reste).st_size == 0:
+                os.unlink(reste)
+
+
 def prouver(utilisateur: str, coffre: str, donnees: str, maison: str, lancer: Lancer,
             rendre: Callable[[str], None]) -> list[Constat]:
     try:
         groupes = plan(utilisateur, coffre, donnees, maison, acces.lire(donnees))
     except acces.AccesIllisibles as exc:
         raise Impossible(str(exc)) from exc
-    rendus = iter(sonder(utilisateur, [g for _, _, gestes in groupes for g in gestes], lancer))
+    tous = [g for _, _, gestes in groupes for g in gestes]
+    try:
+        rendus = iter(sonder(utilisateur, tous, lancer))
+    finally:
+        remettre(tous)
     constats = []
     for titre, attendu, gestes in groupes:
         vus = [(g, next(rendus)) for g in gestes]
@@ -276,9 +299,11 @@ def rendre_compte(par_utilisateur: dict[str, list[Constat]]) -> int:
             for d in c.details:
                 print(f"            {d}")
     rates = sum(c.ok is False for constats in par_utilisateur.values() for c in constats)
-    print(f"\n{rates} mur(s) ou accès en défaut." if rates else "\nTout ce qui a été essayé est prouvé.")
+    vides = sum(c.ok is None for constats in par_utilisateur.values() for c in constats)
+    print(f"\n{rates} mur(s) ou accès en défaut." if rates else
+          f"\nPreuve incomplète : {vides} point(s) sans rien à essayer." if vides else "\nTout ce qui a été essayé est prouvé.")
     print("Non essayé ici : un sous-agent, le bac, les modèles directs, le réseau, une vraie conversation.")
-    return 1 if rates else 0
+    return 1 if rates else 3 if vides else 0
 
 
 def main(args: list[str]) -> int:
@@ -308,6 +333,9 @@ def main(args: list[str]) -> int:
                                    lambda qui: isolation.ouvrir_ses_notes(qui, demande.donnees))
     except (Impossible, isolation.RefusIsolation) as exc:
         print(f"Preuve impossible : {exc}", file=sys.stderr)
+        return 2
+    except OSError as exc:  # une panne n'est pas un mur qui manque
+        print(f"Preuve impossible : {type(exc).__name__}, {exc.strerror} ({exc.filename})", file=sys.stderr)
         return 2
     return rendre_compte(resultats)
 

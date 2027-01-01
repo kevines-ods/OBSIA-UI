@@ -347,9 +347,14 @@ class Lancement:
         print(f"isolation : l'agent {self.identifiant} ne s'est pas arrêté", file=sys.stderr)
 
 
-def _drapeaux(fichier: BinaryIO) -> int:
+#: Où naît ce que systemd reçoit ; SELinux lui refuse le dossier personnel.
+JOURNAUX = "/var/tmp/"
+
+
+def _pour_systemd(fichier: BinaryIO) -> bool:
     import fcntl  # absent de Windows, où ce module s'importe quand même
-    return fcntl.fcntl(fichier, fcntl.F_GETFL)
+    ajout = fcntl.fcntl(fichier, fcntl.F_GETFL) & (os.O_ACCMODE | os.O_APPEND) == os.O_WRONLY | os.O_APPEND
+    return ajout and os.readlink(f"/proc/self/fd/{fichier.fileno()}").startswith(JOURNAUX)
 
 
 def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donnees: str,
@@ -360,8 +365,8 @@ def lancer_commande(utilisateur: str, commande: str, dossier: str, dossier_donne
     tuée (mémoire, signal) : seul qui a demandé l'arrêt peut dire lequel des deux.
     Les deux naissent sous `/var/tmp`, ouverts en **ajout seul** : SELinux refuse les autres à
     systemd, qui y perd son bus. Plus aucune unité ne part alors sur la machine."""
-    if any(_drapeaux(f) & (os.O_ACCMODE | os.O_APPEND) != os.O_WRONLY | os.O_APPEND for f in (journal, resultat)):
-        raise RefusIsolation("Le journal d'une commande s'ouvre en ajout seul. La commande ne part pas.")
+    if not (_pour_systemd(journal) and _pour_systemd(resultat)):
+        raise RefusIsolation(f"Le journal d'une commande s'ouvre en ajout seul, sous {JOURNAUX}. La commande ne part pas.")
     try:
         regles = acces.lire(dossier_donnees)
     except acces.AccesIllisibles as exc:

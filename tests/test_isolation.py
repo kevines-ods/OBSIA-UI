@@ -161,6 +161,7 @@ def configurer(utilisateurs=(U,), coffre=COFFRE):
 configurer()
 isolation.LANCEUR, isolation.CONFIGURATION, isolation.RENCONTRE = f"{LIB}/lanceur", CONF, RENCONTRE
 isolation.APPEL = [SUDO, "-n", f"{LIB}/lanceur"]
+isolation.JOURNAUX = T
 os.environ.update({"PATH": f"{T}/faux{os.pathsep}{os.environ['PATH']}",
                    "CLAUDE_CODE_OAUTH_TOKEN": CELUI_DE_L_INTERFACE, "ANTHROPIC_API_KEY": CELUI_DE_L_INTERFACE,
                    isolation.nom_du_jeton_claude(U): JETON})

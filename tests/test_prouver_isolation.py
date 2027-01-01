@@ -133,9 +133,40 @@ try:
         dit = str(exc)
     verifier("des règles illisibles arrêtent la preuve", "acces.json" in dit, dit)
     poser(f"{DONNEES}/acces.json", json.dumps({"regles": REGLES}))
+    # Sans dépôt, `git log` échoue de lui-même : ni un refus, ni un accès qui manque.
+    for depot in (COFFRE, f"{COFFRE}/OBSIA"):
+        os.rename(f"{depot}/.git", f"{T}/depot-{os.path.basename(depot)}")
+    vu = juger("obsia-lecture", sans_mur)
+    verifier("coffre sans dépôt : l'historique n'est pas dit protégé", vu[prouver.HISTORIQUE].ok is None, vu)
+    verifier("… et OBSIA sans dépôt n'est pas un échec", vu[prouver.LECTURE].ok, vu)
+    for depot in (COFFRE, f"{COFFRE}/OBSIA"):
+        os.rename(f"{T}/depot-{os.path.basename(depot)}", f"{depot}/.git")
+    os.makedirs(f"{T}/proc-vide")
+    vu = prouver.sonder("obsia-lecture", [("environnements", f"{T}/proc-vide"), ("environnements", "/proc")], sans_mur)
+    verifier("aucun processus visible, pas même le sien : rien n'est prouvé", prouver.verdict("refus", vu[0]) is False, vu)
+    verifier("… les processus des autres comptes, eux, se refusent", prouver.verdict("refus", vu[1]), vu)
+
+    # Une sonde tuée au pire moment laisse un dossier renommé et un fichier : tout se remet.
+    taches = f"{COFFRE}/PROJETS/tâches-planifiées"
+
+    def tuee(utilisateur, commande):
+        os.rename(taches, f"{taches}.{prouver.MARQUE}")
+        poser(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}0123456789ab", "")
+        poser(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}note à garder", "à moi")
+        return "", "tuée"
+    try:
+        juger("obsia-lecture", tuee)
+        dit = ""
+    except prouver.Impossible as exc:
+        dit = str(exc)
+    verifier("une sonde tuée en route : le dossier renommé revient, son fichier d'essai part",
+             "tuée" in dit and os.path.isdir(taches) and not os.path.exists(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}0123456789ab"), dit)
+    verifier("… et rien d'autre n'est retiré", os.path.exists(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}note à garder"))
+    os.unlink(f"{COFFRE}/SAVOIRS/.{prouver.MARQUE}note à garder")
     with contextlib.redirect_stdout(io.StringIO()) as ecran:
         codes = [prouver.rendre_compte({"obsia-lecture": [prouver.Constat("a", ok, 1, ["détail"])]}) for ok in (True, False, None)]
-    verifier("le code de sortie suit : 0, 1, et 0 pour ce qui n'a rien à essayer", codes == [0, 1, 0], codes)
+        codes.append(prouver.rendre_compte({"obsia-lecture": [prouver.Constat("a", ok, 1, []) for ok in (None, False)]}))
+    verifier("le code de sortie suit : 0, 1, 3 pour une preuve incomplète ; un mur qui manque l'emporte", codes == [0, 1, 3, 1], codes)
     verifier("… et l'écran dit les trois", all(m in ecran.getvalue() for m in ("[OK", "[ÉCHEC]", "[RIEN")), ecran.getvalue())
 
     # Un journal que SELinux refuse à systemd lui coupe son bus : plus aucune unité ne part (arrivé
@@ -152,6 +183,7 @@ sys.stderr.write("dit")
     verifier("les journaux remis à systemd sont en ajout seul, et se relisent",
              json.loads(sortie) == [os.O_WRONLY | os.O_APPEND] * 2 and erreur == "dit", (sortie, erreur))
     os.unlink(f"{T}/recu")
+    prouver.isolation.JOURNAUX = T
     with tempfile.TemporaryFile(dir=T) as j, open(f"{T}/ajout", "ab") as r:
         for deux in ((j, r), (r, j)):
             try:
@@ -161,6 +193,14 @@ sys.stderr.write("dit")
                 dit = str(exc)
             verifier("… un autre est refusé avant d'atteindre le lanceur",
                      "ajout seul" in dit and not os.path.exists(f"{T}/recu"), dit)
+    prouver.isolation.JOURNAUX = "/var/tmp/"
+    with open(f"{T}/ajout", "ab") as j:
+        try:
+            prouver.isolation.lancer_commande("obsia-lecture", "true", COFFRE, DONNEES, j, j, "0" * 24).wait(10)
+            dit = ""
+        except prouver.isolation.RefusIsolation as exc:
+            dit = str(exc)
+    verifier("un journal hors de /var/tmp est refusé lui aussi", "/var/tmp" in dit and not os.path.exists(f"{T}/recu"), dit)
     prouver.isolation.APPEL = vrai_appel
 
     # Par la ligne de commande : ce qui empêche la preuve se dit, et rend 2.
@@ -183,6 +223,10 @@ sys.stderr.write("dit")
              vu[0] == 2 and "ouverture.py" in vu[1] and "depart.py" not in vu[1], vu)
     shutil.copy(f"{RACINE}/obsia_ui/ouverture.py", f"{T}/lib/ouverture.py")
     verifier("… les mêmes, elle continue", prouver.perimes() == [])
+    vrai_exiger, prouver.isolation.exiger = prouver.isolation.exiger, lambda *a: os.listdir(f"{T}/nulle-part")
+    vu = ligne_de_commande("--donnees", DONNEES)
+    verifier("une panne imprévue n'est pas un mur qui manque : code 2", vu[0] == 2 and "FileNotFoundError" in vu[1], vu)
+    prouver.isolation.exiger = vrai_exiger
 
     # ------------------------------------------- 2. derrière les vrais murs
     def systemd_manque():

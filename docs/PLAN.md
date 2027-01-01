@@ -2521,10 +2521,12 @@ machine, plusieurs ont été essayés à la main, sans preuve à rejouer.
 - [x] `deploiement/isolation/prouver.py` essaie chaque geste sous chaque utilisateur installé, par
   le lanceur installé, et dit lequel passe à tort — `test_prouver_isolation`.
 - [x] Il sait échouer : sans mur, chaque geste interdit est un échec ; chaque mur du lanceur
-  retiré, sous un vrai systemd, se voit et se nomme.
-- [x] Un fichier absent, une sonde muette ou une installation d'une autre version n'est pas une preuve.
+  retiré, sous un vrai systemd, se voit et se nomme. Sur la machine, les droits d'un fichier peuvent
+  refuser avant le mur : il y prouve le refus, pas son auteur.
+- [x] Un fichier absent, une sonde muette ou une installation d'une autre version n'est pas une preuve ;
+  un point sans rien à essayer rend 3. Au passage du 2027-01-01, aucun point n'était vide.
 - [x] Aucun contenu affiché, et le coffre ressort intact.
-- [x] Le journal remis à systemd est en ajout seul, sinon la commande ne part pas. Au premier essai
+- [x] Le journal remis à systemd est en ajout seul, sous `/var/tmp`, sinon la commande ne part pas. Au premier essai
   réel, ouvert aussi en lecture, il a été refusé par SELinux, et systemd y a perdu son bus : plus
   aucune unité ne partait. `kill -USR1 1`, en root, l'y reconnecte (`systemd(1)`).
 - [x] Sur la machine installée, le 2027-01-01 : il passe pour `obsia-lecture` et `obsia-notes`. Il couvre alors, dans

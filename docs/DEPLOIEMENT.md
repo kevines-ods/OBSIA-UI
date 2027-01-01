@@ -256,7 +256,9 @@ l'interface et **sans `sudo`** :
 Une sonde part sous chaque utilisateur installé, par le lanceur, et essaie pour de vrai : lire
 les clés, l'historique et les notes réservées, écrire dans ce qui est fermé, puis ce qui doit
 marcher. Elle n'affiche aucun contenu et retire ce qu'elle crée. Code 0 : tout est prouvé ;
-1 : un mur manque, et la ligne le nomme ; 2 : la preuve n'a pas pu se faire. Elle n'essaie ni
+1 : un mur ou un accès manque, et la ligne le nomme ; 2 : la preuve n'a pas pu se faire ; 3 : rien
+ne manque, mais un point n'avait rien à essayer ici. Elle prouve le refus, pas lequel des droits du
+fichier ou du montage le prononce. Elle n'essaie ni
 les sous-agents, ni le bac, ni les modèles directs, ni le réseau.
 
 **Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.
