@@ -360,11 +360,11 @@ for script in ("installer.sh", "retirer.sh"):
              and "\ncd /\n" in texte, en_root)
 
 # Les vrais scripts, leurs chemins ramenés sous T, les commandes de root en doublures.
-def script_root(nom, *args, coupe=None):
+def script_root(nom, *args, coupe=None, dire="$*"):
     with open(f"{RACINE}/deploiement/isolation/{nom}", encoding="utf-8") as f:
         texte = f.read()
     if coupe:
-        texte = texte[:texte.index(coupe)] + 'echo "$*"\n'
+        texte = texte[:texte.index(coupe)] + f'echo "{dire}"\n'
     texte = re.sub(r"(?<![\w.$}])/(etc|usr/local|opt|run|home)/", rf"{T}/root/\1/", texte)
     poser(f"{T}/root/{nom}", texte)
     return subprocess.run(["bash", f"{T}/root/{nom}", *args], capture_output=True, text=True, timeout=20,
@@ -380,6 +380,16 @@ poser(f"{T}/root/bin/userdel", f"#!/bin/bash\necho \"$*\" >> {T}/root/supprimes\
 poser(f"{T}/root/etc/obsia-ui/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": [U]}), 0o644)
 r = script_root("installer.sh", COFFRE, "obsia-code", coupe="for outil in")
 verifier("ajouter un utilisateur garde ceux déjà installés", r.stdout.split() == ["obsia-code", U], r)
+# L'adresse ouverte se garde d'un passage à l'autre, se change, se referme.
+poser(f"{T}/root/etc/obsia-ui/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": [U], "joindre": ["192.168.7.9"]}), 0o644)
+with open(f"{RACINE}/deploiement/isolation/installer.sh", encoding="utf-8") as f:
+    assert "for outil in" in f.read()
+for args, attendu in (((), '["192.168.7.9"]'), (("--joindre", "192.168.7.8, fd00::8"), '["192.168.7.8", "fd00::8"]'), (("--joindre", "aucune"), "[]")):
+    r = script_root("installer.sh", *args, COFFRE, U, coupe="for outil in", dire="$JOINDRE")
+    verifier(f"--joindre {args[1:] or 'absent'} : {attendu}", r.stdout.strip() == attendu, r)
+for faux in ("nas.local", "192.168.0.0/16", ""):
+    r = script_root("installer.sh", "--joindre", faux, COFFRE, U, coupe="for outil in")
+    verifier(f"--joindre {faux!r} est refusé avant tout geste", r.returncode == 1 and "--joindre attend" in r.stderr, r)
 # Les droits du coffre se relèvent avant toute installation ; l'échec n'a rien changé.
 poser(f"{T}/root/bin/getent", f"#!/bin/bash\necho 'x:x:1:1::{T}/maison-x:/bin/bash'\n")
 poser(f"{T}/root/bin/sudo", '#!/bin/bash\nshift 3\nexec "$@"\n')
@@ -416,12 +426,32 @@ verifier("l'unité part durcie",
           "--property=RestrictRealtime=yes", "--property=SystemCallArchitectures=native",
           "--property=SystemCallFilter=@system-service @mount", "--property=SystemCallErrorNumber=EPERM",
           "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK"} <= set(unite), unite)
+filtre = {a.split("=", 2)[1]: a.split("=", 2)[2].split() for a in unite if "=IPAddress" in a}
+verifier("le réseau privé est fermé, la boucle locale ouverte", {"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
+         "169.254.0.0/16", "fc00::/7", "fe80::/10"} <= set(filtre["IPAddressDeny"]) and filtre["IPAddressAllow"][:2] == ["127.0.0.0/8", "::1"], filtre)
+verifier("… et le relais de Tailscale caché", '--property=InaccessiblePaths="-/run/tailscale"' in unite, unite)
+# Les adresses de la machine, celles d'une fausse commande `ip`.
+with open(f"{RACINE}/deploiement/isolation/lanceur", encoding="utf-8") as f:
+    texte = f.read()
+poser(f"{T}/faux-ip", "#!/bin/bash\necho '" + json.dumps([{"ifname": "lo", "addr_info": [{"local": "127.0.0.1", "prefixlen": 8}]}, {"addr_info": [
+    {"local": "192.168.7.4", "prefixlen": 24}, {"local": "2001:db8:1::4", "prefixlen": 64}]}, {"addr_info": [{}]}]) + "'\n")
+def reseau(utilisateur, ip, joindre=()):
+    code = texte.replace("main(sys.argv[1:])", "").replace("/usr/sbin/ip", ip) + f"\nprint(json.dumps(reseau({utilisateur!r}, {list(joindre)!r})))\n"
+    return subprocess.run([sys.executable, "-I", "-"], input=code, capture_output=True, text=True, timeout=20)
+r = reseau("obsia-notes", f"{T}/faux-ip", ["192.168.7.9"])
+permis, refuses = (x.split("=", 2)[2].split() for x in json.loads(r.stdout)[:2])
+verifier("le réseau raccordé se ferme, même public ; la machine et l'adresse ouverte restent",
+         "2001:db8:1::/64" in refuses and {"2001:db8:1::4", "192.168.7.4", "192.168.7.9"} <= set(permis)
+         and not any("/" in a for a in permis[1:]), r)
+verifier("obsia-admin garde le réseau privé", json.loads(reseau("obsia-admin", f"{T}/absent").stdout) == [])
+r = reseau("obsia-notes", f"{T}/absent")
+verifier("adresses illisibles : aucun départ, et la raison se dit", r.returncode == 64 and "adresses de la machine" in r.stderr, r)
 verifier("… sans les deux réglages qui empêchent le bac de démarrer",
          not [a for a in unite if "ProtectHostname" in a or "ProtectKernelLogs" in a], unite)
 
 # Ce que l'agent voit du coffre ; tenu par un vrai systemd dans test_montage_du_coffre.
 def montages(argv):
-    return {tuple(a.removeprefix("--property=").split("=", 1)) for a in argv if "Paths=" in a}
+    return {tuple(a.removeprefix("--property=").split("=", 1)) for a in argv if "Paths=" in a and "/run/tailscale" not in a}
 
 
 os.mkdir(f"{COFFRE}/.git")

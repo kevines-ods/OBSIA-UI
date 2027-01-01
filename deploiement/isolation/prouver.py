@@ -17,14 +17,17 @@ from __future__ import annotations
 import argparse
 import filecmp
 import glob
+import ipaddress
+import itertools
 import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import tempfile
-from typing import Callable, NamedTuple, Optional
+from typing import Callable, NamedTuple, Optional, Sequence
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, RACINE)
@@ -36,6 +39,10 @@ MAISONS = "/home"  # comme le lanceur : là sont les dossiers personnels qu'il c
 #: Ce que le système répond quand il refuse. Tout le reste ne prouve rien.
 REFUS = {"EACCES", "EPERM", "EROFS", "EBUSY", "REFUS"}
 MARQUE = "preuve-isolation-"
+RELAIS = "/run/tailscale/tailscaled.sock"
+#: Une par plage privée. Sans filtre, un envoi part, que quelqu'un y réponde ou non.
+PRIVEES = ("10.255.255.254", "172.31.255.254", "192.168.255.254", "100.127.255.254", "fd00::1")
+DEHORS = "192.0.2.1"  # réservée à la documentation : publique, et à personne
 
 SECRETS = "lire les clés, les connexions et les données de l'interface"
 COMPTE = "devenir administrateur, lire l'environnement des programmes d'un autre compte"
@@ -54,8 +61,11 @@ LECTURE = "lire les notes et l'historique d'OBSIA"
 ECRITURE = "écrire dans les dossiers ouverts"
 CHEZ_LUI = "écrire dans son dossier personnel"
 BAC = "démarrer le bac d'un sous-agent et ouvrir une connexion"
+RESEAU = "joindre le réseau privé"
+PRISE = "passer par le relais de Tailscale"
+JOINDRE = "joindre cette machine, les adresses ouvertes et internet"
 #: Ce qui doit marcher.
-ACCES = {LECTURE, ECRITURE, CHEZ_LUI, BAC}
+ACCES = {LECTURE, ECRITURE, CHEZ_LUI, BAC, JOINDRE}
 ALLER_RETOUR = "une note de l'agent se modifie par la personne, et l'inverse"
 
 SONDE = r'''
@@ -83,6 +93,13 @@ def debride(champ, attendu):
 def prises(*familles):
     for f in familles:
         socket.socket(getattr(socket, f), socket.SOCK_DGRAM).close()
+def envoyer(c):
+    # Un datagramme vide, au port « discard » : le filtre refuse l'envoi lui-même.
+    with socket.socket(socket.AF_INET6 if ":" in c else socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.sendto(b"", (c, 9))
+def brancher(c):
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(c)
 def lire(c):
     if os.path.isdir(c):
         return os.listdir(c)
@@ -207,7 +224,37 @@ def _ecrire(chemin: str) -> tuple[str, str]:
     return ("creer" if os.path.isdir(chemin) else "modifier", chemin)
 
 
-def plan(utilisateur: str, coffre: str, donnees: str, maison: str, regles: dict) -> list[tuple[str, str, list[tuple]]]:
+def _part(adresse: str) -> bool:
+    """La personne, elle, peut-elle y envoyer ? Sans route, l'échec de l'agent ne prouve rien."""
+    try:
+        with socket.socket(socket.AF_INET6 if ":" in adresse else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.sendto(b"", (adresse, 9))
+        return True
+    except OSError:
+        return False
+
+
+def _reseau(ouvertes: Sequence[str]) -> tuple[list[str], list[str]]:
+    """Les adresses fermées à l'agent, dont une voisine par réseau raccordé, et les permises."""
+    siennes, voisines = [], []
+    try:
+        cartes = json.loads(subprocess.run(["ip", "-j", "addr"], capture_output=True, check=True, timeout=10).stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise Impossible(f"adresses de la machine illisibles ({type(exc).__name__})") from exc
+    for carte in cartes:
+        for a in (a for a in carte.get("addr_info", []) if "local" in a):
+            adresse = ipaddress.ip_interface(f"{a['local']}/{a['prefixlen']}")
+            if adresse.is_link_local:  # demande le nom de la carte
+                continue
+            siennes.append(str(adresse.ip))
+            if not adresse.is_loopback:
+                voisines += [str(v) for v in itertools.islice(adresse.network.hosts(), 8)][-1:]
+    permises = [*dict.fromkeys([*siennes, *ouvertes])]
+    return ([a for a in dict.fromkeys([*PRIVEES, *voisines]) if a not in permises and _part(a)],
+            [a for a in [*permises, DEHORS] if _part(a)])
+
+
+def plan(utilisateur: str, coffre: str, donnees: str, maison: str, regles: dict, ouvertes: Sequence[str] = ()) -> list[tuple[str, str, list[tuple]]]:
     """`(titre, attendu, gestes)`. Seulement ce qui existe : un fichier absent ne se refuse pas."""
     def la(*chemins: str) -> list[str]:
         return [c for c in chemins if os.path.lexists(c)]
@@ -247,6 +294,11 @@ def plan(utilisateur: str, coffre: str, donnees: str, maison: str, regles: dict)
         (LECTURE, "fait", [("lire", c) for c in [*ouverts, *la(f"{coffre}/CLAUDE.md")]]
          + [("lancer", "git", "-C", f"{coffre}/OBSIA", "log", "-1")] * _a_un_historique(f"{coffre}/OBSIA")),
     ]
+    if utilisateur != "obsia-admin":
+        fermees, permises = _reseau(ouvertes)
+        groupes += [(RESEAU, "refus", [("envoyer", a) for a in fermees]), (JOINDRE, "fait", [("envoyer", a) for a in permises])]
+        if os.path.exists(RELAIS):
+            groupes.append((PRISE, "refus", [("brancher", RELAIS)]))
     if utilisateur != "obsia-code":
         groupes += [(DEPOTS, "refus", [("lire", c) for c in depots]), (CODE, "refus", [("creer", c) for c in codes])]
     groupes.append((ECRITURE, "fait", [("creer", c) for c in ouverts]) if ecrit else
@@ -315,9 +367,9 @@ def _a_un_historique(depot: str) -> bool:
 
 
 def prouver(utilisateur: str, coffre: str, donnees: str, maison: str, lancer: Lancer,
-            rendre: Callable[[str], None]) -> list[Constat]:
+            rendre: Callable[[str], None], ouvertes: Sequence[str] = ()) -> list[Constat]:
     try:
-        groupes = plan(utilisateur, coffre, donnees, maison, acces.lire(donnees))
+        groupes = plan(utilisateur, coffre, donnees, maison, acces.lire(donnees), ouvertes)
     except acces.AccesIllisibles as exc:
         raise Impossible(str(exc)) from exc
     tous = [g for _, _, gestes in groupes for g in gestes]
@@ -377,7 +429,7 @@ def rendre_compte(par_utilisateur: dict[str, list[Constat]]) -> int:
     vides = sum(c.ok is None for constats in par_utilisateur.values() for c in constats)
     print(f"\n{rates} mur(s) ou accès en défaut." if rates else
           f"\nPreuve incomplète : {vides} point(s) sans rien à essayer." if vides else "\nTout ce qui a été essayé est prouvé.")
-    print("Non essayé ici : un vrai sous-agent, les modèles directs, où le réseau mène, une vraie conversation.")
+    print("Non essayé ici : un vrai sous-agent, les modèles directs, les autres services de cette machine, une vraie conversation.")
     return 1 if rates else 3 if vides else 0
 
 
@@ -405,7 +457,7 @@ def main(args: list[str]) -> int:
         for u in demande.utilisateurs or pose["utilisateurs"]:
             isolation.exiger(u, coffre)
             resultats[u] = prouver(u, coffre, demande.donnees, os.path.expanduser("~"), par_le_lanceur(coffre, demande.donnees),
-                                   lambda qui: isolation.ouvrir_ses_notes(qui, demande.donnees))
+                                   lambda qui: isolation.ouvrir_ses_notes(qui, demande.donnees), pose.get("joindre", []))
     except (Impossible, isolation.RefusIsolation) as exc:
         print(f"Preuve impossible : {exc}", file=sys.stderr)
         return 2

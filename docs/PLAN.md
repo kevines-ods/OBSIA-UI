@@ -2561,6 +2561,23 @@ sans capacité. *Limite* : le filtre laisse `mount` et les espaces de noms, dont
 
 *Hors périmètre* : le réseau de chaque compte (tranche suivante).
 
+## Tranche « le réseau privé fermé, compte par compte » (2027-01-01)
+
+Origine : hors du bac, un agent isolé joignait le réseau local et le tailnet, hyperviseur et NAS
+compris. La prise locale de Tailscale, ouverte à tous, y menait aussi.
+
+- [ ] Plages privées et réseaux raccordés fermés, même publics ; la machine, l'adresse ouverte et internet
+  restent. Chaque partie retirée, un vrai systemd le montre — `test_prouver_isolation` (CI).
+- [x] La prise de Tailscale est cachée — `test_prouver_isolation`.
+- [x] `obsia-admin` garde le réseau privé ; adresses de la machine illisibles, aucun départ, et la
+  raison se dit — `test_isolation`.
+- [x] `installer.sh --joindre` ouvre des adresses, les garde, les referme, et refuse un nom ou une plage
+  avant tout geste — `test_isolation`.
+- [ ] Sur la machine installée : `prouver.py` passe, puis une recherche web et un commit par un agent isolé.
+
+*Limites* : par adresse, pas par port ; un service de la machine qui relaie vers le réseau privé reste
+un passage. *Hors périmètre* : le bac, dont le réseau passe par la liste du relais.
+
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 
 Origine : le registre des tâches est fermé en écriture aux agents isolés, car une commande
