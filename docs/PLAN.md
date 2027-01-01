@@ -2455,7 +2455,7 @@ données de l'interface ; le lanceur la juge et la tient.
 - [x] Une règle ne rouvre aucun mur ; mal formée ou sans son dossier, personne ne part et
   la raison s'affiche.
 - [x] Renommer un dossier réservé, ou son parent, pour y poser un leurre est refusé.
-- [ ] Sur la machine installée : le contradicteur ne lit plus les notes réservées.
+- [x] Sur la machine installée : le contradicteur ne lit plus les notes réservées (`prouver.py`, 2027-01-01).
 
 *Hors périmètre* : les écrans, et ce que l'interface lit pour les modèles directs.
 
@@ -2486,7 +2486,8 @@ Origine : un fichier écrit à part puis renommé, ou déplacé, garde des droit
   un commit — `test_isolation`, `test_commiter`.
 - [x] Aucun lien suivi, aucun mur ouvert ; un fichier réservé (mode 600) le reste.
 - [x] Le lanceur ne l'accepte que sur le coffre, pour un utilisateur qui y écrit.
-- [ ] Sur la machine installée : une note de l'agent se modifie depuis Obsidian, et l'inverse.
+- [x] Sur la machine installée : une note de l'agent se modifie par la personne, et l'inverse, par les
+  gestes d'Obsidian et de Syncthing : écrire à part, puis renommer (`prouver.py`, 2027-01-01).
 
 *Hors périmètre* : marquer un message traité, la carte des tâches planifiées.
 
@@ -2502,8 +2503,8 @@ Quand les `code/` seront à `obsia-code`, ce qu'il y pose partirait chez les aut
   aux limites près ci-dessous — `test_montage_du_coffre`, sous un vrai systemd.
 - [x] L'adresse d'un dépôt se lit dans son fichier de réglages : la relecture d'une PR part
   toujours sans carte quand `code/` est à un autre compte — `test_relecture_pr`.
-- [ ] Sur la machine installée, après `installer.sh` : le contradicteur ne voit plus le `.git`
-  d'un `code/`, et lit toujours celui d'OBSIA.
+- [x] Sur la machine installée, après `installer.sh` : le contradicteur ne voit plus le `.git`
+  d'un `code/`, et lit toujours celui d'OBSIA (`prouver.py`, 2027-01-01).
 
 *Limites* : un agent peut lui-même déclarer un dépôt sûr ; un `.git` posé ou renommé après son
 départ, ou dans un dossier que le lanceur ne peut pas lire, n'est pas caché, git le refuse seulement ; de même un `.git` qui est un lien, ou sous un
@@ -2526,7 +2527,7 @@ machine, plusieurs ont été essayés à la main, sans preuve à rejouer.
 - [x] Le journal remis à systemd est en ajout seul, sinon la commande ne part pas. Au premier essai
   réel, ouvert aussi en lecture, il a été refusé par SELinux, et systemd y a perdu son bus : plus
   aucune unité ne partait. `kill -USR1 1`, en root, l'y reconnecte (`systemd(1)`).
-- [ ] Sur la machine installée : il passe pour `obsia-lecture` et `obsia-notes`. Il couvre alors, dans
+- [x] Sur la machine installée, le 2027-01-01 : il passe pour `obsia-lecture` et `obsia-notes`. Il couvre alors, dans
   les tranches ci-dessus, l'historique, les notes réservées, l'écriture refusée, le `.git` d'un
   `code/`, et la note modifiée par les deux comptes.
 
