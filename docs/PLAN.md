@@ -2512,6 +2512,24 @@ pour une relecture sans carte : la carte revient.
 
 *Hors périmètre* : les worktrees d'`obsia-code`, son jeton GitHub, le changement de propriétaire.
 
+## Tranche « prouver les murs sur la machine installée » (2027-01-01)
+
+Origine : les murs sont éprouvés en CI, sur des doublures ou un coffre d'épreuve. Sur la
+machine, plusieurs ont été essayés à la main, sans preuve à rejouer.
+
+- [x] `deploiement/isolation/prouver.py` essaie chaque geste sous chaque utilisateur installé, par
+  le lanceur installé, et dit lequel passe à tort — `test_prouver_isolation`.
+- [x] Il sait échouer : sans mur, chaque geste interdit est un échec ; chaque mur du lanceur
+  retiré, sous un vrai systemd, se voit et se nomme.
+- [x] Un fichier absent, une sonde muette ou une installation d'une autre version n'est pas une preuve.
+- [x] Aucun contenu affiché, et le coffre ressort intact.
+- [ ] Sur la machine installée : il passe pour `obsia-lecture` et `obsia-notes`. Il couvre alors, dans
+  les tranches ci-dessus, l'historique, les notes réservées, l'écriture refusée, le `.git` d'un
+  `code/`, et la note modifiée par les deux comptes.
+
+*Hors périmètre* : les sous-agents, le bac, les modèles directs, le réseau et la liste des
+processus (durcissement à venir).
+
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 
 Origine : le registre des tâches est fermé en écriture aux agents isolés, car une commande
