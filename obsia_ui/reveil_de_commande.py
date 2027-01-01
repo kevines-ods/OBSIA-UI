@@ -59,7 +59,7 @@ REPETEE = ("La vérification est lancée et se répète chaque minute. Finis ton
            "elle réussira. Ne tiens pas le succès pour acquis d'ici là.")
 REPETER_REFUSE = "« jusqu_au_succes » attend true ou false. Rien n'est lancé."
 JAMAIS_REUSSIE = "la vérification n'a pas réussi dans le délai prévu"
-AGENT_CHANGE = "la conversation a changé d'agent depuis"
+AGENT_CHANGE = "la conversation a changé d'agent ou de dossier depuis"
 DROITS_CHANGES = "les droits de la conversation ont changé : cette vérification demanderait maintenant un accord, ou serait refusée"
 A_VALIDER = ("Une carte demande l'accord de la personne ; la commande partira à son clic. Finis ton "
              "tour maintenant : tu seras réveillé à la fin de la commande, ou si elle est refusée.")

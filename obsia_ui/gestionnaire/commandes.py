@@ -149,9 +149,10 @@ class CommandesMixin:
     def _droit_perdu(self, session, tour, texte: str, carte: dict) -> str:
         """Pourquoi l'essai suivant ne part pas ; vide s'il peut. Un clic vaut pour tous les
         essais, un accord d'office seulement tant qu'il se redonnerait."""
-        if [session.agent, session.fournisseur] != carte["pour"]:
+        demande, dossier = self._demande_longue(session, texte, carte.get("explication"))
+        if [session.agent, session.fournisseur] != carte["pour"] or dossier != carte["dossier"]:
             return reveil.AGENT_CHANGE
-        statut = self._juger_demande(session, tour, self._demande_longue(session, texte, carte.get("explication"))[0])[1]
+        statut = self._juger_demande(session, tour, demande)[1]
         return reveil.DROITS_CHANGES if statut == "hors_zone" or statut == "en_attente" and not carte["par_clic"] else ""
 
     def _conclure_commande_longue(self, session, tour, entree: dict, carte: dict, depart: float,

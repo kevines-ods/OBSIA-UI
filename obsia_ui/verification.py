@@ -13,7 +13,7 @@ from . import actions_importantes, lecture_distante
 
 REFUS = ("Refusé : une vérification répétée ne peut que lire, et je ne reconnais pas celle-ci comme une simple lecture. "
          "Permis : test, grep, cat, pgrep, systemctl is-active, docker inspect, curl en GET, gh (pr, run, issue, release, "
-         "repo : view, list, checks ; api en GET), git (log, status, ls-remote…), une lecture par ssh, enchaînés par |, && "
+         "repo : view, list, checks ; api en GET), git (log, merge-base, ls-remote…), une lecture par ssh, enchaînés par |, && "
          "ou ||, avec « ! » ou « timeout N » devant. Ni script, ni variable, ni $(…), ni écriture. Exemple : "
          "gh pr view 12 --json state -q .state | grep -qx MERGED. Rien n'est lancé.")
 
@@ -33,7 +33,8 @@ _GH_OPTIONS = {**dict.fromkeys(("--comments", "--exit-status", "--log", "--log-f
                                 "--attempt", "--event", "--status", "--author", "--label", "--search"), True)}
 _GH_API = {"--paginate": False, "--slurp": False, "-i": False, "--include": False,
            "-q": True, "--jq": True, "-t": True, "--template": True, "-H": True, "--header": True}
-_GIT = {"status", "log", "diff", "show", "rev-parse", "rev-list", "merge-base", "ls-remote", "ls-files", "cat-file", "describe"}
+#: Ni `status`, ni `diff`, ni `describe` : ils peuvent réécrire l'index du dépôt.
+_GIT = {"log", "show", "rev-parse", "rev-list", "merge-base", "ls-remote", "ls-files", "cat-file"}
 #: Écrire un fichier ou lancer un programme, abréviations comprises.
 _GIT_AGIT = ("--ou", "--ext", "--exe", "--up", "-O")
 

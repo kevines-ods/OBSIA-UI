@@ -39,6 +39,9 @@ AGISSENT = r"""touch /tmp/x
 rm -f /tmp/x
 echo a > /tmp/x
 echo a >> /tmp/x
+cat /tmp/x > /tmp/y
+grep -q a f > g
+cat `rm x`
 python3 essai.py
 make test
 ./verifie.sh
@@ -91,6 +94,9 @@ gh api graphql -f query=x
 gh auth token
 gh
 git fetch
+git status
+git diff --quiet
+git describe --dirty
 git push
 git commit -m a
 git branch x

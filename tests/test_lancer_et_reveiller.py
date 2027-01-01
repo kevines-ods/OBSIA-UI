@@ -498,6 +498,21 @@ for geste, changer in {"le niveau baisse": lambda s: magasin.regler_niveau(s, "c
     changer(s)
     verifier(f"{geste} entre deux essais : elle s'arrête, l'agent sait pourquoi", reveille(s) and cartes(s)[0]["statut"] == "arretee"
              and "conversation" in cartes(s)[0]["raison"] and len(essais(texte)) == 1, (cartes(s), essais(texte)))
+garde = harnais.preparer
+harnais.preparer = lambda contexte, texte, durable: harnais.CommandePreparee([], {"PATH": "/usr/bin:/bin"}, texte, lambda: None)
+os.makedirs(f"{COFFRE}/PROJETS/essai/carnets")
+with open(f"{COFFRE}/PROJETS/essai/carnets/c.md", "w", encoding="utf-8") as f:
+    f.write("---\nstatut: en cours\n---\n")
+s, tour = ouvrir(fournisseur="openai_compat")
+veiller(s, "test -f dossier")
+magasin.terminer_tour(s, tour)
+attendre(lambda: essais("test -f dossier"))
+s.chantier = "PROJETS/essai/carnets/c.md"
+ici = harnais.dossier_de_travail(COFFRE, s.chantier)
+verifier("le dossier change entre deux essais : rien ne part d'ailleurs, l'agent sait pourquoi", ici != cartes(s)[0]["dossier"]
+         and reveille(s) and cartes(s)[0]["statut"] == "arretee" and "dossier" in cartes(s)[0]["raison"]
+         and len(essais("test -f dossier")) == 1, (ici, cartes(s), essais("test -f dossier")))
+harnais.preparer = garde
 longues.lancer = lancer_vrai
 reveil.PAS_VERIFICATION = gardes[0]
 

@@ -3013,3 +3013,6 @@ la retirer plutôt que de l'intégrer.
   essais, l'état gardé désigne le dernier : un redémarrage reprend de là, sauf celui du poste.
   *Limites* : une faute de frappe se répète jusqu'à l'échéance ; aucun essai pendant une
   coupure de l'interface ; l'agent isolé n'est éprouvé que par doublure.
+  *Relecture* : la conversation change de dossier (rattachée à un chantier), la vérification
+  s'arrête au lieu de partir d'ailleurs ; `git status`, `diff` et `describe` sont refusés, ils
+  peuvent réécrire l'index du dépôt.

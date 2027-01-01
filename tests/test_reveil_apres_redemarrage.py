@@ -458,7 +458,7 @@ verifier("arrêt demandé juste avant la coupure : elle ne reprend pas", attendr
 v = veiller("muette")
 gardees.taire(DONNEES, v)
 time.sleep(1.5)
-verifier("un essai de plus n'efface pas le silence demandé par la personne", all(e["muette"] for e in gardees.lire_tout(DONNEES)))
+verifier("un essai de plus n'efface pas le silence demandé par la personne", [e["muette"] for e in gardees.lire_tout(DONNEES)] == [True])
 tuer()
 demarrer()
 poser("muette")
