@@ -4,13 +4,14 @@ qu'un agent appelle, le clic de la personne, la vie de la commande, puis le rév
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 import threading
 import time
 
 from .. import (client_mcp, commandes_gardees, commandes_longues, harnais, isolation, memoire, ntfy,
-               relais as module_relais, reveil_de_commande as reveil)
+               relais as module_relais, reveil_de_commande as reveil, verification)
 from . import commun
 
 #: Ce qu'une commande d'agent en ligne de commande reçoit : de quoi joindre la session de
@@ -36,16 +37,16 @@ class CommandesMixin:
         echeance = reveil.lire_echeance(arguments.get("echeance_heures"))
         if echeance is None:
             return reveil.ECHEANCE_REFUSEE, True
+        repetee = arguments.get("jusqu_au_succes", False)
+        if not isinstance(repetee, bool):
+            return reveil.REPETER_REFUSE, True
+        if repetee and not verification.sans_effet(texte):
+            return verification.REFUS, True
         tour = next((t for t in reversed(session.tours)
                      if not t.termine and t.agent in ("", session.agent)), None)
         if tour is None:
             return "Aucun tour en cours dans cette conversation : rien n'est lancé.", True
-        direct = memoire.est_direct(session.fournisseur)
-        dossier = (harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier)
-                   if direct else self.deps.config.chemin_coffre)
-        demande = harnais.demande_de_commande(texte, arguments.get("explication"), dossier)
-        if direct:
-            demande["harnais"] = True
+        demande, dossier = self._demande_longue(session, texte, arguments.get("explication"))
         permission, statut, a_ouvrir = self._juger_demande(session, tour, demande)
         if statut == "hors_zone":
             return harnais._refus(demande, False, "la commande"), True
@@ -59,6 +60,8 @@ class CommandesMixin:
                  "dossier": dossier, "posee_le": time.time(), "echeance_heures": echeance,
                  **{k: permission.get(k) for k in ("commande", "commande_longueur", "explication", "motif",
                                                    "consequences", "niveau")}}
+        if repetee:  # à qui et comment l'accord s'est donné : relu avant chaque essai
+            carte |= {"jusqu_au_succes": True, "pour": [session.agent, session.fournisseur], "par_clic": statut == "en_attente"}
         if statut != "en_attente":
             self.deps.commandes_longues.decider(session.id, entree["id"], True)
         try:
@@ -68,8 +71,16 @@ class CommandesMixin:
         except BaseException:
             self.deps.commandes_longues.fermer(entree)
             raise
-        return (f"{reveil.A_VALIDER if statut == 'en_attente' else reveil.LANCEE} Si elle n'a pas fini, elle sera arrêtée "
+        lancee = reveil.REPETEE if repetee else reveil.LANCEE
+        return (f"{reveil.A_VALIDER if statut == 'en_attente' else lancee} Si elle n'a pas fini, elle sera arrêtée "
                 f"au bout de {reveil.duree_en_clair(echeance)}."), False
+
+    def _demande_longue(self, session, texte: str, explication) -> tuple[dict, str]:
+        """La demande telle que le juge la lit, et le dossier d'où elle part."""
+        direct = memoire.est_direct(session.fournisseur)
+        dossier = (harnais.dossier_de_travail(self.deps.config.chemin_coffre, session.chantier)
+                   if direct else self.deps.config.chemin_coffre)
+        return harnais.demande_de_commande(texte, explication, dossier) | ({"harnais": True} if direct else {}), dossier
 
     def _derouler_commande_longue(self, session, tour, entree: dict, carte: dict, a_ouvrir: dict) -> None:
         """La vie d'une commande, dans son fil : accord, départ, fin, réveil."""
@@ -84,7 +95,10 @@ class CommandesMixin:
             nonlocal carte
             publier(carte := {**carte, "statut": "en_cours", "lancee_le": quand,
                               "echeance_le": quand + carte["echeance_heures"] * 3600})
-            return self._mener_commande_longue(session, tour, entree, carte, self._signal_de(session, tour, entree, carte, depart))
+            limite = time.monotonic() + carte["echeance_heures"] * 3600
+            if carte.get("jusqu_au_succes"):
+                return self._repeter(session, tour, entree, carte, limite)
+            return self._mener_commande_longue(session, tour, entree, carte, limite, self._signal_de(session, tour, entree, carte, depart))
 
         try:
             if clic:
@@ -109,6 +123,37 @@ class CommandesMixin:
         finally:
             self.deps.commandes_longues.fermer(entree)
         self._conclure_commande_longue(session, tour, entree, {**carte, **issue, "finie_le": time.time()}, depart)
+
+    # ------------------------------------------------ RG5 : « vérifie jusqu'à »
+    def _repeter(self, session, tour, entree: dict, carte: dict, limite: float, issue: dict | None = None) -> dict:
+        """Un essai par minute, jamais deux à la fois, jusqu'au premier code 0. `issue` : celle
+        de l'essai retrouvé après un redémarrage."""
+        suivant = 0.0
+        while True:
+            if issue is not None:
+                echoue = issue["statut"] == "interrompue" or issue["statut"] == "echeance" \
+                    or issue["statut"] == "finie" and issue["code"] != 0
+                if not echoue:
+                    return issue
+                while time.monotonic() < min(suivant, limite) and not entree["arret"]:
+                    time.sleep(0.2)
+                if entree["arret"]:
+                    return {**issue, "statut": "arretee", "raison": entree["arret"]}
+                if time.monotonic() >= limite:
+                    return {**issue, "statut": "echeance", "raison": reveil.JAMAIS_REUSSIE}
+                if raison := self._droit_perdu(session, tour, entree["texte"], carte):
+                    return {**issue, "statut": "arretee", "raison": raison}
+            suivant = time.monotonic() + reveil.PAS_VERIFICATION
+            issue = self._mener_commande_longue(session, tour, entree, carte, limite, essai_max=reveil.ESSAI_MAX)
+
+    def _droit_perdu(self, session, tour, texte: str, carte: dict) -> str:
+        """Pourquoi l'essai suivant ne part pas ; vide s'il peut. Un clic vaut pour tous les
+        essais, un accord d'office seulement tant qu'il se redonnerait."""
+        demande, dossier = self._demande_longue(session, texte, carte.get("explication"))
+        if [session.agent, session.fournisseur] != carte["pour"] or dossier != carte["dossier"]:
+            return reveil.AGENT_CHANGE
+        statut = self._juger_demande(session, tour, demande)[1]
+        return reveil.DROITS_CHANGES if statut == "hors_zone" or statut == "en_attente" and not carte["par_clic"] else ""
 
     def _conclure_commande_longue(self, session, tour, entree: dict, carte: dict, depart: float,
                                   muette: bool = False) -> None:
@@ -211,6 +256,9 @@ class CommandesMixin:
         commande.limite = min(garde["limite"], maintenant + reveil.ECHEANCE_MAX * 3600)
         commande.derniere_sortie = maintenant - commandes_longues.silence_avant_reprise(commande)
         commande.signalee = bool(recus)
+        if carte.get("jusqu_au_succes"):  # cet essai-là seul ; la répétition tient l'échéance
+            commande.limite, commande.signalee = min(commande.limite, maintenant + reveil.ESSAI_MAX), True
+            entree["arret"] = garde["arret"]
         self.deps.commandes_longues.attacher(entree, commande)
         finie = bool(carte.get("finie_le"))
         try:
@@ -230,11 +278,16 @@ class CommandesMixin:
             if not finie:
                 if garde["arret"]:  # demandé avant la coupure : l'ordre n'est peut-être pas parti
                     commandes_longues.arreter(entree["commande"], garde["arret"])
-                issue = commandes_longues.attendre(entree["commande"], commandes_longues.PAS_REPRISE,
-                                                   self._signal_de(session, tour, entree, carte, depart, garde["muette"]))
-                if issue["etat"] == "interrompue" and garde["poste"] != commandes_gardees.demarrage_du_poste():
-                    issue["raison"] = reveil.POSTE_REDEMARRE
-                carte = {**carte, "statut": issue.pop("etat"), **issue, "finie_le": time.time()}
+                repetee = carte.get("jusqu_au_succes")
+                issue = commandes_longues.attendre(entree["commande"], commandes_longues.PAS_REPRISE, *(
+                    () if repetee else (self._signal_de(session, tour, entree, carte, depart, garde["muette"]),)))
+                issue = {"statut": issue.pop("etat"), **issue}
+                poste_redemarre = garde["poste"] != commandes_gardees.demarrage_du_poste()
+                if poste_redemarre and (issue["statut"] == "interrompue" or repetee and issue["code"] != 0):
+                    issue |= {"statut": "interrompue", "raison": reveil.POSTE_REDEMARRE}
+                elif repetee:
+                    issue = self._repeter(session, tour, entree, carte, garde["limite"], issue)
+                carte = {**carte, **issue, "finie_le": time.time()}
         except Exception as exc:  # noqa: BLE001 — une carte ne reste jamais « en cours » pour rien
             carte = {**carte, "statut": "interrompue", "raison": f"{reveil.SANS_SUIVI} ({type(exc).__name__})",
                      "finie_le": time.time()}
@@ -243,15 +296,21 @@ class CommandesMixin:
             self.deps.commandes_longues.fermer(entree)
         self._conclure_commande_longue(session, tour, entree, carte, depart, garde["muette"])
 
-    def _mener_commande_longue(self, session, tour, entree: dict, carte: dict, signaler) -> dict:
-        """Lance derrière les murs de cet agent, attend la fin, rend l'issue."""
+    def _mener_commande_longue(self, session, tour, entree: dict, carte: dict, limite: float,
+                               signaler=lambda _: None, essai_max: float = math.inf) -> dict:
+        """Lance derrière les murs de cet agent, attend la fin, rend l'issue. Un essai de plus
+        (`entree` porte le précédent) garde l'état déjà écrit : la personne a pu y toucher."""
         texte, donnees = entree["texte"], self.deps.config.dossier_donnees
         identifiant = isolation._identifiant(donnees)
-        limite = time.monotonic() + carte["echeance_heures"] * 3600
+        precedente = entree["commande"]
 
         def garder(**etat) -> None:
             # Avant le départ : coupée entre les deux, l'interface chercherait une unité absente,
             # jamais l'inverse, une commande que personne ne connaît.
+            if precedente is not None:
+                commandes_gardees.marquer(donnees, carte["id"], identifiant=identifiant, **etat)
+                commandes_longues.oublier(precedente)
+                return
             commandes_gardees.garder(donnees, carte=carte["id"], session=session.id, tour=tour.id,
                                      identifiant=identifiant, texte=texte, limite=limite, **etat)
 
@@ -279,7 +338,7 @@ class CommandesMixin:
                 garder(isolee=bool(utilisateur))
                 commande = commandes_longues.lancer(texte, carte["dossier"], donnees, {**env, "TERM": "dumb"},
                                                     utilisateur=utilisateur, identifiant=identifiant)
-            commande.limite = limite
+            commande.limite = min(limite, time.monotonic() + essai_max)
             if raison := self.deps.commandes_longues.attacher(entree, commande):
                 commandes_longues.arreter(commande, raison)
             issue = commandes_longues.attendre(commande, signaler=signaler)

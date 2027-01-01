@@ -10,7 +10,8 @@ un modèle.
   4. « Arrêter », l'effacement d'une conversation, le redémarrage ;
   5. les trois régimes : agent en ligne de commande, modèle direct, agent isolé ;
   6. le journal est une donnée ; le plafond des réveils tient ;
-  7. le silence prévient une fois, l'échéance arrête, trois commandes au plus (RG4).
+  7. le silence prévient une fois, l'échéance arrête, trois commandes au plus (RG4) ;
+  8. « vérifie jusqu'à » : une lecture se répète jusqu'au succès (RG5).
 
 Usage : python3 tests/test_lancer_et_reveiller.py
 """
@@ -225,7 +226,7 @@ for geste in ("suppression", "reinitialisation"):
     time.sleep(0.4)
     poster(f"/sessions/{s.id}/{geste}", {})
     verifier(f"{geste} : la commande s'arrête, personne n'est réveillé",
-             attendre(lambda: not deps.commandes_longues._vivantes) and not reveils(s) and not os.listdir(longues.DOSSIER))
+             attendre(lambda: not deps.commandes_longues._vivantes and not os.listdir(longues.DOSSIER)) and not reveils(s))
 s, tour = ouvrir("confiance")
 confier(s, "sleep 60")
 relue = module_session.Session.depuis_dict(json.loads(json.dumps(s.vers_dict())))
@@ -364,6 +365,156 @@ verifier("trois commandes muettes : leurs avis ne mangent pas le réveil de fin 
          [n for n in (4, 5, 6) if any(f"code {n}" in t.instruction for t in reveils(s))] == [4, 5, 6]
          and sum(bool(t.reveil.get("silence")) for t in reveils(s)) == 3, [c.get("reveil") for c in cartes(s)])
 longues.SILENCE = garde
+
+# ---------------------------------------------------------------- 8. vérifier jusqu'au succès
+gardes = reveil.PAS_VERIFICATION, reveil.ESSAI_MAX
+reveil.PAS_VERIFICATION = 0.5
+lances, lancer_vrai = [], longues.lancer
+
+
+def lancer_note(commande, *a, **k):
+    lances.append((time.monotonic(), commande))
+    return lancer_vrai(commande, *a, **k)
+
+
+longues.lancer = lancer_note
+essais = lambda texte: [t for t, c in lances if c == texte]  # noqa: E731
+
+
+def poser(nom):
+    with open(f"{T}/{nom}", "w", encoding="utf-8") as f:
+        f.write("pret\n")
+
+
+def veiller(s, commande, **autres):
+    return confier(s, commande, "attendre le fichier", jusqu_au_succes=True, **autres)
+
+
+s, tour = ouvrir()
+for commande in (f"touch {T}/effet", "make test", f"test -f {T}/a || rm {T}/b"):
+    texte, erreur = veiller(s, commande)
+    verifier(f"une vérification à effet est refusée, sans carte : {commande.replace(T, '')}",
+             erreur and "lire" in texte and not cartes(s), texte)
+verifier("« jusqu_au_succes » n'est pas un texte", confier(s, "true", jusqu_au_succes="oui")[1] and not cartes(s))
+texte, erreur = veiller(s, f"grep pret {T}/tiers")
+verifier("acceptée, elle dit qu'elle se répète et de finir le tour", not erreur and "minute" in texte and "Finis ton tour" in texte, texte)
+magasin.terminer_tour(s, tour)
+attendre(lambda: len(essais(f"grep pret {T}/tiers")) == 2)
+time.sleep(0.4)  # le deuxième essai a lu
+verifier("deux échecs ne réveillent personne, la carte reste en cours", not reveils(s) and cartes(s)[0]["statut"] == "en_cours", cartes(s))
+poser("tiers")
+verifier("le succès réveille une fois, avec la sortie du dernier essai", reveille(s) and time.sleep(1.2) is None and len(reveils(s)) == 1
+         and "succès (code 0)" in reveils(s)[0].instruction and "\npret\n" in reveils(s)[0].instruction, [t.instruction for t in reveils(s)])
+verifier("… au troisième essai, et plus aucun après", len(essais(f"grep pret {T}/tiers")) == 3, lances)
+verifier("… et rien ne reste", attendre(lambda: not os.listdir(longues.DOSSIER)), os.listdir(longues.DOSSIER))
+s, tour = ouvrir()
+veiller(s, f"test -f {T}/tiers")
+magasin.terminer_tour(s, tour)
+verifier("un succès au premier essai réveille tout de suite, une fois", reveille(s) and len(essais(f"test -f {T}/tiers")) == 1)
+
+s, tour = ouvrir("confiance")
+veiller(s, f"test -f {T}/clic")
+magasin.terminer_tour(s, tour)
+carte = cartes(s)[0]
+time.sleep(0.3)
+verifier("une carte due se pose, rien ne part avant", carte["statut"] == "a_valider" and carte["jusqu_au_succes"] is True
+         and not essais(f"test -f {T}/clic"), carte)
+poster(f"/sessions/{s.id}/commande-longue/{carte['id']}", {"accorde": True})
+attendre(lambda: len(essais(f"test -f {T}/clic")) == 3)
+verifier("… une seule fois : les essais suivants partent sans un clic de plus",
+         len(cartes(s)) == 1 and cartes(s)[0]["statut"] == "en_cours" and not reveils(s), cartes(s))
+poser("clic")
+verifier("… jusqu'au succès", reveille(s) and "succès (code 0)" in reveils(s)[0].instruction)
+
+s, tour = ouvrir()
+longue = f"sleep 1.2; test -f {T}/longue"
+veiller(s, longue)
+magasin.terminer_tour(s, tour)
+attendre(lambda: len(essais(longue)) == 3)
+ecarts = [b - a for a, b in zip(essais(longue), essais(longue)[1:])]
+verifier("un essai plus long que le pas ne se chevauche pas", len(ecarts) == 2 and min(ecarts) >= 1.2, ecarts)
+poser("longue")
+reveille(s)
+
+reveil.ESSAI_MAX = 1.0
+s, tour = ouvrir()
+bloquee = f"test -f {T}/bloquee || sleep 60"
+veiller(s, bloquee)
+magasin.terminer_tour(s, tour)
+attendre(lambda: len(essais(bloquee)) == 2, 15)
+verifier("un essai qui ne rend pas la main est arrêté et compte pour un échec", len(essais(bloquee)) == 2 and not reveils(s))
+poser("bloquee")
+verifier("… le suivant peut réussir", reveille(s) and "succès (code 0)" in reveils(s)[0].instruction, cartes(s))
+reveil.ESSAI_MAX = gardes[1]
+
+s, tour = ouvrir()
+veiller(s, f"cat {T}/jamais", echeance_heures=1.8 / 3600)
+magasin.terminer_tour(s, tour)
+verifier("à l'échéance, un seul réveil, qui dit l'échec et montre le dernier essai", reveille(s) and cartes(s)[0]["statut"] == "echeance"
+         and "échéance" in reveils(s)[0].instruction and "réussi" in reveils(s)[0].instruction
+         and "jamais: " in reveils(s)[0].instruction, (cartes(s), [t.instruction for t in reveils(s)]))
+s, tour = ouvrir()
+veiller(s, "sleep 60", echeance_heures=1.2 / 3600)
+magasin.terminer_tour(s, tour)
+verifier("… même si l'échéance tombe pendant un essai", reveille(s) and cartes(s)[0]["statut"] == "echeance", cartes(s))
+
+reveil.PAS_VERIFICATION = 3.0
+s, tour = ouvrir()
+veiller(s, f"test -f {T}/rythme")
+magasin.terminer_tour(s, tour)
+attendre(lambda: len(essais(f"test -f {T}/rythme")) == 2)
+departs = essais(f"test -f {T}/rythme")
+verifier("d'un départ d'essai au suivant, le pas entier", 3.0 <= departs[-1] - departs[0] < 4.5, departs)
+poser("rythme")
+reveille(s)
+
+reveil.PAS_VERIFICATION = 30.0
+s, tour = ouvrir()
+veiller(s, f"cat {T}/arret")
+magasin.terminer_tour(s, tour)
+attendre(lambda: essais(f"cat {T}/arret"))
+time.sleep(0.6)
+verifier("« Arrêter » entre deux essais n'attend pas le suivant", poster(f"/sessions/{s.id}/commande-longue/{cartes(s)[0]['id']}/arret", {})[0] == 200
+         and attendre(lambda: reveils(s), 3) and cartes(s)[0]["statut"] == "arretee"
+         and "arrêtée par la personne" in reveils(s)[0].instruction
+         and "arret: " in reveils(s)[0].instruction, cartes(s))
+s, tour = ouvrir()
+veiller(s, f"test -f {T}/efface")
+magasin.terminer_tour(s, tour)
+attendre(lambda: essais(f"test -f {T}/efface"))
+time.sleep(0.6)
+poster(f"/sessions/{s.id}/suppression", {})
+verifier("effacer la conversation entre deux essais l'arrête, sans réveil ni reste",
+         attendre(lambda: not deps.commandes_longues._vivantes and not os.listdir(longues.DOSSIER), 3) and not reveils(s))
+
+reveil.PAS_VERIFICATION = 1.0
+for geste, changer in {"le niveau baisse": lambda s: magasin.regler_niveau(s, "confiance"),
+                       "l'agent change": lambda s: setattr(s, "agent", "visionnaire")}.items():
+    s, tour = ouvrir()
+    texte = f"test -f {T}/{geste.split()[-1]}"
+    veiller(s, texte)
+    magasin.terminer_tour(s, tour)
+    attendre(lambda: essais(texte))
+    changer(s)
+    verifier(f"{geste} entre deux essais : elle s'arrête, l'agent sait pourquoi", reveille(s) and cartes(s)[0]["statut"] == "arretee"
+             and "conversation" in cartes(s)[0]["raison"] and len(essais(texte)) == 1, (cartes(s), essais(texte)))
+garde = harnais.preparer
+harnais.preparer = lambda contexte, texte, durable: harnais.CommandePreparee([], {"PATH": "/usr/bin:/bin"}, texte, lambda: None)
+os.makedirs(f"{COFFRE}/PROJETS/essai/carnets")
+with open(f"{COFFRE}/PROJETS/essai/carnets/c.md", "w", encoding="utf-8") as f:
+    f.write("---\nstatut: en cours\n---\n")
+s, tour = ouvrir(fournisseur="openai_compat")
+veiller(s, "test -f dossier")
+magasin.terminer_tour(s, tour)
+attendre(lambda: essais("test -f dossier"))
+s.chantier = "PROJETS/essai/carnets/c.md"
+ici = harnais.dossier_de_travail(COFFRE, s.chantier)
+verifier("le dossier change entre deux essais : rien ne part d'ailleurs, l'agent sait pourquoi", ici != cartes(s)[0]["dossier"]
+         and reveille(s) and cartes(s)[0]["statut"] == "arretee" and "dossier" in cartes(s)[0]["raison"]
+         and len(essais("test -f dossier")) == 1, (ici, cartes(s), essais("test -f dossier")))
+harnais.preparer = garde
+longues.lancer = lancer_vrai
+reveil.PAS_VERIFICATION = gardes[0]
 
 os.environ.clear()
 os.environ.update(avant)

@@ -28,7 +28,7 @@ SCENARIO_RELECTURE = "relecture d'une PR"
 ATTENDUS_RELECTURE = 6
 #: Réveil général (US-138) : de même pour la carte d'une commande longue.
 SCENARIO_COMMANDE = "commande longue"
-ATTENDUS_COMMANDE = 12
+ATTENDUS_COMMANDE = 13
 ATTENDUS = [
     "une carte en file dit son rang",
     "et elle nomme la tâche qui attend",

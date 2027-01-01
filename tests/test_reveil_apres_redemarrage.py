@@ -9,7 +9,8 @@ Doublures : `systemd-run`, `systemctl`, et le tour de réveil, noté sans appele
   3. « Arrêter » et l'effacement après le retour ;
   4. un état illisible, une autre interface, une unité sans état ;
   5. l'échéance et le silence (RG4) courent pendant la coupure ;
-  6. le réseau du bac : la socket recréée se retrouve au même endroit.
+  6. une vérification répétée (RG5) reprend, sauf arrêt, échéance ou poste redémarré ;
+  7. le réseau du bac : la socket recréée se retrouve au même endroit.
 
 Usage : python3 tests/test_reveil_apres_redemarrage.py
 """
@@ -93,6 +94,19 @@ def terminee_ou_morte(commande):
 longues.terminee = terminee_ou_morte
 
 
+def ou_morte(etape):
+    """De même entre deux essais d'une vérification, et avant de conclure."""
+    def suite(self, session, tour, entree, *a, **k):
+        while id(entree) in MORTES:
+            time.sleep(3600)
+        return etape(self, session, tour, entree, *a, **k)
+    return suite
+
+
+for nom in ("_mener_commande_longue", "_conclure_commande_longue"):
+    setattr(Gestionnaire, nom, ou_morte(getattr(Gestionnaire, nom)))
+
+
 def demarrer():
     global srv
     with contextlib.redirect_stderr(io.StringIO()) as dit:
@@ -108,7 +122,7 @@ def tuer():
     muet = lambda *a, **k: None  # noqa: E731
     deps.magasin._sauvegarder = deps.magasin._publier = muet
     for e in vivantes:
-        MORTES.add(id(e["commande"]))
+        MORTES.update((id(e), id(e["commande"])))
         TENUES.append(e)
         if e["commande"] is not None and e["commande"].processus is not None:
             e["commande"].processus.send_signal(signal.SIGTERM)
@@ -399,7 +413,75 @@ gardees.marquer = marquer
 verifier("une reprise qui échoue ne garde pas de place", not srv.dependances.commandes_longues._vivantes)
 verifier("… et sa commande s'arrête", attendre(lambda: not etats()), etats())
 
-# ------------------------------------------------- 6. le réseau du bac
+# ------------------------------------------------- 6. une vérification répétée (RG5)
+pas, reveil.PAS_VERIFICATION = reveil.PAS_VERIFICATION, 1.0
+
+
+def veiller(nom, avant="", **autres):
+    return confier(f"{avant}cat {T}/{nom}", jusqu_au_succes=True, **autres)
+
+
+def poser(nom):
+    with open(f"{T}/{nom}", "w", encoding="utf-8") as f:
+        f.write("pret\n")
+
+
+for nom, avant_, attente in (("entre-deux", "", 0.5), ("en-vol", "sleep 1; ", 0)):
+    v = veiller(nom, avant_)
+    time.sleep(attente)
+    tuer()
+    time.sleep(1.2)
+    demarrer()
+    verifier(f"coupée ({nom}), la vérification reprend : toujours en cours, personne n'est réveillé",
+             time.sleep(1.5) is None and carte(v)["statut"] == "en_cours" and not reveils(v), carte(v))
+    poser(nom)
+    verifier("… et le succès réveille, une fois", attendre(lambda: reveils(v)) and time.sleep(1.3) is None
+             and len(reveils(v)) == 1 and "succès (code 0)" in reveils(v)[0].instruction, [t.instruction for t in reveils(v)])
+    verifier("… sans rien laisser", attendre(lambda: not reste()), reste())
+v = veiller("tue")
+tuer()
+for e in gardees.lire_tout(DONNEES):  # l'essai suivant était écrit, son unité pas encore née
+    gardees.marquer(DONNEES, e["carte"], identifiant=isolation._identifiant(DONNEES))
+demarrer()
+poser("tue")
+verifier("coupée au départ d'un essai : le suivant part", attendre(lambda: reveils(v)) and "succès (code 0)" in reveils(v)[0].instruction, carte(v))
+v = veiller("echue", echeance_heures=1.5 / 3600)
+tuer()
+time.sleep(1.6)
+demarrer()
+verifier("échéance passée pendant la coupure : dite, sans essai de plus", attendre(lambda: reveils(v)) and carte(v)["statut"] == "echeance", carte(v))
+v = veiller("tue-stop")
+gardees.marquer(DONNEES, carte(v)["id"], arret="arrêtée par la personne")
+tuer()
+demarrer()
+verifier("arrêt demandé juste avant la coupure : elle ne reprend pas", attendre(lambda: reveils(v)) and carte(v)["statut"] == "arretee", carte(v))
+v = veiller("muette")
+gardees.taire(DONNEES, v)
+time.sleep(1.5)
+verifier("un essai de plus n'efface pas le silence demandé par la personne", [e["muette"] for e in gardees.lire_tout(DONNEES)] == [True])
+tuer()
+demarrer()
+poser("muette")
+verifier("… et le retour non plus", attendre(lambda: carte(v).get("reveil")) and not reveils(v), carte(v))
+v = veiller("poste")
+time.sleep(0.4)
+tuer()
+garde, gardees.demarrage_du_poste = gardees.demarrage_du_poste, lambda: "un-autre-demarrage"
+lancees = len(os.listdir(UNITES))
+demarrer()
+verifier("poste redémarré : interrompue, même entre deux essais, et rien n'est relancé", attendre(lambda: reveils(v)) and time.sleep(1.2) is None
+         and carte(v)["statut"] == "interrompue" and "le poste a redémarré" in reveils(v)[0].instruction
+         and len(os.listdir(UNITES)) == lancees, carte(v))
+gardees.demarrage_du_poste = garde
+v = veiller("droits")
+time.sleep(0.4)
+tuer()
+demarrer()
+srv.dependances.magasin.regler_niveau(srv.dependances.magasin.obtenir(v), "confiance")
+verifier("droits resserrés après le retour : elle s'arrête", attendre(lambda: reveils(v)) and carte(v)["statut"] == "arretee", carte(v))
+reveil.PAS_VERIFICATION = pas
+
+# ------------------------------------------------- 7. le réseau du bac
 principal = f"{T}/obsia-bac/essai/relais.sock"
 os.makedirs(os.path.dirname(principal))
 
@@ -470,6 +552,18 @@ if shutil.which("bwrap") and subprocess.run(["bwrap", "--ro-bind", "/", "/", "--
     verifier("après le retour, le bac joint le relais neuf, qui juge encore l'hôte", attendre(lambda: reveils(direct), 15)
              and "HTTP/1.1 403" in reveils(direct)[0].instruction, (carte(direct), [t.instruction for t in reveils(direct)]))
     verifier("… et la prise s'efface à la fin", attendre(lambda: not [d for d, *_ in os.walk(T) if "/longue-" in d]))
+
+    # Une vérification : chaque essai reprend sa place au relais neuf et la rend.
+    pas, reveil.PAS_VERIFICATION = reveil.PAS_VERIFICATION, 1.0
+    direct = confier("grep -c . EN-VRAC/direct", fournisseur="openai_compat", jusqu_au_succes=True)
+    tuer()
+    demarrer()
+    verifier("une vérification dans le bac reprend après le retour", time.sleep(2.5) is None and carte(direct)["statut"] == "en_cours", carte(direct))
+    with open(f"{COFFRE}/EN-VRAC/direct", "w", encoding="utf-8") as f:
+        f.write("a\nb\n")
+    verifier("… réussit, et ne laisse aucune prise", attendre(lambda: reveils(direct), 15) and "\n2\n" in reveils(direct)[0].instruction
+             and attendre(lambda: not [d for d, *_ in os.walk(T) if "/longue-" in d]), (carte(direct), [t.instruction for t in reveils(direct)]))
+    reveil.PAS_VERIFICATION = pas
 
     # Accès distant : après le retour, une nouvelle session ssh trouve l'agent et la machine.
     cle = f"{T}/id_essai"
