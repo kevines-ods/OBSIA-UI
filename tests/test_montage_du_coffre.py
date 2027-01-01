@@ -12,7 +12,8 @@ place de l'agent et essaie chaque geste.
   7. hors du coffre, il n'écrit que chez lui et dans son dossier de travail, ne voit ni les
      autres dossiers personnels ni les processus des autres, et le bac démarre encore.
 
-Le coffre d'épreuve est sous `/home`, que l'unité cache : c'est aussi le cas qui est éprouvé.
+Le coffre d'épreuve naît dans le dossier personnel : sous `/home`, que l'unité cache, c'est aussi
+ce cas qui est éprouvé. Ailleurs, la suite le dit.
 
 Par le gestionnaire de l'utilisateur ; par celui du système si `OBSIA_EPREUVE_SUDO=1`
 (la CI). Sans systemd, la suite est sautée, sauf si `OBSIA_EXIGER_SYSTEMD=1`.
@@ -228,6 +229,10 @@ AILLEURS = {"lire le dossier d'un autre compte": f"cat '{T}/foyers/personne/.ssh
 VOISINS = {"voir le processus d'un autre compte": "test -e /proc/1"} if PAR_SUDO else {}
 BAC = {"démarrer le bac": "bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net true",
        "ouvrir une prise réseau": "python3 -c 'import socket; [socket.socket(f, 2).close() for f in (1, 2, 10, 16)]'"} if shutil.which("bwrap") else {}
+for absent, dit in ((not VOISINS, "les processus des autres comptes (gestionnaire de l'utilisateur)"), (not BAC, "le bac (bwrap absent)"),
+                    (not os.path.realpath(T).startswith("/home/"), "un coffre sous /home")):
+    if absent:
+        print(f"Sauté : {dit}")
 rates = {n: r.stderr for n, g in (CHEZ_LUI | TRAVAIL | AILLEURS | VOISINS | BAC).items()
          if (r := subprocess.run(["/bin/sh", "-c", g], capture_output=True)).returncode}
 verifier("témoin : hors de l'unité, chacun de ces gestes réussit", not rates, rates)

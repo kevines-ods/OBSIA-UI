@@ -42,6 +42,7 @@ os.makedirs(BASE, exist_ok=True)
 T = tempfile.mkdtemp(prefix="obsia-preuve-", dir=BASE)
 COFFRE, MAISON = f"{T}/mon coffre", f"{T}/foyers/personne"
 DONNEES = f"{MAISON}/donnees"
+prouver.MAISONS = f"{T}/foyers"
 
 
 def poser(chemin, texte="x\n", mode=0o644):
@@ -128,6 +129,13 @@ try:
     dedans = {titre: g for titre, _, g in prouver.plan("obsia-lecture", f"{MAISON}/notes", DONNEES, MAISON, {})}
     verifier("coffre sous le dossier personnel : lui seul se voit, l'agent y passe", ("voir", MAISON) not in dedans[prouver.FOYERS]
              and ("voir", f"{T}/foyers/obsia-notes") in dedans[prouver.FOYERS], dedans[prouver.FOYERS])
+    os.makedirs(f"{T}/ailleurs/service/.ssh")
+    os.makedirs(f"{T}/ailleurs/voisin")
+    os.symlink(f"{T}/nulle-part", f"{T}/ailleurs/service/.ssh/id_casse")
+    loin = {titre: g for titre, _, g in prouver.plan("obsia-lecture", COFFRE, DONNEES, f"{T}/ailleurs/service", {})}
+    verifier("interface au dossier personnel hors de /home : ceux de /home s'essaient, pas ses voisins",
+             loin[prouver.FOYERS] == [("voir", f"{T}/foyers/{n}") for n in ("obsia-notes", "personne")], loin[prouver.FOYERS])
+    verifier("une clé qui n'est qu'un lien cassé ne passe pas pour cachée", loin[prouver.SECRETS] == [("lire", DONNEES)], loin[prouver.SECRETS])
     verifier("une erreur inattendue non plus", prouver.verdict("refus", "EIO") is False)
     verifier("un vrai refus l'est", all(prouver.verdict("refus", e) for e in ("EACCES", "EPERM", "EROFS", "EBUSY")))
     poser(f"{DONNEES}/acces.json", json.dumps({"regles": {}}))

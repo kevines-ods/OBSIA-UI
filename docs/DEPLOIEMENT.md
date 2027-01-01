@@ -284,7 +284,7 @@ les appels au noyau sont filtrés. Un coffre placé sous `/home` lui est remont�
 conséquences : un outil rangé dans le dossier personnel de quelqu'un ne lui sert pas (le mettre dans
 `/opt` ou `/usr/local`), un programme 32 bits ne démarre pas, et `ps` ne montre que les siens.
 Si plus aucun agent isolé ne part après `installer.sh`, vider `OBSIA_UI_ISOLATION` rend la main
-le temps de lire `journalctl -u 'obsia-agent-*'`.
+le temps de lire `sudo journalctl -u 'obsia-agent-*'`.
 
 **Une note reste modifiable par les deux comptes.** Pour un utilisateur qui écrit,
 `installer.sh` ajoute ses droits aux dossiers ouverts du coffre, hors des murs, et garde

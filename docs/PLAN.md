@@ -2542,7 +2542,9 @@ Origine : hors du coffre, seuls les droits Unix bornaient un agent isolé. Il vo
 de tous, et tout ce que la machine laisse lisible à chacun.
 
 - [x] Système en lecture seule, autres dossiers personnels cachés, aucune capacité, appels au noyau
-  filtrés ; chaque réglage retiré se voit — `test_montage_du_coffre`, `test_prouver_isolation`.
+  filtrés. Système, dossiers personnels, capacités et processus : chacun retiré, un vrai systemd le
+  montre — `test_montage_du_coffre`, `test_prouver_isolation`. Matériel, familles de prises, filtre
+  d'appels, personnalité, temps réel, architecture : seule leur présence est vérifiée — `test_isolation`.
 - [x] L'agent écrit encore dans son dossier personnel, un sous-agent dans son dossier de travail, et le bac
   démarre — `test_montage_du_coffre`.
 - [x] Un coffre sous `/home` reste visible, avec les mêmes murs — `test_montage_du_coffre`.

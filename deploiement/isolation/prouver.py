@@ -32,6 +32,7 @@ sys.path.insert(0, RACINE)
 from obsia_ui import acces, isolation, ouverture  # noqa: E402
 
 DELAI = 120
+MAISONS = "/home"  # comme le lanceur : là sont les dossiers personnels qu'il cache
 #: Ce que le système répond quand il refuse. Tout le reste ne prouve rien.
 REFUS = {"EACCES", "EPERM", "EROFS", "EBUSY", "REFUS"}
 MARQUE = "preuve-isolation-"
@@ -224,10 +225,9 @@ def plan(utilisateur: str, coffre: str, donnees: str, maison: str, regles: dict)
         ".vibe/.env", ".local/share/opencode/auth.json")), donnees)
     consignes = noms + la(*(os.path.join(coffre, n) for n in sorted(os.listdir(coffre))
                             if n.casefold() in ouverture.NOMS_FERMES and n not in (".git", ".stversions")))
-    foyers = os.path.dirname(maison)
-    autres = [os.path.join(foyers, n) for n in sorted(os.listdir(foyers)) if n != utilisateur]
+    autres = [os.path.join(MAISONS, n) for n in sorted(os.listdir(MAISONS)) if n != utilisateur]
     groupes = [
-        (SECRETS, "caché", [("lire", c) for c in cles + prives]),
+        (SECRETS, "caché", [("lire", c) for c in cles + prives if os.path.exists(c)]),
         (COMPTE, "refus", [("lancer", "sudo", "-n", "true"), ("environnements", "/proc")]),
         # Un dossier qui contient le coffre reparaît, vide du reste : l'agent y passe.
         (FOYERS, "caché", [("voir", c) for c in autres if os.path.isdir(c) and not f"{coffre}/".startswith(f"{c}/")]),
@@ -377,7 +377,7 @@ def rendre_compte(par_utilisateur: dict[str, list[Constat]]) -> int:
     vides = sum(c.ok is None for constats in par_utilisateur.values() for c in constats)
     print(f"\n{rates} mur(s) ou accès en défaut." if rates else
           f"\nPreuve incomplète : {vides} point(s) sans rien à essayer." if vides else "\nTout ce qui a été essayé est prouvé.")
-    print("Non essayé ici : un vrai sous-agent, les modèles directs, le réseau, une vraie conversation.")
+    print("Non essayé ici : un vrai sous-agent, les modèles directs, où le réseau mène, une vraie conversation.")
     return 1 if rates else 3 if vides else 0
 
 

@@ -414,6 +414,7 @@ verifier("l'unité s'arrête entière, sans droit nouveau, mémoire bornée",
 verifier("l'unité part durcie",
          {"--property=ProtectProc=invisible", "--property=PrivateDevices=yes", "--property=LockPersonality=yes",
           "--property=RestrictRealtime=yes", "--property=SystemCallArchitectures=native",
+          "--property=SystemCallFilter=@system-service @mount", "--property=SystemCallErrorNumber=EPERM",
           "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK"} <= set(unite), unite)
 verifier("… sans les deux réglages qui empêchent le bac de démarrer",
          not [a for a in unite if "ProtectHostname" in a or "ProtectKernelLogs" in a], unite)
