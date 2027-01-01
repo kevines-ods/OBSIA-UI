@@ -44,9 +44,12 @@ if dit:
 else:
     try:
         adresses = json.load(open(pose)).get("joindre", [])
-    except OSError:
+    except FileNotFoundError:
         adresses = []
-print(json.dumps(adresses))' "$JOINDRE" "$CONF" 2>/dev/null) || arret "--joindre attend des adresses IP séparées par des virgules, ou « aucune »."
+    except (OSError, ValueError):
+        sys.exit(3)
+print(json.dumps(adresses))' "$JOINDRE" "$CONF" 2>/dev/null) || { [ $? = 3 ] && arret "Configuration illisible : $CONF. Dire quelles adresses ouvrir, par --joindre <adresses> ou --joindre aucune."
+    arret "--joindre attend des adresses IP séparées par des virgules, ou « aucune »."; }
 for outil in bwrap systemd-run visudo node getfacl ip; do
     command -v "$outil" >/dev/null || arret "Il manque : $outil"
 done

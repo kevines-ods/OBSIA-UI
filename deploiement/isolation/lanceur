@@ -23,7 +23,7 @@ RENCONTRE = "/run/obsia-agents"
 SYSTEMD_RUN = "/usr/bin/systemd-run"
 SYSTEMCTL = "/usr/bin/systemctl"
 PYTHON = "/usr/bin/python3"
-IP = "/usr/sbin/ip"
+IP = ("/usr/sbin/ip", "/usr/bin/ip")  # selon la distribution
 MAISONS = "/home"  # où `installer.sh` crée les comptes
 
 UTILISATEURS = {"obsia-admin", "obsia-code", "obsia-notes", "obsia-lecture"}
@@ -212,7 +212,12 @@ def reseau(utilisateur, joindre):
         return []
     siennes, voisins, noms = [], [], []
     try:
-        cartes = json.loads(subprocess.run([IP, "-j", "addr"], env=ENV, capture_output=True, check=True, timeout=10).stdout)
+        ouvertes = [str(ipaddress.ip_address(a)) for a in joindre]
+    except (TypeError, ValueError):
+        refuser(f"« joindre » n'est pas une liste d'adresses IP dans {CONFIGURATION}")
+    ip = next((c for c in IP if os.path.exists(c)), None) or refuser(f"commande introuvable : {' ni '.join(IP)}")
+    try:
+        cartes = json.loads(subprocess.run([ip, "-j", "addr"], env=ENV, capture_output=True, check=True, timeout=10).stdout)
         for a in (a for c in cartes for a in c.get("addr_info", []) if "local" in a):
             adresse = ipaddress.ip_interface(f"{a['local']}/{a['prefixlen']}")
             siennes.append(str(adresse.ip))
@@ -221,13 +226,16 @@ def reseau(utilisateur, joindre):
         refuser(f"adresses de la machine illisibles ({type(exc).__name__})")
     try:
         with open("/etc/resolv.conf", encoding="utf-8", errors="replace") as f:
-            for mots in (ligne.split() for ligne in f):
-                if len(mots) > 1 and mots[0] == "nameserver":
-                    noms.append(str(ipaddress.ip_address(mots[1].split("%")[0])))
-    except (OSError, ValueError):
-        pass  # Sans lui, les noms ne se résolvent pas ; rien ne s'ouvre.
+            lus = [mots[1].split("%")[0] for mots in (ligne.split() for ligne in f) if len(mots) > 1 and mots[0] == "nameserver"]
+    except OSError:
+        lus = []  # Sans lui, les noms ne se résolvent pas ; rien ne s'ouvre.
+    for nom in lus:
+        try:
+            noms.append(str(ipaddress.ip_address(nom)))
+        except ValueError:
+            pass  # Une ligne fautive ne fait pas perdre les autres.
     # Ce qui est permis l'emporte sur ce qui est refusé (systemd.resource-control).
-    permis = dict.fromkeys([*BOUCLE, *siennes, *noms, *(str(ipaddress.ip_address(a)) for a in joindre)])
+    permis = dict.fromkeys([*BOUCLE, *siennes, *noms, *ouvertes])
     return [f"--property=IPAddressAllow={' '.join(permis)}", f"--property=IPAddressDeny={' '.join(dict.fromkeys([*PRIVES, *voisins]))}",
             # `-` : absent, il n'empêche pas de partir.
             monter("InaccessiblePaths", f"-{RELAIS}")]

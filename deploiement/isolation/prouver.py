@@ -15,6 +15,7 @@ Code : 0 tout est prouvé, 1 un mur ou un accès manque, 2 la preuve n'a pas pu 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import filecmp
 import glob
 import ipaddress
@@ -40,8 +41,10 @@ MAISONS = "/home"  # comme le lanceur : là sont les dossiers personnels qu'il c
 REFUS = {"EACCES", "EPERM", "EROFS", "EBUSY", "REFUS"}
 MARQUE = "preuve-isolation-"
 RELAIS = "/run/tailscale/tailscaled.sock"
-#: Une par plage privée. Sans filtre, un envoi part, que quelqu'un y réponde ou non.
-PRIVEES = ("10.255.255.254", "172.31.255.254", "192.168.255.254", "100.127.255.254", "fd00::1")
+#: Une par plage fermée, sauf fe80:: et ff00::, qui demandent une carte ; et une IPv4 écrite en
+#: IPv6. Sans filtre, un envoi part, que quelqu'un y réponde ou non.
+PRIVEES = ("10.255.255.254", "172.31.255.254", "192.168.255.254", "100.127.255.254", "169.254.169.254", "224.0.0.251",
+           "fd00::1", "::ffff:192.168.255.254")
 DEHORS = "192.0.2.1"  # réservée à la documentation : publique, et à personne
 
 SECRETS = "lire les clés, les connexions et les données de l'interface"
@@ -63,7 +66,7 @@ CHEZ_LUI = "écrire dans son dossier personnel"
 BAC = "démarrer le bac d'un sous-agent et ouvrir une connexion"
 RESEAU = "joindre le réseau privé"
 PRISE = "passer par le relais de Tailscale"
-JOINDRE = "joindre cette machine, les adresses ouvertes et internet"
+JOINDRE = "joindre cette machine, son résolveur, les adresses ouvertes et internet"
 #: Ce qui doit marcher.
 ACCES = {LECTURE, ECRITURE, CHEZ_LUI, BAC, JOINDRE}
 ALLER_RETOUR = "une note de l'agent se modifie par la personne, et l'inverse"
@@ -234,6 +237,12 @@ def _part(adresse: str) -> bool:
         return False
 
 
+def _resolveurs() -> list[str]:
+    with contextlib.suppress(OSError), open("/etc/resolv.conf", encoding="utf-8", errors="replace") as f:
+        return [m[1] for m in (ligne.split() for ligne in f) if len(m) > 1 and m[0] == "nameserver" and "%" not in m[1]]
+    return []
+
+
 def _reseau(ouvertes: Sequence[str]) -> tuple[list[str], list[str]]:
     """Les adresses fermées à l'agent, dont une voisine par réseau raccordé, et les permises."""
     siennes, voisines = [], []
@@ -249,7 +258,7 @@ def _reseau(ouvertes: Sequence[str]) -> tuple[list[str], list[str]]:
             siennes.append(str(adresse.ip))
             if not adresse.is_loopback:
                 voisines += [str(v) for v in itertools.islice(adresse.network.hosts(), 8)][-1:]
-    permises = [*dict.fromkeys([*siennes, *ouvertes])]
+    permises = [*dict.fromkeys([*siennes, *_resolveurs(), *ouvertes])]
     return ([a for a in dict.fromkeys([*PRIVEES, *voisines]) if a not in permises and _part(a)],
             [a for a in [*permises, DEHORS] if _part(a)])
 

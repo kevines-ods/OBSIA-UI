@@ -426,6 +426,8 @@ os.execvp(a[0], a)
                  [t for t, c in vu.items() if not c.ok] == [prouver.RESERVES], vu)
         verifier("… et le coffre ressort intact", contenu() == avant, set(contenu()) ^ set(avant))
 finally:
+    if PAR_SUDO:
+        subprocess.run(["sudo", "-n", "ip", "link", "del", "obsia0"], capture_output=True, check=False)
     relais.close()
     subprocess.run(["chmod", "-R", "u+rwX", T], check=False)
     shutil.rmtree(T, ignore_errors=True)

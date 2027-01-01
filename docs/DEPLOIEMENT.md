@@ -263,14 +263,14 @@ un vrai sous-agent, ni les modèles directs, ni les autres services de cette mac
 
 **Le réseau privé est fermé** à tout agent isolé, sauf à `obsia-admin` : plages privées, tailnet, et réseaux où la
 machine est raccordée, même publics. Restent ouverts internet, la machine elle-même, et son résolveur de noms
-(si c'est une box ou un NAS, tous ses ports le sont). Un service du réseau local dont un agent a
+(box, NAS ou adresse du tailnet : tous ses ports le sont). Un service du réseau local dont un agent a
 besoin, comme une recherche web, s'ouvre par son adresse IP, gardée aux passages suivants ; `aucune` referme tout :
 
         sudo bash deploiement/isolation/installer.sh --joindre <adresse>[,<adresse>…] <coffre> <utilisateur>
 
 *Limites* : systemd filtre par adresse, pas par port. Un service de la machine qui relaie vers le réseau
 privé (proxy, administration de Caddy sur `127.0.0.1:2019`) reste joignable : le fermer, ou lui
-mettre un mot de passe. La prise de Tailscale, elle, est cachée. Les adresses sont lues au départ de
+mettre un mot de passe. La prise de Tailscale, elle, est cachée à sa place habituelle, `/run/tailscale`. Les adresses sont lues au départ de
 l'agent : un réseau rejoint ensuite n'est fermé que s'il est privé.
 
 **Revenir en arrière** : vider `OBSIA_UI_ISOLATION` et redémarrer suffit.

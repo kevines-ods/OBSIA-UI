@@ -390,10 +390,15 @@ for args, attendu in (((), '["192.168.7.9"]'), (("--joindre", "192.168.7.8, fd00
 for faux in ("nas.local", "192.168.0.0/16", ""):
     r = script_root("installer.sh", "--joindre", faux, COFFRE, U, coupe="for outil in")
     verifier(f"--joindre {faux!r} est refusé avant tout geste", r.returncode == 1 and "--joindre attend" in r.stderr, r)
+poser(f"{T}/root/etc/obsia-ui/isolation.json", "{", 0o644)
+r = script_root("installer.sh", COFFRE, U, coupe="for outil in")
+verifier("configuration illisible : dite telle, sans accuser --joindre", r.returncode == 1 and "Configuration illisible" in r.stderr
+         and "attend des adresses" not in r.stderr, r)
+poser(f"{T}/root/etc/obsia-ui/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": [U]}), 0o644)
 # Les droits du coffre se relèvent avant toute installation ; l'échec n'a rien changé.
 poser(f"{T}/root/bin/getent", f"#!/bin/bash\necho 'x:x:1:1::{T}/maison-x:/bin/bash'\n")
 poser(f"{T}/root/bin/sudo", '#!/bin/bash\nshift 3\nexec "$@"\n')
-for nom in ("bwrap", "systemd-run", "visudo", "node"):
+for nom in ("bwrap", "systemd-run", "visudo", "node", "ip"):
     poser(f"{T}/root/bin/{nom}", "#!/bin/bash\n")
 for code, dit in ((1, "refuse"), (0, "garde")):
     poser(f"{T}/root/bin/getfacl", f"#!/bin/bash\necho '# file: .'\nexit {code}\n")
@@ -435,17 +440,23 @@ with open(f"{RACINE}/deploiement/isolation/lanceur", encoding="utf-8") as f:
     texte = f.read()
 poser(f"{T}/faux-ip", "#!/bin/bash\necho '" + json.dumps([{"ifname": "lo", "addr_info": [{"local": "127.0.0.1", "prefixlen": 8}]}, {"addr_info": [
     {"local": "192.168.7.4", "prefixlen": 24}, {"local": "2001:db8:1::4", "prefixlen": 64}]}, {"addr_info": [{}]}]) + "'\n")
+poser(f"{T}/noms.conf", "nameserver pas-une-adresse\nnameserver 192.168.7.1\n", 0o644)
 def reseau(utilisateur, ip, joindre=()):
-    code = texte.replace("main(sys.argv[1:])", "").replace("/usr/sbin/ip", ip) + f"\nprint(json.dumps(reseau({utilisateur!r}, {list(joindre)!r})))\n"
+    code = texte.replace("main(sys.argv[1:])", "").replace('IP = ("/usr/sbin/ip", "/usr/bin/ip")', f"IP = ({ip!r},)").replace("/etc/resolv.conf", f"{T}/noms.conf") + f"\nprint(json.dumps(reseau({utilisateur!r}, {list(joindre)!r})))\n"
     return subprocess.run([sys.executable, "-I", "-"], input=code, capture_output=True, text=True, timeout=20)
 r = reseau("obsia-notes", f"{T}/faux-ip", ["192.168.7.9"])
 permis, refuses = (x.split("=", 2)[2].split() for x in json.loads(r.stdout)[:2])
 verifier("le réseau raccordé se ferme, même public ; la machine et l'adresse ouverte restent",
-         "2001:db8:1::/64" in refuses and {"2001:db8:1::4", "192.168.7.4", "192.168.7.9"} <= set(permis)
+         "2001:db8:1::/64" in refuses and {"2001:db8:1::4", "192.168.7.4", "192.168.7.1", "192.168.7.9"} <= set(permis)
          and not any("/" in a for a in permis[1:]), r)
 verifier("obsia-admin garde le réseau privé", json.loads(reseau("obsia-admin", f"{T}/absent").stdout) == [])
 r = reseau("obsia-notes", f"{T}/absent")
-verifier("adresses illisibles : aucun départ, et la raison se dit", r.returncode == 64 and "adresses de la machine" in r.stderr, r)
+verifier("adresses illisibles : aucun départ, et la raison se dit", r.returncode == 64 and f"{T}/absent" in r.stderr, r)
+poser(f"{T}/ip-casse", "#!/bin/bash\nexit 1\n")
+r = reseau("obsia-notes", f"{T}/ip-casse")
+verifier("… de même si la commande échoue", r.returncode == 64 and "adresses de la machine" in r.stderr, r)
+r = reseau("obsia-notes", f"{T}/faux-ip", "aucune")
+verifier("une configuration faussée à la main se refuse en la nommant", r.returncode == 64 and "joindre" in r.stderr and "Traceback" not in r.stderr, r)
 verifier("… sans les deux réglages qui empêchent le bac de démarrer",
          not [a for a in unite if "ProtectHostname" in a or "ProtectKernelLogs" in a], unite)
 
