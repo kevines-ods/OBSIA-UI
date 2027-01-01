@@ -239,13 +239,14 @@ class CommandesMixin:
                  "commande": texte, "explication": f"PR {depot}#{numero}, commit {commit[:7]}", "posee_le": maintenant,
                  "lancee_le": maintenant, "echeance_le": maintenant + surveillance_ci.ECHEANCE * 3600}
         try:
-            # La carte d'abord : un état gardé sans sa carte ne réveillerait personne.
-            self.deps.magasin.poser_commande_longue(session, tour, carte)
+            # L'état d'abord : sans sa carte, il s'efface au redémarrage ; l'inverse la laisserait « en cours ».
             commandes_gardees.garder(donnees, carte=carte["id"], session=session.id, tour=tour.id, texte=texte,
                                      identifiant=isolation._identifiant(donnees), ci=True)
+            self.deps.magasin.poser_commande_longue(session, tour, carte)
             threading.Thread(target=self._suivre_la_ci, daemon=True, args=(session, tour, entree, carte)).start()
         except BaseException:
             self.deps.commandes_longues.fermer(entree)
+            commandes_gardees.oublier(donnees, carte["id"])
             raise
         return surveillance_ci.ARMEE, False
 

@@ -404,6 +404,17 @@ for n in range(4):
 verifier("le quatrième réveil d'affilée ne part pas, et la carte le dit", len(reveils(s.id)) == sous_agents.MAX_REVEILS == 3
          and "plafond" in str(cartes(s.id)[-1].get("reveil")), (len(reveils(s.id)), cartes(s.id)[-1]))
 srv.dependances.magasin.terminer_tour(s, tour)
+s, tour = ouvrir()
+garder, gardees.garder = gardees.garder, lambda *a, **k: (_ for _ in ()).throw(OSError("disque plein"))
+with contextlib.redirect_stderr(io.StringIO()):
+    try:
+        outil(s.id, "tools/call", name=ci.NOM_FONCTION, arguments={"depot": DEPOT, "pr": 12, "commit": commit(en_cours())})
+    except (OSError, http.client.HTTPException):
+        pass
+gardees.garder = garder
+verifier("si l'état ne s'écrit pas, aucune carte ne reste « en cours » pour rien", not cartes(s.id)
+         and not any(e["session"] == s.id for e in srv.dependances.commandes_longues._vivantes.values()), cartes(s.id))
+srv.dependances.magasin.terminer_tour(s, tour)
 s, _ = ouvrir("prudent")
 verifier("en Prudent non plus, lire ne demande pas d'accord", not demander(s, commit(run(job("t", "success"))))[1]
          and cartes(s.id)[0]["statut"] == "en_cours")
@@ -413,9 +424,6 @@ for nom, demande, categorie, harnais_ in (
     verifier(f"appelé depuis {nom}, l'outil ne pose pas de carte d'accord", sous_agents.est_la_proposition(demande, categorie, harnais_))
 
 # --------------------------------------------------------- 6. le redémarrage
-attendre(lambda: not srv.dependances.commandes_longues._vivantes or True)
-
-
 def armer(*runs):
     s, tour = ouvrir()
     sha = commit(*runs)
