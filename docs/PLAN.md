@@ -2550,16 +2550,33 @@ de tous, et tout ce que la machine laisse lisible à chacun.
 - [x] Un coffre sous `/home` reste visible, avec les mêmes murs — `test_montage_du_coffre`.
 - [x] claude, vibe et opencode répondent à leur premier message, dans le bac et hors de lui, et Chromium
   rend une page : essayé à la main dans une unité du compte de la personne, avec ces réglages.
-- [ ] Les processus des autres comptes sont cachés. Ce réglage est sans effet, et sans message, sous le
-  gestionnaire de l'utilisateur : prouvé par celui du système seulement (CI).
-- [ ] Sur la machine installée, après `installer.sh` : `prouver.py` passe, puis une vraie conversation,
-  un sous-agent, un commit et une recherche web.
+- [x] Les processus des autres comptes sont cachés. Ce réglage est sans effet, et sans message, sous le
+  gestionnaire de l'utilisateur : prouvé par celui du système, en CI et sur la machine installée.
+- [x] Sur la machine installée, après `installer.sh` : `prouver.py` passe, puis une vraie conversation,
+  un sous-agent, un commit et une recherche web (2027-01-01, avec claude).
 
 *Choix* : `ProtectHostname`, `ProtectKernelLogs`, `ProtectKernelTunables` et `RestrictNamespaces` sont
 écartés, le bac ne démarre plus avec eux. `ProtectClock` et `ProtectKernelModules` n'ajoutent rien
 sans capacité. *Limite* : le filtre laisse `mount` et les espaces de noms, dont le bac a besoin.
 
 *Hors périmètre* : le réseau de chaque compte (tranche suivante).
+
+## Tranche « le réseau privé fermé, compte par compte » (2027-01-01)
+
+Origine : hors du bac, un agent isolé joignait le réseau local et le tailnet, hyperviseur et NAS
+compris. La prise locale de Tailscale, ouverte à tous, y menait aussi.
+
+- [ ] Plages privées et réseaux raccordés fermés, même publics ; la machine, l'adresse ouverte et internet
+  restent. Chaque partie retirée, un vrai systemd le montre — `test_prouver_isolation` (CI).
+- [x] La prise de Tailscale est cachée — `test_prouver_isolation`.
+- [x] `obsia-admin` garde le réseau privé ; adresses de la machine illisibles, aucun départ, et la
+  raison se dit — `test_isolation`.
+- [x] `installer.sh --joindre` ouvre des adresses, les garde, les referme, et refuse un nom ou une plage
+  avant tout geste — `test_isolation`.
+- [ ] Sur la machine installée : `prouver.py` passe, puis une recherche web et un commit par un agent isolé.
+
+*Limites* : par adresse, pas par port ; un service de la machine qui relaie vers le réseau privé reste
+un passage. *Hors périmètre* : le bac, dont le réseau passe par la liste du relais.
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 

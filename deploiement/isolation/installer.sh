@@ -2,8 +2,11 @@
 # Installe l'isolation des agents (Linux, systemd, sudo). À relancer pour mettre à
 # jour claude, vibe ou opencode, ou pour ajouter un utilisateur.
 #
-#   sudo bash deploiement/isolation/installer.sh <coffre> <utilisateur> [<utilisateur>…]
+#   sudo bash deploiement/isolation/installer.sh [--joindre <adresses>] <coffre> <utilisateur> [<utilisateur>…]
 #
+# Le réseau privé est fermé aux agents, sauf à obsia-admin. `--joindre` y ouvre des adresses
+# IP, séparées par des virgules : celle d'une recherche web locale, par exemple. Sans elle, celles
+# du passage d'avant restent ; `--joindre aucune` les referme.
 # Utilisateurs connus : obsia-admin, obsia-code, obsia-notes, obsia-lecture.
 # Se défait par retirer.sh. Ne lit et n'écrit aucun secret.
 set -euo pipefail
@@ -20,7 +23,9 @@ arret() { echo "$1" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || arret "À lancer avec sudo."
 COMPTE=${SUDO_USER:-}
 [ -n "$COMPTE" ] && [ "$COMPTE" != root ] || arret "À lancer par sudo depuis le compte de l'interface."
-[ $# -ge 2 ] || arret "Usage : installer.sh <coffre> <utilisateur> [<utilisateur>…]"
+JOINDRE=
+if [ "${1:-}" = --joindre ]; then JOINDRE=${2:-vide}; shift; shift || true; fi
+[ $# -ge 2 ] || arret "Usage : installer.sh [--joindre <adresses>] <coffre> <utilisateur> [<utilisateur>…]"
 COFFRE=$(realpath -e "$1"); shift
 # En root, rien ne se charge du dossier d'où l'on appelle.
 cd /
@@ -31,7 +36,21 @@ for u in $DEJA; do case " $* " in *" $u "*) ;; *) set -- "$@" "$u" ;; esac; done
 for u in "$@"; do
     case "$u" in obsia-admin|obsia-code|obsia-notes|obsia-lecture) ;; *) arret "Utilisateur inconnu : $u" ;; esac
 done
-for outil in bwrap systemd-run visudo node getfacl; do
+JOINDRE=$(python3 -I -c '
+import ipaddress, json, sys
+dit, pose = sys.argv[1:]
+if dit:
+    adresses = [] if dit == "aucune" else [str(ipaddress.ip_address(a.strip())) for a in dit.split(",")]
+else:
+    try:
+        adresses = json.load(open(pose)).get("joindre", [])
+    except FileNotFoundError:
+        adresses = []
+    except (OSError, ValueError):
+        sys.exit(3)
+print(json.dumps(adresses))' "$JOINDRE" "$CONF" 2>/dev/null) || { [ $? = 3 ] && arret "Configuration illisible : $CONF. Dire quelles adresses ouvrir, par --joindre <adresses> ou --joindre aucune."
+    arret "--joindre attend des adresses IP séparées par des virgules, ou « aucune »."; }
+for outil in bwrap systemd-run visudo node getfacl ip; do
     command -v "$outil" >/dev/null || arret "Il manque : $outil"
 done
 [ -z "$(systemctl list-units --plain --no-legend 'obsia-agent-*.service' 'obsia-commande-*.service')" ] \
@@ -80,7 +99,7 @@ T=$(mktemp)
 sudo -u "$COMPTE" env -C "$ICI/../.." PYTHONDONTWRITEBYTECODE=1 python3 -c \
     'from obsia_ui import relais; print(relais.SOURCE_TRANSFEREUR.format(python="/usr/bin/python3"))' > "$T"
 install -o root -g root -m 644 "$T" "$LIB/transfereur.py"
-python3 -I -c 'import json, sys; print(json.dumps({"coffre": sys.argv[1], "utilisateurs": sys.argv[2:]}))' "$COFFRE" "$@" > "$T"
+python3 -I -c 'import json, sys; print(json.dumps({"coffre": sys.argv[1], "joindre": json.loads(sys.argv[2]), "utilisateurs": sys.argv[3:]}))' "$COFFRE" "$JOINDRE" "$@" > "$T"
 install -o root -g root -m 644 "$T" "$CONF"
 
 echo "3/5 utilisateurs : $*"
@@ -112,4 +131,5 @@ printf 'Defaults!%s/lanceur !use_pty\n%s ALL=(root) NOPASSWD: %s/lanceur\n' "$LI
 visudo -cqf "$T"
 install -o root -g root -m 440 "$T" "$REGLE"
 rm -f "$T"
+echo "Réseau privé fermé aux agents, sauf obsia-admin. Adresses ouvertes en plus de cette machine : $JOINDRE"
 echo "Installé. Reste à connecter les agents et à régler OBSIA_UI_ISOLATION (docs/DEPLOIEMENT.md)."
