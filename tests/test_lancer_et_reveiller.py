@@ -464,7 +464,9 @@ veiller(s, f"test -f {T}/rythme")
 magasin.terminer_tour(s, tour)
 attendre(lambda: len(essais(f"test -f {T}/rythme")) == 2)
 departs = essais(f"test -f {T}/rythme")
-verifier("d'un départ d'essai au suivant, le pas entier", 3.0 <= departs[-1] - departs[0] < 4.5, departs)
+# Le pas se compte avant la préparation de l'essai, `lancer_note` note après : sur une machine
+# chargée, l'écart lu descend un peu sous 3 s (2,91 en CI). Sans pas, il serait proche de 0.
+verifier("d'un départ d'essai au suivant, le pas entier", 2.5 <= departs[-1] - departs[0] < 4.5, departs)
 poser("rythme")
 reveille(s)
 
