@@ -50,7 +50,8 @@ with client_mcp.ouvrir("faux", stdio(), confinement=client_mcp.HORS_BAC) as clie
     verifier("stdio : un appel rend le texte du serveur",
              rendu == 'lire_note {"nom": "x"}', f"{rendu!r}")
 
-for mode, attendu in (("muet", "ne répond pas"), ("meurt", "s'est arrêté (code 3) — cle API absente")):
+for mode, attendu in (("muet", "ne répond pas"), ("meurt", "s'est arrêté (code 3) — cle API absente"),
+                      ("meurt_lentement", "s'est arrêté (code 3) — cle API absente")):
     try:
         with client_mcp.ouvrir("faux", stdio(mode), delai=1.5, confinement=client_mcp.HORS_BAC) as client:
             client.outils()
