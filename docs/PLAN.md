@@ -2592,9 +2592,10 @@ serveur transmis par l'interface : la case cochée n'avait aucun effet, sans mes
 
 *Limites* : opencode répond parfois avant que ses outils soient prêts, et n'annonce rien quand ils le
 sont. Au **premier message**, la recherche manquait dans cinq conversations isolées sur sept ; au
-second, elle était là, quatre fois sur quatre. Les réglages `tools` posés sur un agent d'opencode ne
-sont pas lus. Un serveur réglé outil par outil reste tel quel, sans message. *Hors périmètre* : cette
-attente, et les sous-agents, qui ne reçoivent aucun serveur.
+second, elle était là, quatre fois sur quatre. Les réglages posés sur un agent d'opencode ne sont
+pas lus, mais passent après les nôtres et restent maîtres (mesuré, v2.0.32). Un serveur réglé outil
+par outil reste tel quel, sans message. *Hors périmètre* : cette attente, et les sous-agents, qui ne
+reçoivent aucun serveur.
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 

@@ -134,7 +134,7 @@ def epreuve_tools():
     try:
         for nom, obtenu, attendu in (
             ("sans MCP propre, un serveur caché est rouvert", rouvert(cache, "alpha"), {"alpha_*": True}),
-            ("un serveur non transmis reste caché",
+            ("deux serveurs cachés, un seul transmis : l'autre reste caché",
              rouvert({"tools": {"alpha*": False, "beta*": False}}, "beta"), {"beta_*": True}),
             ("un serveur que rien ne cache n'est pas touché", rouvert(cache, "beta"), None),
             ("`*` à faux cache tout : le serveur transmis est rouvert",
@@ -155,6 +155,18 @@ def epreuve_tools():
              rouvert({**cache, "permission": {"alpha_lire": "allow"}}, "alpha"), None),
             ("une règle fine commençant par un joker compte aussi",
              rouvert({**cache, "permission": {"*_lire": "ask"}}, "alpha"), None),
+            ("un motif en `?` ne cache pas tout : rien n'est rouvert",
+             rouvert({"tools": {"alpha_?": False}}, "alpha"), None),
+            ("un motif sans joker final non plus", rouvert({"tools": {"*_": False}}, "alpha"), None),
+            # L'autre écriture qu'opencode accepte (mesuré, v2.0.32).
+            ("une demande posée dans la liste `permissions` reste",
+             rouvert({**cache, "permissions": [{"action": "alpha_lire", "resource": "*", "effect": "ask"}]},
+                     "alpha"), None),
+            ("un refus en bloc dans la liste `permissions` reste",
+             rouvert({**cache, "permissions": [{"action": "alpha*", "resource": "*", "effect": "deny"}]},
+                     "alpha"), None),
+            ("une liste `permissions` mal formée n'arrête rien",
+             rouvert({**cache, "permissions": ["x", {"action": 3}, {}]}, "alpha"), {"alpha_*": True}),
             ("un outil exclu par la configuration du shell le reste",
              rouvert(cache, "alpha", shell={"tools": {"alpha_lire": False}}), None),
             ("une demande posée par la configuration du shell reste",

@@ -111,7 +111,7 @@ def mcp_opencode(configurations: list[dict]) -> dict[str, dict]:
 def _portee(motif: str, prefixe: str) -> str:
     """Ce qu'un motif vise parmi les outils d'un serveur (tous nommés
     `prefixe…`) : « tous », « certains » ou « aucun ». Dans le doute, « certains »."""
-    if fnmatch.fnmatchcase(prefixe + "\0", motif):  # un nom qu'aucun motif ne vise exprès
+    if motif.endswith("*") and fnmatch.fnmatchcase(prefixe, motif):
         return "tous"
     fixe = re.split(r"[*?\[]", motif, maxsplit=1)[0]
     if fixe.startswith(prefixe) or (fixe != motif and prefixe.startswith(fixe)):
@@ -134,6 +134,10 @@ def reouverture(configurations: list[dict], noms: list[str]) -> dict[str, bool]:
             p = {"*": p}
         if isinstance(p, dict):
             permissions += p.items()
+        liste = contenu.get("permissions")  # l'autre écriture qu'opencode accepte
+        for regle in liste if isinstance(liste, list) else []:
+            if isinstance(regle, dict) and isinstance(regle.get("action"), str):
+                permissions.append((regle["action"], regle.get("effect")))
     ouverts = {}
     for nom in noms:
         prefixe = re.sub(r"[^a-zA-Z0-9_-]", "_", nom) + "_"
