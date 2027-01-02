@@ -10,9 +10,11 @@ Il tourne en root : tout ce qui vient de l'appelant est un nom, comparé à une 
 fermée ou à une forme stricte. Aucune commande, aucune variable. Les seuls chemins sont
 ceux des règles d'accès (JSON) : relatifs au coffre, ils ne font que resserrer.
 """
+import ipaddress
 import json
 import os
 import re
+import subprocess
 import sys
 
 CONFIGURATION = "/etc/obsia-ui/isolation.json"
@@ -21,6 +23,7 @@ RENCONTRE = "/run/obsia-agents"
 SYSTEMD_RUN = "/usr/bin/systemd-run"
 SYSTEMCTL = "/usr/bin/systemctl"
 PYTHON = "/usr/bin/python3"
+IP = ("/usr/sbin/ip", "/usr/bin/ip")  # selon la distribution
 MAISONS = "/home"  # où `installer.sh` crée les comptes
 
 UTILISATEURS = {"obsia-admin", "obsia-code", "obsia-notes", "obsia-lecture"}
@@ -41,6 +44,12 @@ FERMES_MAX = 200
 # À la racine du coffre, pour tous : l'historique, et les anciennes copies de Syncthing.
 INVISIBLES = (".git", ".stversions")
 NIVEAUX = ("ecrit", "lit", "cache")
+# Le réseau privé, fermé à tous sauf à obsia-admin.
+PRIVES = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16", "255.255.255.255",
+          "224.0.0.0/4", "fc00::/7", "fe80::/10", "ff00::/8")
+BOUCLE = ("127.0.0.0/8", "::1")  # en chiffres : `systemd-run` refuse « localhost » dans une liste
+# Ouvert à tout compte, et `tailscale nc` y joint le tailnet à la place de l'agent.
+RELAIS = "/run/tailscale"
 
 
 def refuser(raison):
@@ -195,6 +204,43 @@ def monter(reglage, chemin):
     return f"--property={reglage}=" + '"' + chemin.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def reseau(utilisateur, joindre):
+    """Ni les plages privées, ni les réseaux où la machine est raccordée : une box donne aussi
+    des adresses IPv6 publiques à ses voisins. Restent la machine elle-même, lue à chaque départ
+    car ses adresses changent, son résolveur de noms, et ce que root a ouvert à l'installation."""
+    if utilisateur == "obsia-admin":
+        return []
+    siennes, voisins, noms = [], [], []
+    try:
+        ouvertes = [str(ipaddress.ip_address(a)) for a in joindre]
+    except (TypeError, ValueError):
+        refuser(f"« joindre » n'est pas une liste d'adresses IP dans {CONFIGURATION}")
+    ip = next((c for c in IP if os.path.exists(c)), None) or refuser(f"commande introuvable : {' ni '.join(IP)}")
+    try:
+        cartes = json.loads(subprocess.run([ip, "-j", "addr"], env=ENV, capture_output=True, check=True, timeout=10).stdout)
+        for a in (a for c in cartes for a in c.get("addr_info", []) if "local" in a):
+            adresse = ipaddress.ip_interface(f"{a['local']}/{a['prefixlen']}")
+            siennes.append(str(adresse.ip))
+            voisins.append(str(adresse.network))
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+        refuser(f"adresses de la machine illisibles ({type(exc).__name__})")
+    try:
+        with open("/etc/resolv.conf", encoding="utf-8", errors="replace") as f:
+            lus = [mots[1].split("%")[0] for mots in (ligne.split() for ligne in f) if len(mots) > 1 and mots[0] == "nameserver"]
+    except OSError:
+        lus = []  # Sans lui, les noms ne se résolvent pas ; rien ne s'ouvre.
+    for nom in lus:
+        try:
+            noms.append(str(ipaddress.ip_address(nom)))
+        except ValueError:
+            pass  # Une ligne fautive ne fait pas perdre les autres.
+    # Ce qui est permis l'emporte sur ce qui est refusé (systemd.resource-control).
+    permis = dict.fromkeys([*BOUCLE, *siennes, *noms, *ouvertes])
+    return [f"--property=IPAddressAllow={' '.join(permis)}", f"--property=IPAddressDeny={' '.join(dict.fromkeys([*PRIVES, *voisins]))}",
+            # `-` : absent, il n'empêche pas de partir.
+            monter("InaccessiblePaths", f"-{RELAIS}")]
+
+
 def unite(identifiant, sorte="agent"):
     if not IDENTIFIANT.fullmatch(identifiant):
         refuser("identifiant invalide")
@@ -256,6 +302,7 @@ def lancer(utilisateur, programme, dossier, identifiant, acces):
             f"--unit={nom}", f"--uid={utilisateur}", f"--gid={utilisateur}",
             f"--working-directory={chemin}",
             *(f"--property={cle}={valeur}" for cle, valeur in proprietes.items()), *siens,
+            *reseau(utilisateur, pose.get("joindre", [])),
             # Un sous-agent, dans son dossier de travail, n'écrit jamais dans le coffre.
             *montage(pose["coffre"], utilisateur, dossier == "coffre" and utilisateur != "obsia-lecture", acces),
             "--", PYTHON, "-I", DEPART, programme]

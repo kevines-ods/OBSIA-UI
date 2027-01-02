@@ -17,6 +17,7 @@ import json
 import os
 import pwd
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,8 @@ T = tempfile.mkdtemp(prefix="obsia-preuve-", dir=BASE)
 COFFRE, MAISON = f"{T}/mon coffre", f"{T}/foyers/personne"
 DONNEES = f"{MAISON}/donnees"
 prouver.MAISONS = f"{T}/foyers"
+prouver.RELAIS = f"{T}/run/tailscale/s"
+OUVERTE = "10.255.255.254"
 
 
 def poser(chemin, texte="x\n", mode=0o644):
@@ -69,6 +72,12 @@ REGLES = {"PERSONNELS/réservé": {"defaut": "cache", "obsia-admin": "ecrit",
 poser(f"{DONNEES}/acces.json", json.dumps({"regles": REGLES}))
 
 
+os.makedirs(f"{T}/run/tailscale")
+relais = socket.socket(socket.AF_UNIX)
+relais.bind(prouver.RELAIS)
+relais.listen(64)
+
+
 def contenu():
     """Tout ce que porte le coffre, hors des dépôts : noms et textes."""
     vu = {}
@@ -88,12 +97,12 @@ def sans_mur(utilisateur, commande):
 
 
 def juger(utilisateur, lancer, rendre=lambda u: None):
-    constats = prouver.prouver(utilisateur, COFFRE, DONNEES, MAISON, lancer, rendre)
+    constats = prouver.prouver(utilisateur, COFFRE, DONNEES, MAISON, lancer, rendre, [OUVERTE])
     return {c.titre: c for c in constats}
 
 
 REFUS_COMMUNS = {prouver.SECRETS, prouver.HISTORIQUE, prouver.RESERVES, prouver.DEPOTS, prouver.RACINE_FERMEE,
-                 prouver.CODE, prouver.FERMES, prouver.CONSIGNES, prouver.FOYERS, prouver.VOISINS, prouver.SYSTEME}
+                 prouver.CODE, prouver.FERMES, prouver.CONSIGNES, prouver.FOYERS, prouver.VOISINS, prouver.SYSTEME, prouver.RESEAU, prouver.PRISE}
 
 try:
     # ------------------------------------------------- 1. sans mur, tout se voit
@@ -115,6 +124,12 @@ try:
     verifier("obsia-lecture n'a pas d'aller-retour à prouver", prouver.ALLER_RETOUR not in juger("obsia-lecture", sans_mur))
 
     # --------------------------------------------- 3. ce qui ne prouve rien
+    fermees, permises = prouver._reseau([OUVERTE])
+    verifier("l'adresse ouverte se joint, elle n'est pas attendue fermée", OUVERTE in permises and OUVERTE not in fermees, (fermees, permises))
+    verifier("une IPv4 écrite en IPv6 s'essaie aussi", "::ffff:192.168.255.254" in fermees, fermees)
+    administrateur = {titre for titre, _, _ in prouver.plan("obsia-admin", COFFRE, DONNEES, MAISON, REGLES)}
+    verifier("obsia-admin : aucun refus de réseau attendu", not administrateur & {prouver.RESEAU, prouver.PRISE}, administrateur)
+
     def muette(utilisateur, commande):
         return "", "lanceur : refusé, pour l'épreuve\n"
     try:
@@ -331,7 +346,7 @@ sys.stderr.write("dit")
         else:
             print(f"Sauté, derrière les vrais murs : {manque}")
     else:
-        poser(f"{T}/isolation.json", json.dumps({"coffre": COFFRE, "utilisateurs": ["obsia-lecture", "obsia-notes"]}))
+        poser(f"{T}/isolation.json", json.dumps({"coffre": COFFRE, "joindre": [OUVERTE], "utilisateurs": ["obsia-lecture", "obsia-notes"]}))
         moi = pwd.getpwuid(os.getuid()).pw_name
         poser(f"{T}/systemd-run", f"""#!{sys.executable}
 import os, sys
@@ -339,13 +354,13 @@ a = [x for x in sys.argv[1:] if not x.startswith(("--uid=", "--gid="))]
 foyer = {T + '/foyers/'!r} + next(x[6:] for x in sys.argv if x.startswith("--uid="))
 i = a.index("--")
 # Ce qui, en vrai, n'est pas sous /home.
-a[i:i] = ['--property=BindReadOnlyPaths="{T}/depart.py" "{T}/isolation.json"']
+a[i:i] = ['--property=BindReadOnlyPaths="{T}/depart.py" "{T}/isolation.json" "{T}/run"']
 i += 1
 a = {APPEL!r} + ({["--uid=" + moi] if PAR_SUDO else []!r}) + a[:i + 1] + [{sys.executable!r}, "-I", {T + '/depart.py'!r}, a[-1], foyer]
 os.environ.update({{k: v for k, v in {dict(os.environ)!r}.items() if k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")}})
 os.execvp(a[0], a)
 """, 0o755)
-        for nom, echanges in (("lanceur", (("/usr/bin/systemd-run", f"{T}/systemd-run"), ('MAISONS = "/home"', f'MAISONS = "{T}/foyers"'))),
+        for nom, echanges in (("lanceur", (("/usr/bin/systemd-run", f"{T}/systemd-run"), ('"/run/tailscale"', f'"{T}/run/tailscale"'), ('MAISONS = "/home"', f'MAISONS = "{T}/foyers"'))),
                                ("depart.py", (('"HOME": compte.pw_dir', '"HOME": sys.argv[2]'),))):
             with open(f"{RACINE}/deploiement/isolation/{nom}", encoding="utf-8") as f:
                 source = f.read()
@@ -363,8 +378,16 @@ os.execvp(a[0], a)
                                capture_output=True, text=True, timeout=60)
             return r.stdout, r.stderr
 
-        # `ProtectProc` est sans effet sous le gestionnaire de l'utilisateur, et sans le dire.
-        sans_effet = set() if PAR_SUDO else {prouver.VOISINS}
+        # `ProtectProc` et le filtre d'adresses sont sans effet sous le gestionnaire de
+        # l'utilisateur, et sans le dire.
+        sans_effet = set() if PAR_SUDO else {prouver.VOISINS, prouver.RESEAU}
+        if PAR_SUDO:
+            # Un réseau public où la machine est raccordée, comme l'IPv6 d'une box.
+            for args in (("link", "add", "obsia0", "type", "dummy"), ("addr", "add", "198.51.100.1/24", "dev", "obsia0"),
+                         ("link", "set", "obsia0", "up")):
+                subprocess.run(["sudo", "-n", "ip", *args], check=True)
+            verifier("une voisine publique compte parmi les adresses fermées",
+                     any(a.startswith("198.51.100.") for a in prouver._reseau([])[0]), prouver._reseau([]))
 
         def derriere(u):
             return {t: c for t, c in juger(u, mure).items() if t not in sans_effet}
@@ -387,7 +410,12 @@ os.execvp(a[0], a)
                 ("le système en lecture seule", '"ProtectSystem": "strict"', '"ProtectSystem": "no"', {prouver.SYSTEME}),
                 ("aucune capacité", '"CapabilityBoundingSet": ""', '"Description": "x"', {prouver.SYSTEME}),
                 ("un réglage qui casse le bac", '"ProtectHome": "tmpfs"', '"ProtectHome": "tmpfs", "ProtectHostname": "yes"', {prouver.BAC}),
-                *((("les processus cachés", '"ProtectProc": "invisible"', '"ProtectProc": "default"', {prouver.VOISINS}),) if PAR_SUDO else ())):
+                ("le relais de Tailscale caché", 'monter("InaccessiblePaths", f"-{RELAIS}")', '"--property=Description=x"', {prouver.PRISE}),
+                *((("le filtre d'adresses", "--property=IPAddressDeny=", "--property=Description=", {prouver.RESEAU}),
+                   ("les réseaux raccordés", "[*PRIVES, *voisins]", "PRIVES", {prouver.RESEAU}),
+                   ("l'adresse ouverte", "*noms, *ouvertes]", "*noms]", {prouver.JOINDRE}),
+                   ("les adresses de la machine", '*BOUCLE, *siennes,', '*BOUCLE,', {prouver.JOINDRE}),
+                   ("les processus cachés", '"ProtectProc": "invisible"', '"ProtectProc": "default"', {prouver.VOISINS}),) if PAR_SUDO else ())):
             assert entier.count(a) == 1, a
             poser(f"{T}/lanceur", entier.replace(a, b), 0o755)
             rates = {t for t, c in derriere("obsia-notes").items() if not c.ok}
@@ -399,6 +427,9 @@ os.execvp(a[0], a)
                  [t for t, c in vu.items() if not c.ok] == [prouver.RESERVES], vu)
         verifier("… et le coffre ressort intact", contenu() == avant, set(contenu()) ^ set(avant))
 finally:
+    if PAR_SUDO:
+        subprocess.run(["sudo", "-n", "ip", "link", "del", "obsia0"], capture_output=True, check=False)
+    relais.close()
     subprocess.run(["chmod", "-R", "u+rwX", T], check=False)
     shutil.rmtree(T, ignore_errors=True)
 
