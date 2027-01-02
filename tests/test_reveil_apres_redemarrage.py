@@ -543,12 +543,21 @@ s2.close()
 # Un modèle direct, de bout en bout : la prise se repose au retour, sur le même pont.
 if shutil.which("bwrap") and subprocess.run(["bwrap", "--ro-bind", "/", "/", "--unshare-net", "--unshare-pid", "true"],
                                             capture_output=True).returncode == 0:
-    direct = confier("sleep 2; (exec 3<>/dev/tcp/127.0.0.1/3128; printf 'CONNECT hors-liste.example:443 HTTP/1.1\\r\\n\\r\\n' >&3;"
+    # La commande attend le retour lui-même, pas une durée : une machine lente met plus de 2 s à revenir.
+    def attente_du_retour(nom):
+        return f"for i in $(seq 300); do [ -e EN-VRAC/{nom} ] && break; sleep 0.1; done; "
+
+    def dire_le_retour(nom):
+        with open(f"{COFFRE}/EN-VRAC/{nom}", "w", encoding="utf-8"):
+            pass
+
+    direct = confier(attente_du_retour("retour-direct") + "(exec 3<>/dev/tcp/127.0.0.1/3128; printf 'CONNECT hors-liste.example:443 HTTP/1.1\\r\\n\\r\\n' >&3;"
                      " timeout 5 head -c 12 <&3); exit 0", fournisseur="openai_compat")
     e = next((x for x in gardees.lire_tout(DONNEES) if x["session"] == direct), {})
     verifier("l'état garde le pont et l'identité du bac", e.get("pont") == harnais.PONT_RELAIS and direct in e.get("identite", ""), (e, carte(direct)))
     tuer()
     demarrer()
+    dire_le_retour("retour-direct")
     verifier("après le retour, le bac joint le relais neuf, qui juge encore l'hôte", attendre(lambda: reveils(direct), 15)
              and "HTTP/1.1 403" in reveils(direct)[0].instruction, (carte(direct), [t.instruction for t in reveils(direct)]))
     verifier("… et la prise s'efface à la fin", attendre(lambda: not [d for d, *_ in os.walk(T) if "/longue-" in d]))
@@ -588,11 +597,12 @@ if shutil.which("bwrap") and subprocess.run(["bwrap", "--ro-bind", "/", "/", "--
     tuer()
     demarrer()
     version = srv.dependances.registre_versions.creer("distante", "assistant", "openai_compat", "m", "autonome", acces_distant=True)
-    distante = confier("sleep 2; ssh-add -L; ssh -o ConnectTimeout=5 essai true; exit 0", fournisseur="openai_compat", version=version["id"])
+    distante = confier(attente_du_retour("retour-distant") + "ssh-add -L; ssh -o ConnectTimeout=5 essai true; exit 0", fournisseur="openai_compat", version=version["id"])
     e = next((x for x in gardees.lire_tout(DONNEES) if x["session"] == distante), {})
     tuer()
     avant_retour = len(vues)
     demarrer()
+    dire_le_retour("retour-distant")
     verifier("accès distant : après le retour, le bac retrouve l'agent ssh et sa clé", e.get("pont") == ssh_admin.PONT
              and attendre(lambda: reveils(distante), 15) and "cle-de-l-essai" in reveils(distante)[0].instruction,
              (e, carte(distante), [t.instruction for t in reveils(distante)]))
