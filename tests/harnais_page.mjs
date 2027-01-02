@@ -2072,6 +2072,7 @@ async function scenarioEcritureDemandee() {
 // son issue, et le tour qu'elle ouvre.
 async function scenarioCommandeLongue() {
   const c = { commande: "make <tout>", explication: "compiler le projet", niveau: "confiance", posee_le: 1 };
+  const ci = { ci: { depot: "moi/projet", pr: 12 }, commande: "CI de moi/projet#12", explication: "PR moi/projet#12, commit abc1234", posee_le: 1 };
   const tours = [
     { ...TOUR_DU_FIL, num: 1, commandes_longues: [
       { ...c, id: "l1", statut: "a_valider", consequences: ["Elle efface un dossier."] },
@@ -2082,9 +2083,13 @@ async function scenarioCommandeLongue() {
       { ...c, id: "l6", statut: "en_cours", silence_signale_le: 1700000000, echeance_le: 1700020000 },
       { ...c, id: "l7", statut: "echeance", raison: "elle n'avait pas fini" },
       { ...c, id: "l8", statut: "a_valider", jusqu_au_succes: true },
-      { ...c, id: "l9", statut: "en_cours", jusqu_au_succes: true }] },
+      { ...c, id: "l9", statut: "en_cours", jusqu_au_succes: true },
+      { ...ci, id: "c1", statut: "en_cours", echeance_le: 1700020000, fin: "- tests : en cours" },
+      { ...ci, id: "c2", statut: "finie", verdict: "CI rouge", fin: "- <b>tests</b> : rouge", reveil: "ci non remise" },
+      { ...ci, id: "c3", statut: "echeance", raison: "pas de verdict" }] },
     { ...TOUR_DU_FIL, num: 2, instruction: "résultat", reveil: { commande: "l3", tache: "compiler le projet", statut: "finie" } },
     { ...TOUR_DU_FIL, num: 3, instruction: "avis", reveil: { commande: "l6", tache: "compiler le projet", silence: true } },
+    { ...TOUR_DU_FIL, num: 4, instruction: "ci", reveil: { commande: "c2", tache: "PR moi/projet#12", statut: "finie", ci: true } },
   ];
   const ouvrir = (refus) => ouvrirEtLaisserFaire((methode, chemin) => {
     if (methode === "GET" && chemin === "/sessions/s1") return { statut: 200, corps: { ...donneesPlausibles(methode, chemin), tours } };
@@ -2093,7 +2098,7 @@ async function scenarioCommandeLongue() {
   });
   const page = await ouvrir(false);
   const fil = page.htmlPanneau();
-  const boutons = [...fil.matchAll(/data-commande-longue="(l\d)" data-geste="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`).join(" ");
+  const boutons = [...fil.matchAll(/data-commande-longue="([lc]\d)" data-geste="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`).join(" ");
   const clic = (p, id, geste) => p.evenement("tache", "click", { target: { closest: () => ({ dataset: { commandeLongue: id, geste } }) } });
   for (const [id, geste] of [["l1", "accepter"], ["l1", "refuser"], ["l2", "arreter"]]) await clic(page, id, geste);
   await laisserFaire();
@@ -2103,7 +2108,7 @@ async function scenarioCommandeLongue() {
   await clic(refusee, "l2", "arreter");
   await laisserFaire();
   return [
-    verif("chaque état offre ses gestes, et une commande finie aucun", boutons === "l1:refuser l1:accepter l2:arreter l5:refuser l5:accepter l6:arreter l8:refuser l8:accepter l9:arreter", boutons),
+    verif("chaque état offre ses gestes, et une commande finie aucun", boutons === "l1:refuser l1:accepter l2:arreter l5:refuser l5:accepter l6:arreter l8:refuser l8:accepter l9:arreter c1:arreter", boutons),
     verif("une vérification dit qu'elle se répète, avant et après l'accord",
       fil.includes("répéter une vérification chaque minute") && fil.includes("Vérification répétée chaque minute depuis"), ""),
     verif("la carte dit ce que fait la commande et ce qu'elle entraîne",
@@ -2116,6 +2121,11 @@ async function scenarioCommandeLongue() {
     verif("l'arrêt à l'échéance se dit", /Commande arrêtée à l(')?(&#39;)?échéance/.test(fil), ""),
     verif("l'avis de silence ne se présente pas comme un résultat", fil.includes("Commande silencieuse, elle continue"), ""),
     verif("un réveil qui n'a pas pu se faire se dit", fil.includes("non remis : plafond"), ""),
+    verif("une CI dit sa PR, son commit, son échéance et l'état de ses contrôles",
+      /CI surveillée depuis \d\d:\d\d — PR moi\/projet#12, commit abc1234/.test(fil) && fil.includes("- tests : en cours"), ""),
+    verif("… puis son verdict, ou son absence, sans rien interpréter", fil.includes("<summary>CI rouge — PR moi/projet#12")
+      && /Surveillance de CI arrêtée à l(')?(&#39;)?échéance/.test(fil) && !fil.includes("<b>tests") && fil.includes("ci non remise"), ""),
+    verif("… et le tour de réveil dit que c'est une CI", fil.includes("Surveillance de CI réglée"), ""),
     verif("la commande et son journal ne s'interprètent pas",
       !fil.includes("make <tout>") && !fil.includes("<b>ligne 4"), ""),
     verif("le tour de réveil dit d'où il vient", fil.includes("Commande réglée") && !fil.includes("Compte rendu d'un sous-agent"), ""),

@@ -2,7 +2,7 @@
 schema: 1
 kind: mcp
 name: lancer-et-reveiller
-description: Confier une commande longue à l'interface et être réveillé à la fin avec son code de sortie et la fin de son journal. L'interface le joint elle-même à chaque agent qui a un terminal ; rien à cocher.
+description: Confier une commande longue à l'interface, ou lui faire suivre la CI d'une PR, et être réveillé à la fin avec le résultat. L'interface le joint elle-même à chaque agent qui a un terminal ; rien à cocher.
 module: noyau
 type: tool
 transport: http
@@ -11,7 +11,7 @@ permission: elevated
 
 # MCP — Lancer et réveiller
 
-`lancer_et_reveiller` — un seul outil :
+Deux outils. `lancer_et_reveiller` confie une commande :
 
 | Argument | Rôle |
 | --- | --- |
@@ -34,3 +34,18 @@ Trois commandes au plus à la fois par conversation, et une seule de même texte
 échéance, elle est arrêtée et l'agent réveillé avec la fin du journal. La
 commande et son réveil survivent à un redémarrage de l'interface ; après celui du
 poste, l'agent est réveillé avec « interrompue » et rien n'est relancé.
+
+`surveiller_ci` suit la CI (GitHub Actions) d'un commit d'une PR :
+
+| Argument | Rôle |
+| --- | --- |
+| `depot` | `propriétaire/dépôt` |
+| `pr` | le numéro de la PR |
+| `commit` | le commit à suivre, 7 caractères au moins |
+
+L'interface lit GitHub elle-même, avec son jeton en lecture seule, que l'agent ne voit
+pas ; rien à valider. Un dépôt, une PR ou un commit qu'elle ne peut pas lire est refusé
+tout de suite. Le réveil porte un verdict par contrôle (vert, rouge, n'a pas tourné,
+annulé, expiré) et le lien de son journal ; au bout de 3 heures, il vient sans verdict.
+Un nouveau push est une nouvelle demande. Une CI extérieure à GitHub Actions ne se voit
+pas. L'appel se consigne au carnet, comme tout appel de MCP.

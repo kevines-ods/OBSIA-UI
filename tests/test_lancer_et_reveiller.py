@@ -124,7 +124,7 @@ def reveille(s, n=1):
 s, tour = ouvrir()
 r = outil(s, "tools/list")
 verifier("la clé de la conversation liste l'outil, sans le jeton de l'interface",
-         [o["name"] for o in r["result"]["tools"]] == [reveil.NOM_FONCTION], r)
+         [o["name"] for o in r["result"]["tools"]] == [reveil.NOM_FONCTION, "surveiller_ci"], r)
 verifier("une clé inconnue n'ouvre rien", poster("/mcp-commande-longue/fausse", {}, jeton="")[0] == 401)
 for nom, commande in {"une commande vide": " ", "sudo": "sudo reboot", "un octet nul": "echo a\0b"}.items():
     texte, erreur = confier(s, commande)

@@ -456,6 +456,7 @@ jobs:
           lancer python3 tests/test_commandes_longues.py
           lancer python3 tests/test_lancer_et_reveiller.py
           lancer python3 tests/test_reveil_apres_redemarrage.py
+          lancer python3 tests/test_surveiller_ci.py
           lancer python3 tests/test_verification_sans_effet.py
           # Une note écrite par un agent isolé reste modifiable par la personne, et l'inverse.
           lancer python3 tests/test_ouvrir_les_notes.py
