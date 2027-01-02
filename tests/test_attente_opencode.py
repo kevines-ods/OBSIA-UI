@@ -102,8 +102,8 @@ def main():
         os.environ["PATH"] = avant
         shutil.rmtree(dossier, ignore_errors=True)
     print("Tout est vert." if not ECHECS else f"{len(ECHECS)} échec(s) : {ECHECS}")
-    return 1 if ECHECS else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
+    sys.exit(1 if ECHECS else 0)
