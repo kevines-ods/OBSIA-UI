@@ -600,11 +600,22 @@ verifier("… la suivante aussi, et aucune ne garde sa place", reveille(suivante
          and not srv.dependances.commandes_longues._vivantes, (cartes(suivante), etats_gardes()))
 
 # --------------------------------------------------------------- 7. le jeton
-traces = [JOURNAL.getvalue(), *(t.instruction for _, t in REVEILS)]
-for racine, _, noms in os.walk(DONNEES):
-    for nom in noms:
-        with open(os.path.join(racine, nom), encoding="utf-8", errors="replace") as f:
-            traces.append(f.read())
+def lire_le_disque() -> list[str]:
+    """Tout le dossier de données. Le service écrit encore : un temporaire peut être renommé
+    entre la liste et la lecture. On relit alors tout, pour ne pas manquer le fichier final."""
+    for _ in range(50):
+        with contextlib.suppress(FileNotFoundError):
+            textes = []
+            for racine, _, noms in os.walk(DONNEES):
+                for nom in noms:
+                    with open(os.path.join(racine, nom), encoding="utf-8", errors="replace") as f:
+                        textes.append(f.read())
+            return textes
+        time.sleep(0.1)
+    raise AssertionError("le dossier de données ne se stabilise pas")
+
+
+traces = [JOURNAL.getvalue(), *(t.instruction for _, t in REVEILS), *lire_le_disque()]
 verifier("le jeton n'est ni au fil, ni au disque, ni au journal, ni au réveil", not any(JETON in t for t in traces))
 verifier("toute lecture porte le jeton, aucune ne sort des routes prévues", all(
     a in (f"Bearer {JETON}", "Bearer perime") and d.startswith("/repos/") for d, a in DEMANDES))
