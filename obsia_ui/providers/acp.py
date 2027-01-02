@@ -94,6 +94,12 @@ DELAI_POIGNEE_DE_MAIN_A_LA_DEMANDE = 120.0
 #: la session pour toujours.
 DELAI_REPONSE = 300.0
 
+#: opencode rend la main sur `session/new` une fois ses serveurs MCP connectés, mais un court
+#: instant **avant** de montrer leurs outils au modèle, sans rien annoncer. Mesuré le 2027-01-02
+#: (v2.0.32, recherche web) : outil vu 1 fois sur 3 sans attente, 5 sur 5 après une seconde,
+#: serveur lent compris. Payé une fois, à l'ouverture, et seulement si des outils sont cochés.
+ATTENTE_OUTILS_OPENCODE = 1.0
+
 
 #: Ce que tout agent reçoit du serveur (2026-12-25) : de quoi tourner sur le
 #: système, jamais un secret. La base est celle du bac ; s'y ajoutent l'identité
@@ -878,6 +884,9 @@ class AcpProvider(Fournisseur):
                 yield from self._choisir_effort(id_session_acp, envoyer, attendre_reponse)
 
                 cnx["session"] = id_session_acp
+                if self.nom == "opencode" and serveurs_mcp:
+                    # « Arrêter » n'attend pas : le contrôle avant l'envoi prend la suite.
+                    self._annulation.wait(ATTENTE_OUTILS_OPENCODE)
             id_session_acp = cnx["session"]
             id_tour = cnx["prochain"]
             cnx["prochain"] += 1

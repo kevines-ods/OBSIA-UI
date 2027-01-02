@@ -2590,13 +2590,27 @@ serveur transmis par l'interface : la case cochée n'avait aucun effet, sans mes
   un seul outil du serveur, configuration du shell comprise — `test_mcp_par_version`.
 - [x] Vrai opencode isolé (v2.0.32) : recherche web réussie.
 
-*Limites* : opencode répond parfois avant que ses outils soient prêts, et n'annonce rien quand ils le
+*Limites* (l'attente est traitée par la tranche suivante) : opencode répond parfois avant que ses outils soient prêts, et n'annonce rien quand ils le
 sont. Au **premier message**, la recherche manquait dans cinq conversations isolées sur sept ; au
 second, elle était là, quatre fois sur quatre. Les réglages posés sur un agent d'opencode ne sont
 pas lus, mais passent après les nôtres et restent maîtres (mesuré, v2.0.32). Un serveur réglé outil
 par outil reste tel quel, sans message. La réouverture vise un préfixe : un serveur au nom voisin
 (`alpha_b` pour `alpha`), venu d'une configuration non lue, serait rouvert avec lui. *Hors périmètre* : cette attente, et les sous-agents, qui ne
 reçoivent aucun serveur.
+
+## Tranche « opencode attend ses outils » (2027-01-02)
+
+Origine : au premier message, la recherche cochée manquait souvent à opencode. Mesuré (v2.0.32, hors
+isolation) : la session s'ouvre une fois les serveurs connectés, même lents, mais leurs outils
+n'apparaissent au modèle qu'un court instant après. Outil vu 1 fois sur 3 sans attente, 5 sur 5 après
+une seconde.
+
+- [x] Le premier message à opencode part une seconde après l'ouverture ; les suivants, les autres agents
+  et une conversation sans outil coché n'attendent pas — `test_attente_opencode`.
+- [x] « Arrêter » pendant l'attente rend la main tout de suite — `test_attente_opencode`.
+- [ ] Vrai opencode isolé : recherche web au premier message, plusieurs fois de suite.
+
+*Limite* : délai fixe, car opencode n'annonce rien ; une machine très chargée peut encore le dépasser.
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 
