@@ -279,8 +279,14 @@ class CommandesMixin:
             self._conclure_commande_longue(session, tour, entree, carte, time.monotonic(), garde["muette"])
             return
         carte = {c: v for c, v in carte.items() if c != "raison"} | {"statut": "en_cours"}
-        self.deps.magasin.poser_commande_longue(session, tour, carte)
-        threading.Thread(target=self._suivre_la_ci, name="surveillance-ci", daemon=True, args=(session, tour, entree, carte, garde["muette"])).start()
+        try:
+            self.deps.magasin.poser_commande_longue(session, tour, carte)
+            threading.Thread(target=self._suivre_la_ci, name="surveillance-ci", daemon=True, args=(session, tour, entree, carte, garde["muette"])).start()
+        except Exception as exc:  # noqa: BLE001 — l'agent attend ce réveil : il saura qu'elle s'est arrêtée là
+            self.deps.commandes_longues.fermer(entree)
+            self._conclure_commande_longue(session, tour, entree, {
+                **carte, "statut": "interrompue", "raison": f"la surveillance n'a pas pu reprendre ({type(exc).__name__})",
+                "finie_le": time.time()}, time.monotonic(), garde["muette"])
 
     # ------------------------------------------------ RG3 : après un redémarrage
     def _reprendre_les_commandes(self, gardees: list[dict]) -> None:

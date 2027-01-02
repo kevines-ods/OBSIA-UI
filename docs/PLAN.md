@@ -3103,3 +3103,7 @@ la retirer plutôt que de l'intégrer.
   rouge, gardait le verdict au rouge) ; une exécution en échec n'est jamais verte ; texte borné à
   8 000 caractères ; un dépôt qui ne se lit plus se dit après cinq lectures, pas au bout de 3 h ; finie
   juste avant l'échéance, une CI se confirme quand même.
+  *Contre-relecture* : deux lectures se comparent dans un ordre fixe, et une CI qui change sans
+  cesse s'arrête au plus tard une minute après l'échéance, sans verdict ; un droit « Actions »
+  manquant se nomme, au lieu d'accuser le dépôt ; une surveillance qui ne peut pas reprendre
+  après un redémarrage le dit et réveille l'agent.

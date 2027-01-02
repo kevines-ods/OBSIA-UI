@@ -29,9 +29,9 @@ REPONSE_MAX = 10_000_000
 #: Lectures de suite sans voir le dépôt avant d'y renoncer : un 404 isolé arrive.
 DISPARU_MAX = 5
 #: Ce que le réveil et la carte portent, en caractères.
-TEXTE_MAX = 8_000
-#: GitHub ne rend pas plus de commits d'une PR.
-COMMITS_MAX = 250
+TEXTE_MAX, LIEN_MAX = 8_000, 300
+#: Confirmations laissées à une CI vue finie, une fois l'échéance passée.
+SURSIS = 3
 
 DESCRIPTION = (
     "Suivre la CI (GitHub Actions) d'un commit d'une PR et être réveillé quand elle finit, avec un verdict par "
@@ -76,7 +76,7 @@ class Refus(Exception):
 
 class Indisponible(Exception):
     """GitHub ne répond pas maintenant. `pause` : ce qu'il demande d'attendre, en secondes ;
-    `disparu` : il répond, mais ne montre pas ce dépôt."""
+    `disparu` : il répond, mais ne montre pas cette CI."""
 
     def __init__(self, raison: str, pause: float = 0.0, disparu: bool = False) -> None:
         super().__init__(raison)
@@ -84,7 +84,11 @@ class Indisponible(Exception):
 
 
 class Introuvable(Exception):
-    """GitHub dit ne pas connaître ce qu'on lui demande, ou ne pas vouloir le montrer."""
+    """GitHub dit ne pas connaître ce qu'on lui demande, ou le refuse à ce jeton (`interdit`)."""
+
+    def __init__(self, interdit: bool) -> None:
+        super().__init__()
+        self.interdit = interdit
 
 
 def _pause(entetes) -> float:
@@ -115,7 +119,7 @@ def _lire(chemin: str, jeton: str):
     if 300 <= code < 400:
         raise Refus("ce dépôt a été déplacé ou renommé sur GitHub : donne son nom actuel")
     if code == 404 or code == 403 and not pause:
-        raise Introuvable
+        raise Introuvable(code == 403)
     raise Indisponible(f"GitHub répond {code}", pause)
 
 
@@ -141,16 +145,17 @@ def verifier_demande(arguments: dict, jeton: str) -> tuple[str, int, str]:
     if not isinstance(commit, str) or not _COMMIT.fullmatch(commit):
         raise Refus("« commit » attend un commit de la PR, de 7 à 40 caractères hexadécimaux")
     try:
-        tete = _lire(f"/repos/{depot}/pulls/{numero}", jeton)["head"]["sha"]
+        pr = _lire(f"/repos/{depot}/pulls/{numero}", jeton)
+        tete, total = pr["head"]["sha"], int(pr["commits"])
         commits = [tete] if tete.startswith(commit) else [
             c["sha"] for c in _pages(f"/repos/{depot}/pulls/{numero}/commits", jeton)]
         trouves = {c for c in commits if c.startswith(commit)}
     except Introuvable:
         raise Refus(f"la PR {depot}#{numero} est introuvable, ou le jeton de l'interface ne peut pas la lire") from None
-    except (Indisponible, LookupError, TypeError, AttributeError) as exc:
+    except (Indisponible, LookupError, TypeError, AttributeError, ValueError) as exc:
         raise Refus(str(exc) if isinstance(exc, Indisponible) else "GitHub a rendu une réponse illisible") from None
-    if not trouves and len(commits) >= COMMITS_MAX:
-        raise Refus(f"GitHub ne montre que {COMMITS_MAX} commits de cette PR, et {commit} n'en est pas : suis son dernier commit")
+    if not trouves and total > len(commits):
+        raise Refus(f"GitHub ne montre que {len(commits)} commits de cette PR, et {commit} n'en est pas : suis son dernier commit")
     if len(trouves) != 1:
         raise Refus(f"{commit} n'est pas un commit de la PR {depot}#{numero}" if not trouves
                     else f"{commit} désigne plusieurs commits de la PR : donne-le en entier")
@@ -168,7 +173,7 @@ def _controle(nom: str, objet: dict) -> dict:
         etat, note = _ETATS.get(objet["conclusion"], ("rouge", ""))
     lien = str(objet.get("html_url") or "")
     return {"nom": " ".join(nom.split())[:200], "etat": etat, "note": note,
-            "lien": lien if re.fullmatch(r"https://github\.com/[\w./-]+", lien) else ""}
+            "lien": lien if len(lien) <= LIEN_MAX and re.fullmatch(r"https://github\.com/[\w./-]+", lien) else ""}
 
 
 def lire_controles(depot: str, commit: str, jeton: str) -> tuple[list[dict], bool]:
@@ -190,9 +195,11 @@ def lire_controles(depot: str, commit: str, jeton: str) -> tuple[list[dict], boo
                 siens.append(entiere)
             controles += siens
             fini = fini and run["status"] == "completed" and all(j["status"] == "completed" for j in jobs)
-        return controles, fini
-    except Introuvable:
-        raise Indisponible("GitHub ne montre plus ce dépôt au jeton de l'interface", disparu=True) from None
+        # Toujours dans le même ordre : GitHub ne promet pas le sien, et `suivre` compare deux lectures.
+        return sorted(controles, key=lambda c: tuple(c.values())), fini
+    except Introuvable as exc:
+        raise Indisponible("GitHub refuse au jeton de l'interface de lire cette CI : il lui faut « Actions : read »" if exc.interdit
+                           else "GitHub ne montre plus cette CI au jeton de l'interface", disparu=True) from None
     except (LookupError, TypeError, AttributeError, ValueError):
         raise Indisponible("GitHub a rendu une réponse illisible") from None
 
@@ -212,7 +219,7 @@ def en_clair(controles: list[dict]) -> str:
     """Une ligne par contrôle, ce qui ne va pas d'abord ; au-delà de `TEXTE_MAX`, leur nombre."""
     lignes = [f"- {c['nom']} : {c['etat']}" + (f" ({c['note']})" if c["note"] else "") + (f" — {c['lien']}" if c["lien"] else "")
               for c in sorted(controles, key=lambda c: c["etat"] == "vert")]
-    gardees, taille = 0, 0
+    gardees, taille = 0, 60  # la ligne du reste
     while gardees < len(lignes) and taille + len(lignes[gardees]) < TEXTE_MAX:
         taille += len(lignes[gardees]) + 1
         gardees += 1
@@ -225,6 +232,8 @@ def suivre(cible: dict, jeton: str, depuis: float, echeance: float, arret, montr
     vide ; `montrer(texte)` : l'état des contrôles a changé."""
     controles: list[dict] = []
     fini, confirme, panne, disparu = False, None, "", 0
+    # Une CI qui change à chaque lecture ne se confirme jamais ; après une coupure, le sursis part du retour.
+    butoir = max(echeance, time.time()) + SURSIS * CONFIRMATION
 
     def issue(statut: str, **plus) -> dict:
         return {"statut": statut, "fin": en_clair(controles), **plus}
@@ -257,5 +266,5 @@ def suivre(cible: dict, jeton: str, depuis: float, echeance: float, arret, montr
             time.sleep(0.05 if pause < 1 else 0.2)
         if arret():
             return issue("arretee", raison=arret())
-        if time.time() >= echeance and not fini:
+        if time.time() >= (butoir if fini else echeance):
             return issue("echeance", raison=PAS_DE_VERDICT + (f" ; {panne}" if panne else ""))
