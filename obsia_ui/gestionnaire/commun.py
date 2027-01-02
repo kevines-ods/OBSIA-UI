@@ -335,7 +335,7 @@ def _construire_fournisseur(
             # passés par l'appelant ; sans version, aucun. Les MCP propres de
             # l'agent, eux, sont coupés quand on sait le faire.
             serveurs_mcp=serveurs_mcp or [],
-            environnement=mcp_propres.coupure(modele, config.chemin_coffre),
+            environnement=mcp_propres.coupure(modele, config.chemin_coffre, serveurs_mcp),
             effort=effort,
             noter_effort=noter_effort,
             # Le modèle demandé **au pont** (tranche E) : `modele`, ici, est

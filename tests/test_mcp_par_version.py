@@ -25,6 +25,8 @@ ponts ACP qui consignent ce qu'ils reçoivent :
      documentés, sont **coupés** au lancement (`OPENCODE_CONFIG_CONTENT`,
      entrée complète `enabled: false` — mesuré sur opencode 2.0.32, carnet de
      la phase) ; la version avertit des sources qu'on ne lit pas.
+     Un serveur coché reste visible quand le réglage `tools` d'opencode le
+     cache ; un refus posé par `permission` n'est jamais rouvert.
   8. Rien de tout cela n'écrit dans le coffre (critère 16).
   9. La page, dans un vrai Chromium (`phase21a.mjs`) : cases cochées et
      inactives, refus à la coche venu à l'écran, version par défaut, version
@@ -51,6 +53,8 @@ os.environ.setdefault("OBSIA_UI_ENV_AGENTS", "FAKE_ACP_*")
 RACINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, RACINE)
+
+from obsia_ui import mcp_propres  # noqa: E402
 
 DE_L_INTERFACE = "lancer-et-reveiller"  # servi par l'interface, joint d'office à chaque tour
 ECHECS = []
@@ -106,6 +110,60 @@ def ecrire_fiche(dossier, nom):
         f.write(f"---\nkind: mcp\nname: {nom}\ndescription: Le serveur {nom}.\ntransport: stdio\npermission: normal\n---\n\n# {nom}\n")
 
 
+def epreuve_tools():
+    """Ce que `coupure` rouvre, selon les fichiers d'opencode (compte, puis coffre)."""
+    avant = {c: os.environ.get(c) for c in ("XDG_CONFIG_HOME", "OPENCODE_CONFIG")}
+
+    def rouvert(projet, *noms, compte=None):
+        with tempfile.TemporaryDirectory(prefix="obsia-tools-") as d:
+            os.makedirs(os.path.join(d, "cfg", "opencode"))
+            os.environ["XDG_CONFIG_HOME"] = os.path.join(d, "cfg")
+            os.environ.pop("OPENCODE_CONFIG", None)
+            for chemin, contenu in ((os.path.join(d, "opencode.json"), projet),
+                                    (os.path.join(d, "cfg", "opencode", "opencode.json"), compte)):
+                if contenu is not None:
+                    with open(chemin, "w", encoding="utf-8") as f:
+                        json.dump(contenu, f)
+            env = mcp_propres.coupure("opencode", d, [{"name": n} for n in noms])
+            return json.loads(env.get("OPENCODE_CONFIG_CONTENT", "{}")).get("tools")
+
+    cache = {"tools": {"alpha*": False}}
+    try:
+        for nom, obtenu, attendu in (
+            ("sans MCP propre, un serveur caché est rouvert", rouvert(cache, "alpha"), {"alpha_*": True}),
+            ("un serveur non transmis reste caché", rouvert(cache), None),
+            ("un serveur que rien ne cache n'est pas touché", rouvert(cache, "beta"), None),
+            ("`*` à faux cache tout : le serveur transmis est rouvert",
+             rouvert({"tools": {"*": False}}, "alpha"), {"alpha_*": True}),
+            ("la dernière règle gagne : déjà rouvert, rien à faire",
+             rouvert({"tools": {"*": False, "alpha*": True}}, "alpha"), None),
+            ("le nom est écrit comme opencode l'écrit",
+             rouvert({"tools": {"mon_outil*": False}}, "mon.outil"), {"mon_outil_*": True}),
+            ("un seul outil exclu le reste",
+             rouvert({"tools": {"alpha*": False, "alpha_lire": False}}, "alpha"),
+             {"alpha_*": True, "alpha_lire": False}),
+            ("un refus par `permission` n'est pas rouvert",
+             rouvert({**cache, "permission": {"alpha_*": "deny"}}, "alpha"), None),
+            ("même posé dans le fichier du compte",
+             rouvert(cache, "alpha", compte={"permission": {"alpha_*": "deny"}}), None),
+            ("ni une demande imposée à tout", rouvert({**cache, "permission": "ask"}, "alpha"), None),
+            ("ni une règle par ressource",
+             rouvert({**cache, "permission": {"alpha*": {"x": "ask"}}}, "alpha"), None),
+            ("une permission d'un autre outil ne gêne pas",
+             rouvert({**cache, "permission": {"gmail_*": "deny", "bash": {"x": "deny"}}}, "alpha"),
+             {"alpha_*": True}),
+            ("un réglage mal formé n'arrête rien", rouvert({"tools": ["alpha*"]}, "alpha"), None),
+        ):
+            verifier(nom, obtenu == attendu, f"{obtenu!r}")
+        verifier("l'ordre compte : l'outil exclu est redit après la réouverture",
+                 list(rouvert({"tools": {"alpha_lire": False, "alpha*": False}}, "alpha") or {})
+                 == ["alpha_*", "alpha_lire"])
+        verifier("un autre agent ne reçoit rien", mcp_propres.coupure("vibe", "/", [{"name": "alpha"}]) == {})
+    finally:
+        for cle, valeur in avant.items():
+            os.environ.pop(cle, None) if valeur is None else os.environ.__setitem__(cle, valeur)
+
+
 GABARIT = {"mcpServers": {
     "alpha": {"type": "stdio", "command": "python3", "args": ["-m", "alpha"]},
     "beta": {"type": "stdio", "command": "python3", "args": ["-m", "beta"]},
@@ -114,6 +172,7 @@ GABARIT = {"mcpServers": {
 
 
 def main():
+    epreuve_tools()
     racine = tempfile.mkdtemp(prefix="obsia-21a-")
     coffre = os.path.join(racine, "coffre")
     donnees = os.path.join(racine, "donnees")
@@ -143,7 +202,8 @@ def main():
     with open(os.path.join(maison, ".config", "opencode", "opencode.jsonc"), "w", encoding="utf-8") as f:
         f.write('{\n  // un commentaire, comme le permet JSONC\n'
                 '  "$schema": "https://opencode.ai/config.json",\n'
-                '  "mcp": {\n    "propre-x": {"type": "local", "command": ["serveur-secret", "--cle=TEMOIN-9931"], "enabled": true},\n  },\n}\n')
+                '  "mcp": {\n    "propre-x": {"type": "local", "command": ["serveur-secret", "--cle=TEMOIN-9931"], "enabled": true},\n  },\n'
+                '  "tools": {"alpha*": false, "beta*": false},\n}\n')
 
     j_oc = os.path.join(binaires, "journal-opencode")
     j_vb = os.path.join(binaires, "journal-vibe")
@@ -340,6 +400,9 @@ def main():
                  x.get("enabled") is False and x.get("type") and x.get("command"), f"{contenu!r}")
         verifier("rien de la configuration d'origine n'est recopié (une commande peut porter un secret)",
                  "TEMOIN-9931" not in (contenu or "") and "serveur-secret" not in (contenu or ""), f"{contenu!r}")
+        verifier("le serveur coché, caché par `tools`, est rouvert — et lui seul",
+                 (coupe.get("tools") or {}).get("alpha_*") is True
+                 and "beta_*" not in (coupe.get("tools") or {}), f"{contenu!r}")
         verifier("la liste transmise, elle, part toujours", noms_recus(j_oc) == ["alpha"], f"{noms_recus(j_oc)}")
         oc = version(v_oc["id"])
         verifier("la version d'opencode avertit des sources qu'on ne lit pas",

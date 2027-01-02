@@ -19,11 +19,18 @@ documente — celui du compte, celui que désigne `OPENCODE_CONFIG`, ceux du
 projet à la racine du coffre. Une configuration distante ou imposée par un
 administrateur ne se lit pas d'ici : la version le **dit**, sans prétendre.
 
+Le réglage `tools` de ces mêmes fichiers cache aussi les serveurs **transmis**
+(mesuré le 2027-01-02, v2.0.32 : `"searxng*": false` rend l'outil absent). Une
+case cochée n'avait alors aucun effet : `reouverture` la fait valoir. opencode
+lit `tools` comme des règles de permission, la dernière l'emporte ; un refus ou
+une demande posés par `permission` restent donc maîtres, et rien n'est rouvert.
+
 Pour les autres agents, rien n'est mesuré : la version le dit aussi.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -73,32 +80,66 @@ def fichiers_opencode(chemin_coffre: str) -> list[str]:
     return [c for c in candidats if os.path.isfile(c)]
 
 
-def mcp_opencode(chemin_coffre: str) -> dict[str, dict]:
-    """Nom → entrée de chaque MCP propre d'opencode. Un fichier illisible est
+def _configurations(chemin_coffre: str) -> list[dict]:
+    """Le contenu de ces fichiers, dans l'ordre. Un fichier illisible est
     sauté : il ne charge rien non plus chez opencode, qui le refuserait."""
-    trouves: dict[str, dict] = {}
+    lues = []
     for chemin in fichiers_opencode(chemin_coffre):
         try:
             with open(chemin, encoding="utf-8") as f:
                 contenu = json.loads(_sans_commentaires(f.read()))
         except (OSError, ValueError):
             continue
-        serveurs = contenu.get("mcp") if isinstance(contenu, dict) else None
+        if isinstance(contenu, dict):
+            lues.append(contenu)
+    return lues
+
+
+def mcp_opencode(configurations: list[dict]) -> dict[str, dict]:
+    """Nom → entrée de chaque MCP propre d'opencode."""
+    trouves: dict[str, dict] = {}
+    for contenu in configurations:
+        serveurs = contenu.get("mcp")
         if isinstance(serveurs, dict):
             trouves.update({n: e for n, e in serveurs.items() if isinstance(e, dict)})
     return trouves
 
 
-def coupure(agent_cli: str, chemin_coffre: str) -> dict[str, str]:
-    """L'environnement à ajouter au lancement du pont pour couper ses MCP
-    propres — vide quand il n'y a rien à couper ou qu'on ne sait pas."""
+def reouverture(configurations: list[dict], noms: list[str]) -> dict[str, bool]:
+    """Les règles `tools` qui rendent visibles les serveurs `noms`, quand un
+    réglage `tools` les cache en entier. Un outil exclu seul le reste : sa règle
+    est redite **après**, puisque la dernière l'emporte."""
+    regles: list[tuple[str, bool]] = []
+    gardees: list[str] = []
+    for contenu in configurations:
+        tools, permission = contenu.get("tools"), contenu.get("permission")
+        if isinstance(tools, dict):
+            regles += [(m, v) for m, v in tools.items() if isinstance(v, bool)]
+        if isinstance(permission, str):
+            permission = {"*": permission}
+        if isinstance(permission, dict):
+            gardees += [m for m, v in permission.items() if v != "allow"]
+    ouverts, couvrants = {}, set()
+    for nom in noms:
+        prefixe = re.sub(r"[^a-zA-Z0-9_-]", "_", nom) + "_"
+        couvre = [(m, v) for m, v in regles if fnmatch.fnmatchcase(prefixe, m)]
+        if couvre and not couvre[-1][1] and not any(fnmatch.fnmatchcase(prefixe, m) for m in gardees):
+            ouverts[prefixe + "*"] = True
+            couvrants.update(m for m, _ in couvre)
+    if ouverts:
+        ouverts.update({m: False for m, v in dict(regles).items() if not v and m not in couvrants})
+    return ouverts
+
+
+def coupure(agent_cli: str, chemin_coffre: str, transmis: list[dict] | None = None) -> dict[str, str]:
+    """L'environnement à ajouter au lancement du pont : ses MCP propres coupés,
+    les serveurs `transmis` visibles — vide quand il n'y a rien à faire ou
+    qu'on ne sait pas."""
     if agent_cli != "opencode":
         return {}
-    propres = mcp_opencode(chemin_coffre)
-    if not propres:
-        return {}
+    configurations = _configurations(chemin_coffre)
     coupes = {}
-    for nom, entree in propres.items():
+    for nom, entree in mcp_opencode(configurations).items():
         # Une entrée complète, éteinte — mais **rien** de la configuration
         # d'origine n'y est recopié, sauf son nom et son genre : une commande ou
         # une adresse peut porter un secret (relecture de la PR #76, constat 2).
@@ -107,7 +148,9 @@ def coupure(agent_cli: str, chemin_coffre: str) -> dict[str, str]:
             coupes[nom] = {"type": "remote", "url": "http://127.0.0.1:9", "enabled": False}
         else:
             coupes[nom] = {"type": "local", "command": ["true"], "enabled": False}
-    return {"OPENCODE_CONFIG_CONTENT": json.dumps({"mcp": coupes}, ensure_ascii=False)}
+    ouverts = reouverture(configurations, [s["name"] for s in transmis or []])
+    contenu = {**({"mcp": coupes} if coupes else {}), **({"tools": ouverts} if ouverts else {})}
+    return {"OPENCODE_CONFIG_CONTENT": json.dumps(contenu, ensure_ascii=False)} if contenu else {}
 
 
 def avertissement(agent_cli: str) -> str:
