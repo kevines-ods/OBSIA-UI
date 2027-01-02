@@ -2594,7 +2594,8 @@ serveur transmis par l'interface : la case cochée n'avait aucun effet, sans mes
 sont. Au **premier message**, la recherche manquait dans cinq conversations isolées sur sept ; au
 second, elle était là, quatre fois sur quatre. Les réglages posés sur un agent d'opencode ne sont
 pas lus, mais passent après les nôtres et restent maîtres (mesuré, v2.0.32). Un serveur réglé outil
-par outil reste tel quel, sans message. *Hors périmètre* : cette attente, et les sous-agents, qui ne
+par outil reste tel quel, sans message. La réouverture vise un préfixe : un serveur au nom voisin
+(`alpha_b` pour `alpha`), venu d'une configuration non lue, serait rouvert avec lui. *Hors périmètre* : cette attente, et les sous-agents, qui ne
 reçoivent aucun serveur.
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
