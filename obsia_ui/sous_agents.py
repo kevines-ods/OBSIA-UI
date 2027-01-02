@@ -65,7 +65,7 @@ import uuid
 from typing import Callable, Optional
 
 from .chantiers import DOSSIER_PROJETS, projet_du_carnet
-from . import bac, bornes, commiter, ecritures as ecritures_temoin, limites, niveaux, reveil_de_commande
+from . import bac, bornes, commiter, ecritures as ecritures_temoin, limites, niveaux, reveil_de_commande, surveillance_ci
 
 NOM_OUTIL_MCP = "proposer-un-sous-agent"
 NOM_FONCTION = "proposer_sous_agent"
@@ -81,7 +81,8 @@ INTERDITS_SOUS_AGENT = (NOM_OUTIL_MCP, "modele-local")
 #: annonce `mcp__<serveur>__<outil>` (mesuré le 2026-12-29) ; un pont qui ne donne pas
 #: de nom garde la demande d'accord.
 _JUGENT_EUX_MEMES = ((NOM_OUTIL_MCP, NOM_FONCTION),
-                     (reveil_de_commande.NOM_SERVEUR, reveil_de_commande.NOM_FONCTION))
+                     (reveil_de_commande.NOM_SERVEUR, reveil_de_commande.NOM_FONCTION),
+                     (reveil_de_commande.NOM_SERVEUR, surveillance_ci.NOM_FONCTION))
 
 
 def est_la_proposition(demande: dict, categorie: str, par_le_harnais: bool) -> bool:
@@ -90,6 +91,7 @@ def est_la_proposition(demande: dict, categorie: str, par_le_harnais: bool) -> b
     Il ne fait que poser la carte du sous-agent, qui est la validation : une
     demande de plus expirait sans être vue, et rien ne partait (2026-12-29).
     De même pour la commande longue : l'outil la juge et pose sa propre carte.
+    Suivre une CI ne fait que lire GitHub : rien à valider.
     Le titre ne compte pas, et la marque du harnais (`mcp`) n'est crue que si
     c'est bien lui qui demande."""
     if par_le_harnais:

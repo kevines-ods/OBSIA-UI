@@ -20,7 +20,8 @@ DOSSIER = "commandes-longues"
 _TEXTES = ("carte", "session", "tour", "identifiant", "texte", "poste", "pont", "identite", "arret")
 #: `muette` : la personne a arrêté la conversation depuis, elle ne se réveille pas.
 #: `limite` : l'échéance, à l'horloge monotone de ce démarrage du poste ; 0 si elle manque.
-CHAMPS = (*_TEXTES, "isolee", "muette", "limite")
+#: `ci` : une surveillance de CI, sans commande ; sa carte dit quoi suivre et jusqu'à quand.
+CHAMPS = (*_TEXTES, "isolee", "muette", "ci", "limite")
 _NOM = re.compile(r"[0-9a-f]{32}\.json")
 _VERROU = threading.Lock()
 
@@ -76,7 +77,7 @@ def _ecrire(dossier_donnees: str, etat: dict) -> None:
 
 def garder(dossier_donnees: str, **etat) -> None:
     with _VERROU:
-        _ecrire(dossier_donnees, {**dict.fromkeys(_TEXTES, ""), "isolee": False, "muette": False, "limite": 0.0,
+        _ecrire(dossier_donnees, {**dict.fromkeys(_TEXTES, ""), "isolee": False, "muette": False, "ci": False, "limite": 0.0,
                                   "poste": demarrage_du_poste(), **etat})
 
 
@@ -85,8 +86,9 @@ def _lire(chemin: str, instance: str) -> dict:
         etat = json.load(f)
     if isinstance(etat, dict):
         etat.setdefault("limite", 0.0)  # écrit avant RG4 : sa commande tourne peut-être encore
+        etat.setdefault("ci", False)  # … ou avant RG6
     if not isinstance(etat, dict) or set(etat) != set(CHAMPS) or any(not isinstance(etat[c], str) for c in _TEXTES) \
-            or any(not isinstance(etat[c], bool) for c in ("isolee", "muette")) \
+            or any(not isinstance(etat[c], bool) for c in ("isolee", "muette", "ci")) \
             or type(etat["limite"]) not in (int, float) or not 0 <= etat["limite"] < 1e12:
         raise ValueError("champs inattendus")
     # Le nom de l'unité à arrêter et des fichiers à lire en sort.

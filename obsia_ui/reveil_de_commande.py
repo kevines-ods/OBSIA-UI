@@ -11,6 +11,8 @@ from __future__ import annotations
 import threading
 import uuid
 
+from . import surveillance_ci
+
 NOM_SERVEUR = "lancer-et-reveiller"
 NOM_FONCTION = "lancer_et_reveiller"
 
@@ -96,6 +98,8 @@ def au_redemarrage(carte: dict) -> dict:
 
 def issue_en_clair(carte: dict) -> str:
     statut, raison = carte.get("statut"), str(carte.get("raison") or "")
+    if carte.get("ci"):
+        return str(carte.get("verdict")) if statut == "finie" else raison
     if statut == "finie":
         return "terminée avec succès (code 0)" if carte.get("code") == 0 else f"terminée en échec (code {carte.get('code')})"
     if statut == "interrompue":
@@ -130,10 +134,13 @@ def message_de_silence(carte: dict, minutes: int, nonce: str = "") -> str:
 
 def message_de_reveil(carte: dict, nonce: str = "") -> str:
     """Le tour de réveil."""
-    lignes = _message(f"une {'vérification' if carte.get('jusqu_au_succes') else 'commande'} que tu lui avais confiée est réglée.",
+    lignes = _message(f"une {'surveillance de CI' if carte.get('ci') else 'vérification' if carte.get('jusqu_au_succes') else 'commande'} "
+                      "que tu lui avais confiée est réglée.",
                       f"Issue : {' '.join(issue_en_clair(carte).split())}", carte, nonce)
     if carte.get("statut") == "refusee":
         lignes.append("Ne la relance pas sans que la personne le demande : dis-le, ou propose autre chose.")
+    elif carte.get("ci"):
+        lignes.append(surveillance_ci.LIMITE)
     else:
         lignes.append("Reprends ton travail d'après cette issue. Une commande n'est réussie que si elle rend le code 0.")
     return "\n".join(lignes)

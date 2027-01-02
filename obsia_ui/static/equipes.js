@@ -581,7 +581,7 @@ function rendreTour(tour, index, agentSession) {
     : courrier
     ? `Courrier reçu · ${courrier.length} message${courrier.length > 1 ? "s" : ""}${heure ? ` · ${heure}` : ""}`
     : reveil && reveil.commande
-      ? `${reveil.silence ? "Commande silencieuse, elle continue" : "Commande réglée"}${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
+      ? `${reveil.silence ? "Commande silencieuse, elle continue" : reveil.ci ? "Surveillance de CI réglée" : "Commande réglée"}${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
     : reveil
       ? `Compte rendu d'un sous-agent${reveil.tache ? ` · ${echapper(enUneLigne(reveil.tache))}` : ""}${heure ? ` · ${heure}` : ""}`
       : "";
@@ -1194,6 +1194,10 @@ function enHeures(heures) {
   const minutes = Math.max(1, Math.round(heures * 60));
   return [minutes >= 60 && `${Math.floor(minutes / 60)} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(" ");
 }
+// RG6 (US-92, US-93) : les contrôles d'une CI, un par ligne.
+function etatDesControles(c) {
+  return `<pre class="action-apercu sortie-commande">${echapper(c.fin || "(aucun contrôle vu pour l'instant)")}</pre>`;
+}
 function rendreCommandeLongue(c) {
   const id = attribut(c.id);
   const bouton = (geste, texte, accent = "") =>
@@ -1210,13 +1214,18 @@ function rendreCommandeLongue(c) {
       <div>${bouton("refuser", "Refuser")} ${bouton("accepter", "Accepter", ' class="accent"')}</div></div>`;
   }
   const quoi = echapper(enUneLigne(c.explication || c.commande, 120));
+  const nonRemis = c.reveil ? `<div class="aide" data-reveil-non-remis="${id}">${echapper(String(c.reveil))}</div>` : "";
   if (c.statut === "en_cours") {
     const depuis = heureDe(c.lancee_le || c.posee_le);
     return `<div class="action-card commande-harnais">
-      <div>${c.jusqu_au_succes ? "Vérification répétée chaque minute" : "Commande en cours"}${depuis ? ` depuis ${depuis}` : ""} — ${quoi}</div>
+      <div>${c.ci ? "CI surveillée" : c.jusqu_au_succes ? "Vérification répétée chaque minute" : "Commande en cours"}${depuis ? ` depuis ${depuis}` : ""} — ${quoi}</div>
       ${c.silence_signale_le ? `<div class="aide">Aucune sortie pendant au moins 30 min, constaté à ${heureDe(c.silence_signale_le)}</div>` : ""}
       ${c.echeance_le ? `<div class="aide">Arrêtée d'office à ${heureDe(c.echeance_le)}</div>` : ""}
-      ${commande}<div>${bouton("arreter", "Arrêter")}</div></div>`;
+      ${c.ci ? etatDesControles(c) : commande}<div>${bouton("arreter", "Arrêter")}</div></div>`;
+  }
+  if (c.ci) {
+    return `<details class="sous-agent-fini"${ouvertSi(`l${c.id}f`)} data-pli="l${id}f"><summary>${echapper(c.statut === "finie" ? c.verdict : `Surveillance de CI ${ISSUES_COMMANDE[c.statut] || c.statut}`)} — ${quoi}</summary>
+      ${c.raison ? `<div class="aide">${echapper(c.raison)}</div>` : ""}${etatDesControles(c)}</details>` + nonRemis;
   }
   const issue = c.statut === "finie"
     ? (c.code === 0 ? "terminée avec succès" : `terminée en échec (code ${c.code})`)
@@ -1225,7 +1234,7 @@ function rendreCommandeLongue(c) {
     ${c.raison ? `<div class="aide">${echapper(c.raison)}</div>` : ""}
     <pre class="action-apercu">${echapper(c.commande || "")}</pre>
     <pre class="action-apercu sortie-commande">${echapper(c.fin || "(aucune sortie)")}</pre></details>`
-    + (c.reveil ? `<div class="aide" data-reveil-non-remis="${id}">${echapper(String(c.reveil))}</div>` : "");
+    + nonRemis;
 }
 
 function rendreSousAgent(c) {
