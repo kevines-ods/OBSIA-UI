@@ -446,7 +446,7 @@ demander(s, sha)
 srv.dependances.magasin.terminer_tour(s, tour)
 verifier("une CI qui change à chaque lecture ne passe pas l'échéance : pas de verdict", attendre(lambda: reveils(s.id), 4)
          and "pas de verdict" in reveils(s.id)[0].instruction and "CI verte" not in reveils(s.id)[0].instruction
-         and cartes(s.id)[0]["statut"] == "echeance", [t.instruction for t in reveils(s.id)])
+         and "changeait encore" in reveils(s.id)[0].instruction and cartes(s.id)[0]["statut"] == "echeance", [t.instruction for t in reveils(s.id)])
 ci.ECHEANCE = garde_e
 s, tour = ouvrir()
 sha = commit(run(job("tests", "success")), run(job("pages", "success"), nom="Publier"))
@@ -563,7 +563,8 @@ with open(os.path.join(DONNEES, gardees.DOSSIER, f"{id_perdue}.json"), "w", enco
 RUNS[sha_finie] = [run(job("tests", "failure"), conclusion="failure")]
 RUNS[sha_muette] = [run(job("tests", "success"))]
 RUNS[sha_tardive] = [run(job("tests", "success"))]
-time.sleep(1.8)
+time.sleep(3.5)  # l'échéance de `tardive` est passée de plus que le sursis : il ne peut partir que du retour
+ci.SURSIS, garde_s = 20, ci.SURSIS  # 2 s pour se confirmer, même sur une machine lente
 demarrer()
 verifier("au retour, elle reprend avec la même échéance", cartes(pendant)[0]["statut"] == "en_cours"
          and cartes(pendant)[0]["echeance_le"] == echeance, cartes(pendant))
@@ -571,6 +572,7 @@ verifier("finie pendant la coupure : le verdict arrive", reveille(finie) and "CI
 verifier("échéance passée pendant la coupure : pas de verdict", reveille(passee) and "pas de verdict" in reveils(passee)[0].instruction)
 verifier("finie pendant la coupure, échéance passée depuis longtemps : le verdict arrive quand même", reveille(tardive)
          and "CI verte" in reveils(tardive)[0].instruction, [t.instruction for t in reveils(tardive)])
+ci.SURSIS = garde_s
 verifier("état illisible : dite perdue au fil, et le service tourne", cartes(perdue)[0]["statut"] == "interrompue"
          and cartes(perdue)[0]["raison"] and not reveils(perdue), cartes(perdue))
 verifier("conversation arrêtée avant la coupure : pas de réveil, la carte le dit",

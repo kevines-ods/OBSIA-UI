@@ -53,7 +53,7 @@ ARMEE = ("La surveillance est armée. Finis ton tour maintenant : tu seras réve
 SANS_JETON = ("Refusé : l'interface n'a pas de jeton GitHub (OBSIA_UI_GITHUB_JETON). Dis-le à la personne ; rien n'est armé.")
 DEJA = "Cette CI est déjà suivie pour cette conversation : attends son réveil."
 JETON_REFUSE = "GitHub refuse le jeton de l'interface (expiré ou révoqué)"
-PAS_DE_VERDICT = "pas de verdict, la CI n'avait pas fini au bout du délai"
+PAS_DE_VERDICT = "pas de verdict au bout du délai : la CI n'avait pas été vue finie, ou changeait encore"
 VERTE = "CI verte"
 LIMITE = ("Cette CI n'est réussie que si l'issue la dit verte. Je ne vois que GitHub Actions, sur ce commit-là : une CI extérieure à "
           "GitHub n'y paraît pas. Reprends ton travail d'après cette issue.")
