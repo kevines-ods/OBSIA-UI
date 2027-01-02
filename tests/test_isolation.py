@@ -1124,7 +1124,8 @@ def interface():
             if len(lus(JOURNAL_AGENT)) > avant:
                 break
             time.sleep(0.05)
-        time.sleep(0.5)
+        # Le tour est vraiment en cours : opencode attend ses outils avant le premier message.
+        attendre(sid, lambda t: t.get("raisonnement"))
         os.unlink(f"{T}/pilotage.json")
         appel("POST", f"/sessions/{sid}/arret", {})
         attendre(sid, lambda t: t.get("termine"))
