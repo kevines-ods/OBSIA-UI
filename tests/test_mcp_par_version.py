@@ -112,13 +112,16 @@ def ecrire_fiche(dossier, nom):
 
 def epreuve_tools():
     """Ce que `coupure` rouvre, selon les fichiers d'opencode (compte, puis coffre)."""
-    avant = {c: os.environ.get(c) for c in ("XDG_CONFIG_HOME", "OPENCODE_CONFIG")}
+    avant = {c: os.environ.get(c) for c in ("XDG_CONFIG_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT")}
 
-    def rouvert(projet, *noms, compte=None):
+    def rouvert(projet, *noms, compte=None, shell=None):
         with tempfile.TemporaryDirectory(prefix="obsia-tools-") as d:
             os.makedirs(os.path.join(d, "cfg", "opencode"))
             os.environ["XDG_CONFIG_HOME"] = os.path.join(d, "cfg")
             os.environ.pop("OPENCODE_CONFIG", None)
+            os.environ.pop("OPENCODE_CONFIG_CONTENT", None)
+            if shell is not None:
+                os.environ["OPENCODE_CONFIG_CONTENT"] = shell if isinstance(shell, str) else json.dumps(shell)
             for chemin, contenu in ((os.path.join(d, "opencode.json"), projet),
                                     (os.path.join(d, "cfg", "opencode", "opencode.json"), compte)):
                 if contenu is not None:
@@ -131,7 +134,8 @@ def epreuve_tools():
     try:
         for nom, obtenu, attendu in (
             ("sans MCP propre, un serveur caché est rouvert", rouvert(cache, "alpha"), {"alpha_*": True}),
-            ("un serveur non transmis reste caché", rouvert(cache), None),
+            ("un serveur non transmis reste caché",
+             rouvert({"tools": {"alpha*": False, "beta*": False}}, "beta"), {"beta_*": True}),
             ("un serveur que rien ne cache n'est pas touché", rouvert(cache, "beta"), None),
             ("`*` à faux cache tout : le serveur transmis est rouvert",
              rouvert({"tools": {"*": False}}, "alpha"), {"alpha_*": True}),
@@ -139,9 +143,24 @@ def epreuve_tools():
              rouvert({"tools": {"*": False, "alpha*": True}}, "alpha"), None),
             ("le nom est écrit comme opencode l'écrit",
              rouvert({"tools": {"mon_outil*": False}}, "mon.outil"), {"mon_outil_*": True}),
-            ("un seul outil exclu le reste",
-             rouvert({"tools": {"alpha*": False, "alpha_lire": False}}, "alpha"),
-             {"alpha_*": True, "alpha_lire": False}),
+            # Un réglage qui vise un outil du serveur : la personne a choisi
+            # dans le détail, rien n'est rouvert (relecture de la PR #434).
+            ("un outil exclu seul le reste",
+             rouvert({"tools": {"alpha*": False, "alpha_lire": False}}, "alpha"), None),
+            ("un outil gardé seul n'ouvre pas les autres",
+             rouvert({"tools": {"alpha*": False, "alpha_lire": True}}, "alpha"), None),
+            ("une demande posée sur un seul outil reste",
+             rouvert({**cache, "permission": {"alpha_lire": "ask"}}, "alpha"), None),
+            ("un outil permis seul n'ouvre pas les autres",
+             rouvert({**cache, "permission": {"alpha_lire": "allow"}}, "alpha"), None),
+            ("une règle fine commençant par un joker compte aussi",
+             rouvert({**cache, "permission": {"*_lire": "ask"}}, "alpha"), None),
+            ("un outil exclu par la configuration du shell le reste",
+             rouvert(cache, "alpha", shell={"tools": {"alpha_lire": False}}), None),
+            ("une demande posée par la configuration du shell reste",
+             rouvert(cache, "alpha", shell={"permission": {"alpha_*": "ask"}}), None),
+            ("une configuration du shell illisible n'arrête rien",
+             rouvert(cache, "alpha", shell="pas du json"), {"alpha_*": True}),
             ("un refus par `permission` n'est pas rouvert",
              rouvert({**cache, "permission": {"alpha_*": "deny"}}, "alpha"), None),
             ("même posé dans le fichier du compte",
@@ -155,9 +174,6 @@ def epreuve_tools():
             ("un réglage mal formé n'arrête rien", rouvert({"tools": ["alpha*"]}, "alpha"), None),
         ):
             verifier(nom, obtenu == attendu, f"{obtenu!r}")
-        verifier("l'ordre compte : l'outil exclu est redit après la réouverture",
-                 list(rouvert({"tools": {"alpha_lire": False, "alpha*": False}}, "alpha") or {})
-                 == ["alpha_*", "alpha_lire"])
         verifier("un autre agent ne reçoit rien", mcp_propres.coupure("vibe", "/", [{"name": "alpha"}]) == {})
     finally:
         for cle, valeur in avant.items():

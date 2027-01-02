@@ -22,8 +22,9 @@ administrateur ne se lit pas d'ici : la version le **dit**, sans prétendre.
 Le réglage `tools` de ces mêmes fichiers cache aussi les serveurs **transmis**
 (mesuré le 2027-01-02, v2.0.32 : `"searxng*": false` rend l'outil absent). Une
 case cochée n'avait alors aucun effet : `reouverture` la fait valoir. opencode
-lit `tools` comme des règles de permission, la dernière l'emporte ; un refus ou
-une demande posés par `permission` restent donc maîtres, et rien n'est rouvert.
+lit `tools` comme des règles de permission, la dernière l'emporte : rien n'est
+donc rouvert si `permission` refuse ou demande, ni si une règle vise un seul
+outil du serveur.
 
 Pour les autres agents, rien n'est mesuré : la version le dit aussi.
 """
@@ -34,6 +35,8 @@ import fnmatch
 import json
 import os
 import re
+
+from . import profil_de_version
 
 AVERTISSEMENT_OPENCODE = (
     "Les MCP de la configuration propre d'opencode (compte, projet, OPENCODE_CONFIG) "
@@ -105,29 +108,40 @@ def mcp_opencode(configurations: list[dict]) -> dict[str, dict]:
     return trouves
 
 
+def _portee(motif: str, prefixe: str) -> str:
+    """Ce qu'un motif vise parmi les outils d'un serveur (tous nommés
+    `prefixe…`) : « tous », « certains » ou « aucun ». Dans le doute, « certains »."""
+    if fnmatch.fnmatchcase(prefixe + "\0", motif):  # un nom qu'aucun motif ne vise exprès
+        return "tous"
+    fixe = re.split(r"[*?\[]", motif, maxsplit=1)[0]
+    if fixe.startswith(prefixe) or (fixe != motif and prefixe.startswith(fixe)):
+        return "certains"
+    return "aucun"
+
+
 def reouverture(configurations: list[dict], noms: list[str]) -> dict[str, bool]:
     """Les règles `tools` qui rendent visibles les serveurs `noms`, quand un
-    réglage `tools` les cache en entier. Un outil exclu seul le reste : sa règle
-    est redite **après**, puisque la dernière l'emporte."""
-    regles: list[tuple[str, bool]] = []
-    gardees: list[str] = []
+    réglage `tools` les cache **en bloc**. Dès qu'une règle vise certains de
+    leurs outils, ou que `permission` refuse ou demande, rien n'est rouvert :
+    la nôtre passerait après et élargirait les droits (relecture de la PR #434)."""
+    tools: list[tuple[str, bool]] = []
+    permissions: list[tuple[str, object]] = []
     for contenu in configurations:
-        tools, permission = contenu.get("tools"), contenu.get("permission")
-        if isinstance(tools, dict):
-            regles += [(m, v) for m, v in tools.items() if isinstance(v, bool)]
-        if isinstance(permission, str):
-            permission = {"*": permission}
-        if isinstance(permission, dict):
-            gardees += [m for m, v in permission.items() if v != "allow"]
-    ouverts, couvrants = {}, set()
+        t, p = contenu.get("tools"), contenu.get("permission")
+        if isinstance(t, dict):
+            tools += [(m, v) for m, v in t.items() if isinstance(v, bool)]
+        if isinstance(p, str):
+            p = {"*": p}
+        if isinstance(p, dict):
+            permissions += p.items()
+    ouverts = {}
     for nom in noms:
         prefixe = re.sub(r"[^a-zA-Z0-9_-]", "_", nom) + "_"
-        couvre = [(m, v) for m, v in regles if fnmatch.fnmatchcase(prefixe, m)]
-        if couvre and not couvre[-1][1] and not any(fnmatch.fnmatchcase(prefixe, m) for m in gardees):
+        en_bloc = [v for m, v in tools if _portee(m, prefixe) == "tous"]
+        detail = any(_portee(m, prefixe) == "certains" for m, _ in tools + permissions)
+        garde = any(v != "allow" and _portee(m, prefixe) == "tous" for m, v in permissions)
+        if en_bloc and not en_bloc[-1] and not detail and not garde:
             ouverts[prefixe + "*"] = True
-            couvrants.update(m for m, _ in couvre)
-    if ouverts:
-        ouverts.update({m: False for m, v in dict(regles).items() if not v and m not in couvrants})
     return ouverts
 
 
@@ -148,7 +162,10 @@ def coupure(agent_cli: str, chemin_coffre: str, transmis: list[dict] | None = No
             coupes[nom] = {"type": "remote", "url": "http://127.0.0.1:9", "enabled": False}
         else:
             coupes[nom] = {"type": "local", "command": ["true"], "enabled": False}
-    ouverts = reouverture(configurations, [s["name"] for s in transmis or []])
+    # Celle du shell s'ajoute à la nôtre au lancement (`fusionner_environnement`) :
+    # ses règles comptent aussi, sans que ses MCP soient coupés ici.
+    du_shell = profil_de_version.config_en_ligne(dict(os.environ))
+    ouverts = reouverture([*configurations, du_shell], [s["name"] for s in transmis or []])
     contenu = {**({"mcp": coupes} if coupes else {}), **({"tools": ouverts} if ouverts else {})}
     return {"OPENCODE_CONFIG_CONTENT": json.dumps(contenu, ensure_ascii=False)} if contenu else {}
 

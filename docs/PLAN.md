@@ -2584,15 +2584,17 @@ un passage. *Hors périmètre* : le bac, dont le réseau passe par la liste du r
 Origine : essai d'opencode isolé. Le réglage `tools` du coffre (`"searxng*": false`) cachait aussi le
 serveur transmis par l'interface : la case cochée n'avait aucun effet, sans message.
 
-- [x] Un serveur coché que `tools` cache est rouvert au lancement, lui seul ; un outil exclu seul le
-  reste — `test_mcp_par_version`.
-- [x] Un refus ou une demande posés par `permission` restent maîtres — `test_mcp_par_version`.
+- [x] Un serveur coché que `tools` cache en bloc est rouvert au lancement, lui seul —
+  `test_mcp_par_version`.
+- [x] Aucun droit élargi : rien n'est rouvert si `permission` refuse ou demande, ni si une règle vise
+  un seul outil du serveur, configuration du shell comprise — `test_mcp_par_version`.
 - [x] Vrai opencode isolé (v2.0.32) : recherche web réussie.
 
 *Limites* : opencode répond parfois avant que ses outils soient prêts, et n'annonce rien quand ils le
 sont. Au **premier message**, la recherche manquait dans cinq conversations isolées sur sept ; au
 second, elle était là, quatre fois sur quatre. Les réglages `tools` posés sur un agent d'opencode ne
-sont pas lus. *Hors périmètre* : cette attente, et les sous-agents, qui ne reçoivent aucun serveur.
+sont pas lus. Un serveur réglé outil par outil reste tel quel, sans message. *Hors périmètre* : cette
+attente, et les sous-agents, qui ne reçoivent aucun serveur.
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 
