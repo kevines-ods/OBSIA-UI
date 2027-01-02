@@ -2566,17 +2566,37 @@ sans capacité. *Limite* : le filtre laisse `mount` et les espaces de noms, dont
 Origine : hors du bac, un agent isolé joignait le réseau local et le tailnet, hyperviseur et NAS
 compris. La prise locale de Tailscale, ouverte à tous, y menait aussi.
 
-- [ ] Plages privées et réseaux raccordés fermés, même publics ; la machine, l'adresse ouverte et internet
+- [x] Plages privées et réseaux raccordés fermés, même publics ; la machine, l'adresse ouverte et internet
   restent. Chaque partie retirée, un vrai systemd le montre — `test_prouver_isolation` (CI).
 - [x] La prise de Tailscale est cachée — `test_prouver_isolation`.
 - [x] `obsia-admin` garde le réseau privé ; adresses de la machine illisibles, aucun départ, et la
   raison se dit — `test_isolation`.
 - [x] `installer.sh --joindre` ouvre des adresses, les garde, les referme, et refuse un nom ou une plage
   avant tout geste — `test_isolation`.
-- [ ] Sur la machine installée : `prouver.py` passe, puis une recherche web et un commit par un agent isolé.
+- [x] Sur la machine installée : `prouver.py` passe, puis une recherche web et un commit par un agent isolé
+  (2027-01-02, avec claude).
 
 *Limites* : par adresse, pas par port ; un service de la machine qui relaie vers le réseau privé reste
 un passage. *Hors périmètre* : le bac, dont le réseau passe par la liste du relais.
+
+## Tranche « opencode voit les outils cochés » (2027-01-02)
+
+Origine : essai d'opencode isolé. Le réglage `tools` du coffre (`"searxng*": false`) cachait aussi le
+serveur transmis par l'interface : la case cochée n'avait aucun effet, sans message.
+
+- [x] Un serveur coché que `tools` cache en bloc est rouvert au lancement, lui seul —
+  `test_mcp_par_version`.
+- [x] Aucun droit élargi : rien n'est rouvert si `permission` refuse ou demande, ni si une règle vise
+  un seul outil du serveur, configuration du shell comprise — `test_mcp_par_version`.
+- [x] Vrai opencode isolé (v2.0.32) : recherche web réussie.
+
+*Limites* : opencode répond parfois avant que ses outils soient prêts, et n'annonce rien quand ils le
+sont. Au **premier message**, la recherche manquait dans cinq conversations isolées sur sept ; au
+second, elle était là, quatre fois sur quatre. Les réglages posés sur un agent d'opencode ne sont
+pas lus, mais passent après les nôtres et restent maîtres (mesuré, v2.0.32). Un serveur réglé outil
+par outil reste tel quel, sans message. La réouverture vise un préfixe : un serveur au nom voisin
+(`alpha_b` pour `alpha`), venu d'une configuration non lue, serait rouvert avec lui. *Hors périmètre* : cette attente, et les sous-agents, qui ne
+reçoivent aucun serveur.
 
 ## Tranche « une tâche planifiée se propose par une carte » (2026-12-29)
 

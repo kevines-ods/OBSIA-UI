@@ -121,7 +121,7 @@ def barriere_environnement(outil: str, environnement: dict[str, str]) -> dict[st
     if cle == "acp:vibe":
         env["VIBE_ENABLE_SUBAGENTS"] = "false"
     elif cle == "acp:opencode":
-        contenu = _config_en_ligne(env)
+        contenu = config_en_ligne(env)
         permission = contenu.get("permission")
         permission = permission if isinstance(permission, dict) else {}
         permission.update({nom: "deny" for nom in DELEGATIONS_NATIVES[cle]})
@@ -130,7 +130,7 @@ def barriere_environnement(outil: str, environnement: dict[str, str]) -> dict[st
     return env
 
 
-def _config_en_ligne(env: dict[str, str]) -> dict:
+def config_en_ligne(env: dict[str, str]) -> dict:
     """Le JSON de `OPENCODE_CONFIG_CONTENT`, ou un objet vide."""
     try:
         contenu = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
@@ -159,7 +159,7 @@ def fusionner_environnement(env: dict[str, str], supplement: dict[str, str]) -> 
     resultat = dict(env)
     supplement = dict(supplement or {})
     if "OPENCODE_CONFIG_CONTENT" in supplement and "OPENCODE_CONFIG_CONTENT" in resultat:
-        fusion = _fusion_profonde(_config_en_ligne(resultat), _config_en_ligne(supplement))
+        fusion = _fusion_profonde(config_en_ligne(resultat), config_en_ligne(supplement))
         supplement = {**supplement,
                       "OPENCODE_CONFIG_CONTENT": json.dumps(fusion, ensure_ascii=False)}
     resultat.update(supplement)
