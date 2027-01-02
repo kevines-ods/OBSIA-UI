@@ -439,9 +439,13 @@ class ClientStdio(Client):
             raise McpInjoignable(self._arret()) from exc
 
     def _arret(self) -> str:
-        self._proc.poll()
-        if self._proc.returncode is not None:
-            self._fil_erreurs.join(timeout=1)  # sa dernière ligne explique l'arrêt
+        # Ses tuyaux se ferment un instant avant sa fin : sans attendre, ni code ni raison.
+        try:
+            self._proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self._proc.kill()
+            self._proc.wait()
+        self._fil_erreurs.join(timeout=1)  # sa dernière ligne explique l'arrêt
         dernieres = " | ".join(self._erreurs)
         return (f"{self.nom} : le serveur s'est arrêté (code {self._proc.returncode})"
                 + (f" — {dernieres}" if dernieres else "") + ".")
@@ -463,11 +467,6 @@ class ClientStdio(Client):
                 raise McpInjoignable(f"{self.nom} : réponse trop longue à « {methode} » "
                                      f"(plus de {LIMITE_REPONSE} caractères) — serveur arrêté.")
             if ligne is None:
-                try:
-                    self._proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    self._proc.kill()
-                    self._proc.wait()
                 raise McpInjoignable(self._arret())
             try:
                 message = json.loads(ligne)

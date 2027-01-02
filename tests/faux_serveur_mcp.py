@@ -2,12 +2,13 @@
 
 Deux outils : `lire_note` (lecture) et `envoyer` (effet externe). Le mode,
 premier argument, fait mal se conduire le serveur : `muet` ne répond jamais,
-`meurt` s'arrête après l'initialisation, `meurt_appel` au premier appel, `erreur` rend une erreur à l'appel,
+`meurt` s'arrête après l'initialisation, `meurt_lentement` aussi, mais ferme son entrée une demi-seconde avant, `meurt_appel` au premier appel, `erreur` rend une erreur à l'appel,
 `vide` ne publie aucun outil.
 """
 import json
 import os
 import sys
+import time
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "normal"
 OUTILS = [
@@ -34,12 +35,15 @@ for ligne in sys.stdin:
     if ident is None:
         continue  # notification
     if methode == "initialize":
+        if MODE == "meurt_lentement":
+            os.close(0)  # avant de répondre : la prochaine écriture du client échoue à coup sûr
         repondre(ident, {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
                          "serverInfo": {"name": "faux", "version": "1"}})
-        if MODE == "meurt":
+        if MODE in ("meurt", "meurt_lentement"):
+            time.sleep(0.5 if MODE == "meurt_lentement" else 0)
             sys.stderr.write("cle API absente\n")
             sys.stderr.flush()
-            sys.exit(3)
+            os._exit(3)
     elif methode == "tools/list":
         repondre(ident, {"tools": [] if MODE == "vide" else OUTILS})
     elif methode == "tools/call":
